@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tank Battle – South African Forces</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script type="module" crossorigin src="/SA-tank-battle-Game/assets/index-BjCtc8ia.js"></script>
-  <link rel="stylesheet" crossorigin href="/SA-tank-battle-Game/assets/index-ArNYfyMC.css">
+  <script type="module" crossorigin src="/SA-tank-battle-Game/assets/main-phP9YXbA.js"></script>
+  <link rel="modulepreload" crossorigin href="/SA-tank-battle-Game/assets/supabaseClient-C4gRWU_b.js">
+  <link rel="stylesheet" crossorigin href="/SA-tank-battle-Game/assets/main-l9RCxEm7.css">
 </head>
 <body class="hangar">
 <canvas id="gl"></canvas>
@@ -110,14 +110,13 @@
   <canvas id="dmg" width="250" height="230"></canvas>
   <div id="hitcam"><div class="hch"><b>HIT CAMERA · X-RAY</b><span id="hcname"></span></div><div id="hcview"></div><div id="hctxt"></div></div>
   <div id="fullmap"><canvas id="fullc" width="900" height="900"></canvas></div>
-  <div
-   id="over"><b id="oreason"></b><span id="osum"></span><div class="row"><button id="oNext" class="pb">Choose another vehicle</button><button id="oHangar" class="pb">Return to hangar</button></div></div>
+  <div id="over"><b id="oreason"></b><span id="osum"></span><div class="row"><button id="oNext" class="pb">Choose another vehicle</button><button id="oHangar" class="pb">Return to hangar</button></div></div>
   <div id="pause" class="panel"><b>Paused</b><button id="pResume" class="pb">Resume (click)</button><button id="pSound" class="pb">🔊 Sound: on</button><label class="vol">Volume <input type="range" id="pVol" min="0" max="100"></label><button id="pHangar" class="pb">Leave battle → hangar</button></div>
   <div id="bkeys">LMB main weapon · Space secondary machine gun (if fitted) · RMB/Shift sight · 1-4 shells · Ctrl missiles · F repair (hold to stop) · 6 extinguish · M map · G gear · N sound · Esc pause</div>
 </div>
 
 <div id="modal"><div class="panel"><h3 id="mTitle"></h3><div id="mBody"></div><input id="mInput" maxlength="24"><select id="mSelect"></select><div class="row"><button id="mCancel" class="pb">Cancel</button><button id="mOk" class="pb ok">OK</button></div></div></div>
 
-  <script src="/SA-tank-battle-Game/flags-fix.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </body>
 </html>
