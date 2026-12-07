@@ -1,0 +1,1902 @@
+import * as THREE from 'three';
+import { VEH, MOD, CAMO } from './data.js';
+
+// ─────────────── geometry helpers ───────────────
+
+// Loft through horizontal sections: levels = [[y, [[x, z], ...]], ...]. Every section has the same
+// number of points and is convex. Flat shaded, outward facing (needed for armor ray hits).
+export function loft(levels) {
+  const pos = [], uv = [];
+  const cen = levels.map(([y, p]) => { let x = 0, z = 0; for (const q of p) { x += q[0]; z += q[1]; } return new THREE.Vector3(x / p.length, y, z / p.length); });
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3(), N = new THREE.Vector3(), T = new THREE.Vector3();
+  const tri = (a, b, c, ref, side) => {
+    A.set(...a); B.set(...b); D.set(...c);
+    N.subVectors(B, A).cross(T.subVectors(D, A));
+    if (N.lengthSq() < 1e-9) return;
+    T.copy(A).add(B).add(D).multiplyScalar(1 / 3).sub(ref);
+    if (N.dot(T) < 0) [b, c] = [c, b];
+    for (const p of [a, b, c]) { pos.push(p[0], p[1], p[2]); uv.push(side ? p[0] + p[2] : p[0], side ? p[1] : p[2]); }
+  };
+  const n = levels[0][1].length, last = levels.length - 1;
+  const P = (l, i) => { const [y, p] = levels[l]; return [p[i][0], y, p[i][1]]; };
+  const rb = cen[0].clone(); rb.y += 1; const rt = cen[last].clone(); rt.y -= 1;
+  for (let i = 1; i < n - 1; i++) { tri(P(0, 0), P(0, i), P(0, i + 1), rb); tri(P(last, 0), P(last, i), P(last, i + 1), rt); }
+  for (let l = 0; l < last; l++) {
+    const ref = cen[l].clone().add(cen[l + 1]).multiplyScalar(.5);
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(P(l, i), P(l, j), P(l + 1, j), ref, 1); tri(P(l, i), P(l + 1, j), P(l + 1, i), ref, 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+// Convex prism between a bottom and a top polygon ([x,z] lists, same count).
+export const prism = (bot, top, y0, y1) => loft([[y0, bot], [y1, top]]);
+
+// Rounded / chamfered rectangle section: half width hw, front z zf, rear z zr. Corner radii can be [rx, rz].
+// n = points per corner (2 = chamfer, 3+ = rounded). Sections lofted together must use the same n.
+export function sec(hw, zf, zr, rf = .02, rb = .02, n = 2, dx = 0) {
+  const r2 = (r) => (Array.isArray(r) ? r : [r, r]);
+  let [fx, fz] = r2(rf), [bx, bz] = r2(rb);
+  const len = Math.max(.01, zf - zr);
+  fx = Math.min(Math.max(fx, .003), hw); bx = Math.min(Math.max(bx, .003), hw);
+  fz = Math.max(fz, .003); bz = Math.max(bz, .003);
+  if (fz + bz > len) { const k = len / (fz + bz); fz *= k; bz *= k; }
+  const pts = [];
+  const arc = (cx, cz, rx, rz, a0) => { for (let i = 0; i < n; i++) { const a = a0 + i / (n - 1) * Math.PI / 2; pts.push([dx + cx + Math.cos(a) * rx, cz + Math.sin(a) * rz]); } };
+  arc(hw - fx, zf - fz, fx, fz, 0);
+  arc(-(hw - fx), zf - fz, fx, fz, Math.PI / 2);
+  arc(-(hw - bx), zr + bz, bx, bz, Math.PI);
+  arc(hw - bx, zr + bz, bx, bz, Math.PI * 1.5);
+  return pts;
+}
+// 2D convex hull (monotone chain), CCW.
+function hull2(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+const circHull = (cs, add) => hull2(cs.flatMap(([z, y, r]) => Array.from({ length: 28 }, (_, i) => [z + Math.cos(i / 28 * Math.PI * 2) * (r + add), y + Math.sin(i / 28 * Math.PI * 2) * (r + add)])));
+const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+const ngon = (w, l, n, zoff = 0, fr = 1) => Array.from({ length: n }, (_, i) => {
+  const a = i / n * Math.PI * 2; const z = Math.cos(a) * l / 2; return [Math.sin(a) * w / 2 * (z > 0 ? fr : 1), z + zoff];
+});
+
+function stadium(len, r) {
+  const s = new THREE.Shape(), a = len / 2 - r;
+  s.moveTo(-a, -r); s.lineTo(a, -r); s.absarc(a, 0, r, -Math.PI / 2, Math.PI / 2, false);
+  s.lineTo(-a, r); s.absarc(-a, 0, r, Math.PI / 2, Math.PI * 1.5, false);
+  return s;
+}
+
+// ─────────────── materials ───────────────
+const texCache = {};
+function camoTex(a, b, pat, seed) {
+  const k = a + '_' + b + '_' + pat; if (texCache[k]) return texCache[k];
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  const ca = new THREE.Color(a), cb = new THREE.Color(b);
+  g.fillStyle = '#' + ca.getHexString(); g.fillRect(0, 0, 256, 256);
+  let s = seed || 7; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  if (pat) { g.fillStyle = '#' + cb.getHexString(); for (let i = 0; i < 14; i++) { g.beginPath(); g.ellipse(R() * 256, R() * 256, 20 + R() * 40, 10 + R() * 24, R() * 3, 0, 6.3); g.fill(); } }
+  // weathering
+  for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(${R() < .5 ? '0,0,0' : '255,255,240'},${R() * .05})`; g.fillRect(R() * 256, R() * 256, 2 + R() * 4, 2 + R() * 4); }
+  g.fillStyle = 'rgba(90,70,40,.12)'; g.fillRect(0, 200, 256, 56);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(.35, .35); t.colorSpace = THREE.SRGBColorSpace;
+  return (texCache[k] = t);
+}
+const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .8, metalness: .15, ...o });
+const DARK = std(0x22262b, { roughness: .9 }), RUBBER = std(0x16181b, { roughness: .95 }), STEEL = std(0x5c636b, { metalness: .5, roughness: .5 }),
+  GLASS = std(0x22384a, { roughness: .1, metalness: .3, transparent: true, opacity: .8 });
+
+let trackTex;
+function getTrackTex() {
+  if (trackTex) return trackTex;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 32; const g = c.getContext('2d');
+  g.fillStyle = '#2b2e31'; g.fillRect(0, 0, 64, 32);
+  for (let i = 0; i < 4; i++) { g.fillStyle = '#4a4f55'; g.fillRect(i * 16 + 2, 2, 11, 28); g.fillStyle = '#1a1c1e'; g.fillRect(i * 16 + 13, 0, 3, 32); g.fillStyle = '#5d636a'; g.fillRect(i * 16 + 5, 13, 5, 6); }
+  trackTex = new THREE.CanvasTexture(c); trackTex.wrapS = trackTex.wrapT = THREE.RepeatWrapping; trackTex.colorSpace = THREE.SRGBColorSpace;
+  return trackTex;
+}
+
+// ─────────────── builder context ───────────────
+class Ctx {
+  constructor(name, camo) {
+    this.spec = VEH[name]; this.name = name;
+    this.root = new THREE.Group(); this.root.name = name;
+    this.armor = []; this.modules = []; this.ext = []; this.wheels = []; this.tracks = [];
+    const cm = CAMO[camo] || CAMO[0];
+    const fac = this.spec.nat === 'USSR' ? [0x4b5a35, 0x3a4628, 1] : [0x6e6a45, 0x5a5636, 0];
+    const a = cm.a ?? fac[0], b = cm.b ?? fac[1], pat = cm.a ? cm.pat : fac[2];
+    this.body = std(0xffffff, { map: camoTex(a, b, pat, 11) });
+    this.acc = std(new THREE.Color(a).multiplyScalar(.78).getHex(), { map: camoTex(a, b, pat, 23) });
+  }
+  mesh(parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+    m.castShadow = true; m.receiveShadow = true; parent.add(m); this.ext.push(m); return m;
+  }
+  // Armor plate. mm can be a number or {f,s,r,t,b}. frame = 'hull' | 'turret'.
+  armorM(parent, geo, mat, mm, nm, frame = 'hull', x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+    const m = this.mesh(parent, geo, mat, x, y, z, rx, ry, rz);
+    m.userData.armor = { mm, nm, frame }; this.armor.push(m); return m;
+  }
+  module(parent, kind, nm, size, pos, specs = {}, extra = {}) {
+    const def = MOD[kind];
+    const hb = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshBasicMaterial({ visible: false }));
+    hb.position.set(...pos); parent.add(hb);
+    const vis = new THREE.Group(); vis.position.set(...pos); vis.visible = false; parent.add(vis);
+    const mat = new THREE.MeshStandardMaterial({ color: def.col, roughness: .55, metalness: .2, emissive: def.col, emissiveIntensity: .25 });
+    buildModuleVis(vis, kind, size, mat, this.name);
+    const mod = { id: this.modules.length, kind, nm, hp: def.hp * (extra.hpMul || 1), max: def.hp * (extra.hpMul || 1), hb, vis, mat, specs, size, pos, parent, ...extra };
+    hb.userData.mod = mod; this.modules.push(mod); return mod;
+  }
+}
+
+function buildModuleVis(g, kind, [w, h, d], mat, vehicleName) {
+  const add = (geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, m = mat) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
+  if (kind === 'crew') {
+    add(new THREE.CapsuleGeometry(Math.min(w, d) * .3, h * .35, 4, 8), 0, -h * .05, 0);
+    add(new THREE.SphereGeometry(Math.min(w, d) * .24, 10, 8), 0, h * .38, 0);
+    add(new THREE.BoxGeometry(w * .55, h * .14, d * .55), 0, -h * .42, d * .18);
+  } else if (kind === 'engine') {
+    add(new THREE.BoxGeometry(w * .8, h * .6, d * .9), 0, -h * .15, 0);
+    for (let i = 0; i < 4; i++) [-1, 1].forEach((s) => add(new THREE.BoxGeometry(w * .22, h * .3, d * .18), s * w * .25, h * .28, -d * .33 + i * d * .22, 0, 0, s * .4));
+    add(new THREE.CylinderGeometry(h * .18, h * .18, w * .9, 10), 0, -h * .1, d * .5, 0, 0, Math.PI / 2);
+  } else if (kind === 'launcher') {
+    if (vehicleName === 'BMP-1' || vehicleName === 'BMP-2') {
+      // One fixed, non-functional display tube for the BMP launcher X-ray.
+      const r = Math.min(w * .27, h * .42);
+      add(new THREE.CapsuleGeometry(r, d * .72, 4, 10), 0, 0, 0, Math.PI / 2);
+      add(new THREE.CylinderGeometry(r * 1.08, r * 1.08, w * .12, 10).rotateX(Math.PI / 2),
+        0, 0, d * .28);
+    } else {
+      // Three non-functional, capsule-shaped display pods for the ZT3 X-ray.
+      const r = Math.min(w / 3 * .28, h * .28);
+      const bodyLen = vehicleName === 'Ratel ZT3' ? d * .88 : d * .52;
+      for (let i = 0; i < 3; i++) {
+        const x = (i - 1) * w * .30;
+        add(new THREE.CapsuleGeometry(r, bodyLen, 4, 10), x, 0, 0, Math.PI / 2);
+      }
+    }
+  } else if (kind === 'ammo') {
+    const nx = Math.max(1, Math.round(w / .16)), nz = Math.max(1, Math.round(d / .16)), r = Math.min(w / nx, d / nz) * .38;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      add(new THREE.CylinderGeometry(r, r, h * .9, 8), -w / 2 + (i + .5) * w / nx, 0, -d / 2 + (j + .5) * d / nz);
+      add(new THREE.ConeGeometry(r, h * .2, 8), -w / 2 + (i + .5) * w / nx, h * .5, -d / 2 + (j + .5) * d / nz);
+    }
+  } else if (kind === 'breech') {
+    add(new THREE.BoxGeometry(w, h, d * .7), 0, 0, -d * .1);
+    add(new THREE.CylinderGeometry(w * .3, w * .3, d, 10), 0, 0, d * .1, Math.PI / 2);
+  } else if (kind === 'barrel') {
+    if (vehicleName === 'ZSU-23-4 Shilka') {
+      // Four separate visible barrel shapes in one shared, non-operational X-ray module.
+      const r = Math.max(.025, Math.min(w * .04, h * .08));
+      const offsets = [[-.22, .14], [.22, .14], [-.22, -.12], [.22, -.12]];
+      offsets.forEach(([x, y]) => {
+        add(new THREE.CylinderGeometry(r, r, d * .96, 12).rotateX(Math.PI / 2), x, y, 0);
+        add(new THREE.TorusGeometry(r * 1.22, r * .22, 6, 12), x, y, d * .45);
+      });
+    } else if (vehicleName === 'Bosvark AA') {
+      // Two separate, plain display tubes; this is a cosmetic X-ray view only.
+      const r = Math.max(.018, Math.min(w * .06, h * .12));
+      for (const x of [-.16, .16]) {
+        add(new THREE.CylinderGeometry(r, r, d * .96, 12).rotateX(Math.PI / 2), x, 0, 0);
+      }
+    } else {
+      add(new THREE.CylinderGeometry(w * .5, w * .5, d, 10), 0, 0, 0, Math.PI / 2);
+    }
+  } else if (kind === 'wheel') {
+    add(new THREE.CylinderGeometry(h / 2, h / 2, w, 14), 0, 0, 0, 0, 0, Math.PI / 2);
+  } else if (kind === 'fuel') {
+    add(new THREE.BoxGeometry(w * .95, h * .95, d * .95));
+    add(new THREE.CylinderGeometry(.05, .05, .1, 8), w * .2, h * .52, d * .3);
+  } else if (kind === 'trans') {
+    add(new THREE.BoxGeometry(w * .7, h * .8, d * .8));
+    [-1, 1].forEach((s) => add(new THREE.CylinderGeometry(h * .3, h * .3, w * .2, 12), s * w * .42, 0, 0, 0, 0, Math.PI / 2));
+  } else if (kind === 'tdrive' || kind === 'hdrive') {
+    add(new THREE.CylinderGeometry(Math.min(w, d) * .45, Math.min(w, d) * .45, h, 12));
+  } else if (kind === 'rotor') {
+    add(new THREE.CylinderGeometry(w * .3, w * .4, h, 12));
+  } else add(new THREE.BoxGeometry(w, h, d));
+}
+
+// ─────────────── ground vehicles ───────────────
+// Hull recipes per style. Tracked: lt = track-guard line (fraction of H), lf/lr = belly setback front/rear,
+// nf/nr = setback at the track-guard line, g/rs = glacis and rear setback at the roof, ss = side slope inset,
+// wide = upper hull spans the tracks (else narrow hull with fender shelves), mid = [height fraction, front setback, side inset].
+const THULL = {
+  centurion: { lt: .5, lf: .7, lr: .35, nf: .06, nr: .1, g: 0.95, ss: .05, rs: .3, wide: 1, mid: [.42, .5, .02] },
+  olifantB: { lt: .5, lf: .7, lr: .35, nf: .06, nr: .1, g: 1.0, ss: .05, rs: .3, wide: 1, mid: [.42, .55, .02] },
+  olifant2: { lt: .5, lf: .7, lr: .35, nf: .06, nr: .1, g: 1.0, ss: .05, rs: .3, wide: 1, mid: [.42, .55, .02] },
+  ttd: { lt: .5, lf: .55, lr: .35, nf: .04, nr: .1, g: 1.3, ss: .06, rs: .25, wide: 1 },
+  pt76: { lt: .52, lf: .95, lr: .25, nf: .02, nr: .05, g: .95, ss: .22, rs: .18, wide: 1 },
+  bmp: { lt: .4, lf: .45, lr: .2, nf: .02, nr: .03, g: 2.35, ss: .32, rs: .12, wide: 1, mid: [.5, 1.0, .03] },
+  bmp2: { lt: .4, lf: .45, lr: .2, nf: .02, nr: .03, g: 2.35, ss: .32, rs: .12, wide: 1, mid: [.5, 1.0, .03] },
+  t34: { lt: .4, lf: .62, lr: .45, nf: .02, nr: .03, g: 1.3, ss: .4, rs: .45, wide: 1 },
+  t54: { lt: .42, lf: .45, lr: .35, nf: .03, nr: .05, g: 1.05, ss: .04, rs: .3, wide: 0 },
+  t55: { lt: .42, lf: .45, lr: .35, nf: .03, nr: .05, g: 1.05, ss: .04, rs: .3, wide: 0 },
+  t62: { lt: .42, lf: .45, lr: .35, nf: .03, nr: .05, g: 1.1, ss: .04, rs: .3, wide: 0 },
+  t72: { lt: .42, lf: .4, lr: .35, nf: .03, nr: .05, g: 1.45, ss: .04, rs: .25, wide: 0 },
+  is2: { lt: .5, lf: .6, lr: .4, nf: .03, nr: .08, g: 1.05, ss: .32, rs: .55, wide: 1 },
+  sherman: { lt: .36, lf: .45, lr: .3, nf: .03, nr: .05, g: 1.05, ss: .16, rs: .3, wide: 1, lc: 1, mid: [.48, .50, .08] },
+  comet: { lt: .46, lf: .5, lr: .35, nf: .06, nr: .08, g: .62, ss: .04, rs: .3, wide: 1, mid: [.3, .15, .01] },
+  t26: { lt: .58, lf: .25, lr: .25, nf: .02, nr: .05, g: .68, ss: .03, rs: .20, wide: 0 },
+  shilka: { lt: .45, lf: .95, lr: .2, nf: .02, nr: .05, g: 1.15, ss: .22, rs: .15, wide: 1 },
+  amx13: { lt: .45, lf: .55, lr: .2, nf: .02, nr: .04, g: 1.3, ss: .12, rs: .1, wide: 1 },
+    chieftain: {
+    lt: .47,
+    lf: .58,
+    lr: .32,
+    nf: .04,
+    nr: .08,
+    g: 1.55,
+    ss: .08,
+    rs: .24,
+    wide: 1,
+    mid: [.34, .98, .03]
+  },
+  m24: { lt: .42, lf: .45, lr: .3, nf: .03, nr: .05, g: .9, ss: .15, rs: .3, wide: 1 },
+  m26: { lt: .45, lf: .5, lr: .35, nf: .03, nr: .06, g: 1.05, ss: .1, rs: .35, wide: 1 },
+  patton: { lt: .5, lf: .6, lr: .45, nf: .3, nr: .25, g: 1.05, ss: .12, rs: .45, wide: 1 },
+  amx30: { lt: .45, lf: .5, lr: .3, nf: .03, nr: .05, g: 1.35, ss: .1, rs: .3, wide: 1 },
+};
+// Wheeled: bw = belly width factor, bf/br = belly setback, lt = waist height, wf/wr = waist setback,
+// cf/cr = plan-view nose and tail chamfer, tf/tr = roof setback, ss = side slope inset.
+const WHULL = {
+  marmon: { bw: .72, bf: .6, br: .35, lt: .5, wf: .05, wr: .1, cf: [.35, .35], cr: [.18, .15], tf: 1.25, tr: .35, ss: .28 },
+  eland: { bw: .6, bf: .85, br: .45, lt: .52, wf: .02, wr: .05, cf: [.55, .6], cr: [.25, .2], tf: .95, tr: .3, ss: .22 },
+     ratel: {
+    bw: .78,
+    bf: 1.05,
+    br: .35,
+    lt: .48,
+    // Shift the entire upper front plate 0.30 m rearward while preserving
+    // its existing 4-degree increase in backward recline.
+    wf: .34,
+    wr: .05,
+    cf: [.28, .24],
+    cr: [.1, .1],
+    tf: 2.484,
+    tr: .05,
+    ss: .40
+  },
+
+  zt3: {
+    bw: .78,
+    // Use the Ratel's lower and upper front profile; keep the ZT3 rear.
+    bf: 1.05,
+    br: .35,
+    lt: .48,
+    wf: .34,
+    wr: .05,
+    cf: [.28, .24],
+    cr: [.1, .1],
+    tf: 2.484,
+    tr: .12,
+    ss: .15
+  },
+  rooikat: { bw: .68, bf: 1.5, br: .55, lt: .5, wf: .02, wr: .05, cf: [.85, .75], cr: [.22, .2], tf: 1.55, tr: .3, ss: .32 },
+  badger: { bw: .72, bf: 1.0, br: .4, lt: .48, wf: .02, wr: .05, cf: [.45, .35], cr: [.12, .1], tf: 1.4, tr: .12, ss: .22 },
+  ebr: { bw: .6, bf: .9, br: .9, lt: .5, wf: .02, wr: .02, cf: [.55, .6], cr: [.55, .6], tf: 1.0, tr: 1.0, ss: .2 },
+  brdm: { bw: .62, bf: 1.25, br: .6, lt: .5, wf: .02, wr: .1, cf: [.65, .6], cr: [.32, .28], tf: 1.25, tr: .55, ss: .34 },
+  // Fictional, non-technical visual profiles: intentionally distinct body silhouettes.
+  concept1: { bw: .76, bf: .78, br: .42, lt: .46, wf: .12, wr: .05, cf: [.42, .38], cr: [.12, .1], tf: 1.28, tr: .22, ss: .24 },
+  concept2: { bw: .68, bf: .92, br: .48, lt: .5, wf: .03, wr: .04, cf: [.62, .58], cr: [.22, .18], tf: 1.02, tr: .28, ss: .3 },
+  concept3: { bw: .8, bf: .76, br: .38, lt: .52, wf: .18, wr: .04, cf: [.3, .28], cr: [.1, .1], tf: 1.42, tr: .18, ss: .14 },
+  // Lower, more locomotive-like truck silhouette: shorter upright cab, compact bonnet, long rear deck.
+  bosvark: { bw: .90, bf: .30, br: .16, lt: .46, wf: .72, wr: .88, cf: [.20, .18], cr: [.06, .06], tf: 1.00, tr: .82, ss: .04 },
+};
+
+// Turret recipes: rows [yFrac, halfWidthFrac, frontFrac, rearFrac, frontCornerX, frontCornerZ, rearCornerX, rearCornerZ]
+// (front/rear fractions of l/2, corner fractions of the half width and of l/2). n = points per corner.
+const TUR = {
+  centurion: { n: 4, rows: [[0, .95, .78, 1, .8, .5, .35, .25], [.45, 1, .78, 1, .8, .5, .35, .25], [.85, .94, .55, .98, .75, .4, .32, .22], [1, .84, .38, .95, .65, .3, .3, .2]], gz: .66 },
+  olifantB: { n: 2, rows: [[0, .92, .7, 1, .55, .45, .14, .1], [.5, 1, .74, 1, .6, .5, .14, .1], [1, .87, .5, .97, .5, .32, .12, .1]], gz: .62 },
+  olifant2: { n: 2, rows: [[0, .92, .7, 1, .55, .45, .14, .1], [.5, 1, .74, 1, .6, .5, .14, .1], [1, .87, .5, .97, .5, .32, .12, .1]], gz: .62 },
+  ttd: { n: 2, rows: [[0, .9, .6, 1, .75, .55, .1, .08], [.5, 1, .66, 1, .8, .6, .1, .08], [1, .9, .25, .96, .7, .3, .1, .08]], gz: .55 },
+  t34: { n: 2, rows: [[0, .94, .62, 1, .38, .32, .42, .3], [.62, 1, .64, .98, .38, .32, .45, .3], [1, .86, .46, .9, .4, .3, .42, .28]], gz: .62 },
+  dome: { n: 5, rows: [[0, 1, 1, 1, 1, 1, 1, 1], [.3, .98, .97, .98, 1, 1, 1, 1], [.6, .86, .84, .86, 1, 1, 1, 1], [.84, .62, .58, .64, 1, 1, 1, 1], [1, .3, .26, .32, 1, 1, 1, 1]], gz: .9 },
+  dome62: { n: 5, rows: [[0, 1, 1, 1, 1, 1, 1, 1], [.38, .97, .96, .97, 1, 1, 1, 1], [.74, .8, .78, .8, 1, 1, 1, 1], [1, .46, .42, .46, 1, 1, 1, 1]], gz: .92 },
+  dome72: { n: 5, rows: [[0, 1, 1, 1, 1, .9, 1, 1], [.45, .97, .96, .96, 1, .9, 1, 1], [.8, .8, .74, .82, 1, .9, 1, 1], [1, .52, .42, .56, 1, .9, 1, 1]], gz: .9 },
+  cone: { n: 5, rows: [[0, 1, 1, 1, 1, 1, 1, 1], [1, .7, .66, .72, 1, 1, 1, 1]], gz: .66 },
+  bmp: {
+    n: 5,
+    rows: [
+      [0, .98, .90, 1, .92, .78, .92, .78],
+      [.28, 1, .94, 1, .92, .78, .92, .78],
+      [.72, .82, .78, .88, .86, .68, .86, .68],
+      [1, .58, .52, .66, .72, .52, .72, .52]
+    ],
+    gz: .66
+  },
+  pt76: { n: 4, rows: [[0, .98, .94, 1, .85, .85, .9, .9], [.42, 1, .96, 1, .9, .9, .92, .92], [1, .92, .86, .94, .82, .78, .88, .84]], gz: .66 },
+  bmp2: {
+    n: 4,
+    rows: [
+      [0, .96, .86, .98, .78, .56, .42, .32],
+      [.30, 1, .91, 1, .82, .58, .44, .34],
+      [.72, .88, .78, .94, .76, .52, .40, .30],
+      [1, .68, .48, .76, .62, .38, .34, .24]
+    ],
+    gz: .6
+  },
+  sherman: { n: 4, rows: [[0, .95, .76, 1, .85, .6, .95, .5], [.55, 1, .78, 1, .9, .62, 1, .5], [1, .86, .5, .9, .85, .5, .9, .45]], gz: .7 },
+  comet: { n: 2, rows: [[0, .96, .74, 1, .16, .14, .1, .08], [.12, 1, .78, 1, .16, .14, .1, .08], [1, .95, .7, .98, .16, .14, .1, .08]], gz: .72 },
+  is2: { n: 4, rows: [[0, .95, .7, 1, .92, .55, .6, .3], [.5, 1, .72, 1, .92, .55, .65, .3], [1, .8, .44, .9, .82, .4, .55, .25]], gz: .66 },
+  t26: { n: 5, rows: [[0, 1, .66, .66, 1, 1, 1, 1], [1, 1, .66, .66, 1, 1, 1, 1]], gz: .62, bustle: [.4, .62, 1, .15, .8] },
+  rooikat: { n: 2, rows: [[0, .9, .7, 1, .55, .55, .1, .1], [.5, 1, .72, 1, .6, .6, .1, .1], [1, .82, .5, .95, .5, .4, .1, .1]], gz: .66 },
+  ratel: { n: 2, rows: [[0, .95, .72, 1, .5, .4, .2, .2], [1, .8, .45, .9, .45, .35, .2, .2]], gz: .62 },
+  eland: { n: 2, rows: [[0, .95, .8, 1, .55, .45, .25, .2], [.6, 1, .8, 1, .6, .5, .25, .2], [1, .88, .55, .95, .55, .4, .25, .2]], gz: .7 },
+  badger: { n: 2, rows: [[0, .95, .72, 1, .5, .4, .1, .1], [1, .82, .38, .95, .45, .3, .1, .1]], gz: .6 },
+  marmon: { n: 2, rows: [[0, 1, .85, 1, .45, .45, .45, .45], [1, .88, .74, .9, .4, .4, .4, .4]], gz: .75 },
+  shilka: { n: 2, rows: [[0, 1, .96, 1, .12, .12, .08, .08], [1, .95, .86, .98, .12, .12, .08, .08]], gz: .9 },
+  amx13: { n: 2, rows: [[0, .75, .5, .6, .3, .3, .3, .3], [.3, .85, .62, 1, .35, .35, .2, .2], [1, .7, .42, .98, .35, .3, .2, .2]], gz: .5 },
+
+  // Individual visual profiles for previously mismatched vehicles.
+  eland20: {
+    n: 3,
+    rows: [
+      [0, .90, .74, .96, .65, .45, .35, .25],
+      [.58, 1, .78, 1, .68, .48, .35, .25],
+      [1, .86, .50, .92, .58, .35, .30, .20]
+    ],
+    gz: .68
+  },
+
+  m24: {
+    n: 4,
+    rows: [
+      [0, .94, .75, .98, .72, .52, .42, .28],
+      [.55, 1, .78, .98, .74, .54, .44, .28],
+      [1, .88, .55, .90, .68, .38, .40, .22]
+    ],
+    gz: .68
+  },
+
+  m26: {
+    n: 4,
+    rows: [
+      [0, .96, .72, .96, .86, .55, .60, .32],
+      [.50, 1, .74, .98, .90, .58, .62, .34],
+      [1, .86, .48, .90, .78, .36, .52, .24]
+    ],
+    gz: .66
+  },
+
+  patton: {
+    n: 5,
+    rows: [
+      [0, .96, .80, 1, 1, 1, 1, 1],
+      [.36, 1, .82, 1, 1, 1, 1, 1],
+      [.72, .94, .80, .98, 1, 1, 1, 1],
+      [1, .76, .58, .86, 1, 1, 1, 1]
+    ],
+    gz: .70
+  },
+
+  m60: {
+    n: 4,
+    rows: [
+      [0, .96, .72, 1, .78, .56, .35, .24],
+      [.42, 1, .76, 1, .80, .58, .36, .25],
+      [.82, .92, .66, .98, .72, .42, .34, .22],
+      [1, .82, .45, .90, .62, .30, .30, .18]
+    ],
+    gz: .66
+  },
+
+  amx30: {
+    n: 4,
+    rows: [
+      [0, .92, .72, .98, .85, .56, .35, .22],
+      [.42, 1, .78, 1, .88, .58, .36, .24],
+      [.82, .90, .66, .96, .78, .42, .32, .20],
+      [1, .72, .42, .88, .60, .26, .28, .16]
+    ],
+    gz: .66
+  },
+
+  chieftain: {
+    n: 4,
+    rows: [
+      [0, .95, .78, 1, .78, .60, .32, .20],
+      [.45, 1, .82, 1, .82, .62, .34, .22],
+      [.82, .94, .65, .98, .76, .42, .32, .20],
+      [1, .80, .48, .90, .66, .30, .28, .18]
+    ],
+    gz: .62
+  },
+
+  cromwell: {
+    n: 3,
+    rows: [
+      [0, .94, .75, .98, .28, .22, .20, .16],
+      [.12, 1, .78, 1, .28, .22, .20, .16],
+      [1, .88, .60, .94, .28, .22, .20, .16]
+    ],
+    gz: .70
+  },  
+};
+
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const cylZ = (r1, r2, len, seg = 12) => new THREE.CylinderGeometry(r1, r2, len, seg).rotateX(Math.PI / 2);
+const cylX = (r, len, seg = 14) => new THREE.CylinderGeometry(r, r, len, seg).rotateZ(Math.PI / 2);
+// One continuous exterior body profile for the Ratel family.
+// The raised front cabin is integrated into the hull silhouette.
+
+
+function ground(c) {
+  const S = c.spec, M = S.m, A = S.armor, L = M.L, W = M.W, H = M.H;
+  const clr = Number.isFinite(M.clr) ? M.clr : 0.46;
+  const tracked = M.kind === 'tracked', st = M.style;
+  const hullMM = { f: A.h[0], s: A.h[1], r: A.h[2], t: A.h[3], b: A.h[4] }, turMM = { f: A.t[0], s: A.t[1], r: A.t[2], t: A.t[3], b: A.t[3] };
+  const hull = new THREE.Group(); c.root.add(hull); c.hull = hull;
+  const topY = clr + H;
+  let tw = 0, lowerTop, Wi;
+
+  if (tracked) {
+    const R = THULL[st] || THULL.centurion;
+    tw = M.tw || Math.max(.38, Math.min(.66, W * .17)); Wi = W - 2 * tw - .04;
+    lowerTop = clr + H * R.lt;
+    const gear = trackGear(c, hull, M, W, tw, R.wide ? lowerTop - .02 : lowerTop + .1);
+    // lower hull between the tracks
+    const lowLv = [[clr, sec(Wi / 2, L / 2 - R.lf, -L / 2 + R.lr, .05, .05, 3)]];
+    if (R.lc) lowLv.push([clr + (lowerTop - clr) * .55, sec(Wi / 2, L / 2 - R.lf * .25, -L / 2 + R.lr * .5, .25, .05, 3)]);
+    lowLv.push([lowerTop, sec(Wi / 2, L / 2 - R.nf, -L / 2 + R.nr, R.lc ? .3 : .05, .05, 3)]);
+    c.armorM(hull, loft(lowLv), c.body, hullMM, 'Lower hull');
+    // upper hull
+    const Wu = R.wide ? W / 2 : Wi / 2 + .04, cf = R.wide ? .08 : .05;
+    const upLv = [[lowerTop, sec(Wu, L / 2 - R.nf, -L / 2 + R.nr, cf, cf, 2)]];
+    if (R.mid) { const y = lowerTop + (topY - lowerTop) * R.mid[0]; upLv.push([y, sec(Wu - R.mid[2], L / 2 - R.mid[1], -L / 2 + R.nr + (R.rs - R.nr) * R.mid[0], cf, cf, 2)]); }
+    upLv.push([topY, sec(Wu - R.ss, L / 2 - R.g, -L / 2 + R.rs, cf * .8, cf * .8, 2)]);
+    c.armorM(hull, loft(upLv), c.body, hullMM, 'Upper hull');
+    if (!R.wide) {
+      // fender shelves over the tracks
+      [-1, 1].forEach((sd) => {
+        const fy = gear.top + .04, x = sd * (W / 2 - tw / 2 - .01);
+        c.mesh(hull, box(tw + .06, .03, L * .9), c.acc, x, fy, -.02);
+        c.mesh(hull, box(tw + .06, .03, .5), c.acc, x, fy - .1, L * .45 + .2, .35);
+      });
+    }
+    // side skirts
+    if (M.skirt) [-1, 1].forEach((sd) => {
+      const x = sd * (W / 2 + .03);
+      if (M.skirt === 'flaps') c.armorM(hull, box(.025, .45, L * .82), RUBBER, 10, 'Side skirt', 'hull', x - sd * .02, gear.top - .12, .1);
+      else {
+        const y0 = M.skirt === 'upper' ? gear.top - .38 : gear.cy + M.wr * .15, y1 = R.wide ? lowerTop : gear.top + .05, nP = 5, pl = L * .9 / nP;
+        for (let i = 0; i < nP; i++) c.armorM(hull, box(.035, y1 - y0, pl - .03), c.acc, 6, 'Side skirt', 'hull', x, (y0 + y1) / 2, -L * .45 + pl * (i + .5));
+      }
+    });
+  } else {
+    const R = WHULL[st] || WHULL.ratel;
+const ww = Math.max(.32, M.wr * .7);
+Wi = W - 2 * ww - .08;
+
+lowerTop = Math.max(
+  clr + H * R.lt,
+  Math.min(2 * M.wr + .04, clr + H * .7)
+);
+
+// Lower hull: Bosvark gets a straight truck chassis; all other wheeled vehicles
+// retain their existing hull profile.
+if (st === 'bosvark') {
+  const chassisH = lowerTop - clr;
+  c.armorM(
+    hull,
+    box(W * .92, chassisH, L * .94),
+    c.body,
+    hullMM,
+    'Truck chassis',
+    'hull',
+    0,
+    clr + chassisH / 2,
+    0
+  );
+} else {
+  c.armorM(
+    hull,
+    loft([
+      [
+        clr,
+        sec(
+          Wi / 2 * R.bw,
+          L / 2 - R.bf,
+          -L / 2 + R.br,
+          [.2, .2], [.15, .15], 2
+        )
+      ],
+      [
+        lowerTop,
+        sec(
+          Wi / 2,
+          L / 2 - R.wf - .02,
+          -L / 2 + R.wr + .02,
+          [R.cf[0] * .6, R.cf[1]],
+          R.cr,
+          2
+        )
+      ]
+    ]),
+    c.body,
+    hullMM,
+    'Lower hull'
+  );
+}
+
+// Upper hull: a separate cab shell for Bosvark, standard profiles for the rest.
+let upperLevels;
+if (st === 'bosvark') {
+  const cabBaseFront = L / 2 - R.wf;
+  const cabRoofFront = L / 2 - R.tf;
+  // Keep the cab as a distinct, compact upright volume rather than a long wedge.
+  // The space behind it becomes a longer, clearly visible flatbed.
+  const cabBaseRear = .90;
+  const cabRoofRear = .82;
+  const cabMidY = lowerTop + (topY - lowerTop) * .58;
+  const cabMidFront = cabBaseFront + (cabRoofFront - cabBaseFront) * .58;
+  const cabMidRear = cabBaseRear + (cabRoofRear - cabBaseRear) * .58;
+  upperLevels = [
+    [lowerTop, sec(W / 2 - .015, cabBaseFront, cabBaseRear, [.20, .18], [.08, .08], 4)],
+    [cabMidY, sec(W / 2 - .035, cabMidFront, cabMidRear, [.16, .16], [.07, .07], 4)],
+    [topY, sec(W / 2 - .09, cabRoofFront, cabRoofRear, [.12, .12], [.06, .06], 4)]
+  ];
+} else {
+  upperLevels = [
+    [
+      lowerTop,
+      sec(
+        W / 2,
+        L / 2 - R.wf,
+        -L / 2 + R.wr,
+        R.cf, R.cr, 2
+      )
+    ]
+  ];
+  if (st === 'ratel' || st === 'zt3') {
+    const sideInsetPerHeight = Math.tan(10 * Math.PI / 180);
+    const shoulderT = .62;
+    const shoulderY = lowerTop + (topY - lowerTop) * shoulderT;
+    const shoulderFront = R.wf + (R.tf - R.wf) * shoulderT;
+    const shoulderRear = R.wr + (R.tr - R.wr) * shoulderT;
+    const shoulderHalf = W / 2 - sideInsetPerHeight * (shoulderY - lowerTop);
+    const roofHalf = W / 2 - sideInsetPerHeight * (topY - lowerTop);
+    upperLevels.push([
+      shoulderY,
+      sec(shoulderHalf, L / 2 - shoulderFront, -L / 2 + shoulderRear,
+        [R.cf[0] * .8, R.cf[1] * .8], R.cr, 2)
+    ]);
+    upperLevels.push([
+      topY,
+      sec(roofHalf, L / 2 - R.tf, -L / 2 + R.tr,
+        [Math.max(.05, R.cf[0] - .14), Math.max(.05, R.cf[1] * .5)], R.cr, 2)
+    ]);
+  } else {
+    upperLevels.push([
+      topY,
+      sec(W / 2 - R.ss, L / 2 - R.tf, -L / 2 + R.tr,
+        [Math.max(.05, R.cf[0] - R.ss), Math.max(.05, R.cf[1] * .5)], R.cr, 2)
+    ]);
+  }
+}
+c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
+
+    // Smaller insert shifted rearward, leaving clear space around the cabin.
+    if (st === 'ratel') {
+      const half = W * .16;
+      const y0 = lowerTop + .012;
+      const y1 = lowerTop + .065;
+      const zFront = L / 2 - R.tf - .22;
+      const zTop = zFront - .02;
+      const zBack = zTop - .24;
+      const side = [
+        [-half, y0, zFront],
+        [-half, y1, zTop],
+        [-half, y1, zBack],
+        [ half, y0, zFront],
+        [ half, y1, zTop],
+        [ half, y1, zBack]
+      ];
+      const faces = [
+        [0, 1, 2], [3, 5, 4],
+        [0, 3, 4], [0, 4, 1],
+        [1, 4, 5], [1, 5, 2],
+        [2, 5, 3], [2, 3, 0]
+      ];
+      const wedgeGeo = new THREE.BufferGeometry();
+      wedgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(
+        faces.flatMap((face) => face.flatMap((i) => side[i])), 3
+      ));
+      wedgeGeo.computeVertexNormals();
+      const wedgeMat = c.body.clone();
+      wedgeMat.side = THREE.DoubleSide;
+      c.armorM(hull, wedgeGeo, wedgeMat, hullMM, 'Lower front wedge');
+    }
+
+    M.axles.forEach((z, ai) => [-1, 1].forEach((sd) => {
+      const steer = z > 0 && (ai >= M.axles.length - (M.axles.length > 3 ? 2 : 1));
+      const pivot = new THREE.Group(); pivot.position.set(sd * (W / 2 - ww / 2 - .02), M.wr, z); hull.add(pivot);
+      const spin = new THREE.Group(); pivot.add(spin);
+      c.mesh(spin, cylX(M.wr * 1.035, ww, 22), RUBBER);
+      c.mesh(spin, cylX(M.wr * .97, ww * .7, 22), std(0x1d2024, { roughness: .95 }));
+      c.mesh(spin, cylX(M.wr * .58, ww + .02, 12), c.acc);
+      c.mesh(spin, cylX(M.wr * .2, ww + .08, 8), STEEL);
+      for (let j = 0; j < 8; j++) c.mesh(spin, box(.04, .05, .05), DARK, sd * (ww / 2 + .02), Math.cos(j * .785) * M.wr * .42, Math.sin(j * .785) * M.wr * .42);
+      // tread blocks
+      for (let j = 0; j < 14; j++) { const a = j / 14 * Math.PI * 2; c.mesh(spin, box(ww * .9, .05, .1), RUBBER, 0, Math.cos(a) * M.wr, Math.sin(a) * M.wr, -a); }
+      const mod = c.module(hull, 'wheel', (sd > 0 ? 'Left ' : 'Right ') + ['rear', 'middle', 'front', 'front'][Math.min(3, Math.round(ai / Math.max(1, M.axles.length - 1) * 2))] + ' wheel', [ww, M.wr * 2.07, M.wr * 2.07], [sd * (W / 2 - ww / 2 - .02), M.wr, z],
+        { Tyre: M.wr > .6 ? '14.00 × 20 run-flat' : '11.00 × 16 run-flat', Diameter: Math.round(M.wr * 2000) + ' mm' }, { side: sd });
+      c.wheels.push({ g: pivot, spin, r: M.wr, side: sd, steer, mod, z });
+      spin.children.forEach((ch) => { ch.userData.armor = { mm: 15, nm: mod.nm, frame: 'hull', mod }; c.armor.push(ch); });
+      // wheel arch / mudguard
+      c.mesh(hull, box(ww + .12, .05, M.wr * 2.25), c.acc, sd * (W / 2 - ww / 2), lowerTop + .01, z);
+      c.mesh(hull, box(ww + .12, M.wr * .55, .05), c.acc, sd * (W / 2 - ww / 2), lowerTop - M.wr * .27, z - M.wr * 1.12);
+    }));
+  }
+  c.L = L; c.W = W; c.tw = tw; c.Wi = Wi; c.lowerTop = lowerTop;
+  hullDeco(c, hull, st, topY, lowerTop, hullMM);
+
+  // ── turret ──
+  const T = M.tur, isBmp = st === 'bmp' || st === 'bmp2';
+  const tu = new THREE.Group();
+  // Bosvark's existing game turret group sits down on the rear flatbed.
+  // Its height follows the same deck level used by the visual flatbed.
+  const turretBaseY = st === 'bosvark' ? lowerTop + .12 : topY - (isBmp ? .025 : 0);
+  tu.position.set(T.x || 0, turretBaseY, T.z);
+  hull.add(tu); c.tu = tu;
+  const th = T.h * (isBmp ? .92 : 1), tl = T.l, tw2 = T.w;
+  const rec = st === 'bosvark'
+    ? {
+        // Abstract low-profile faceted housing; deliberately not a replica
+        // of a real turret or its working components.
+        n: 6,
+        rows: [
+          [0, .94, .82, .90, .58, .55, .52, .52],
+          [.24, 1, .88, .94, .60, .58, .56, .56],
+          [.68, .84, .72, .86, .70, .68, .68, .66],
+          [1, .58, .50, .62, .80, .78, .78, .76]
+        ],
+        gz: .75
+      }
+    : (st === 'bmp' ? TUR.bmp : (TUR[T.shape] || TUR.ratel));
+  const lv = rec.rows.map(([yf, hf, ff, rf, a, b, cc, d]) => { const hw = tw2 / 2 * hf; return [yf * th, sec(hw, tl / 2 * ff, -tl / 2 * rf, [a * hw, b * tl / 2], [cc * hw, d * tl / 2], rec.n)]; });
+  // turret ring collar
+  c.mesh(tu, new THREE.CylinderGeometry(Math.min(tw2, tl) * .42, Math.min(tw2, tl) * .44, .08, 20), DARK, 0, .03, 0);
+  c.armorM(tu, loft(lv), c.body, turMM, 'Turret', 'turret');
+  if (rec.bustle) { const [w, l0, l1, y0, y1] = rec.bustle; c.armorM(tu, prism(sec(tw2 / 2 * w, -tl / 2 * l0, -tl / 2 * l1, .05, .08, 2), sec(tw2 / 2 * w * .92, -tl / 2 * l0, -tl / 2 * l1 * .96, .05, .08, 2), th * y0, th * y1), c.body, turMM, 'Turret bustle', 'turret'); }
+  turretDeco(c, tu, st, tw2, tl, th, turMM);
+
+  // ── gun ──
+  const Gm = M.gun, gz = tl / 2 * rec.gz;
+  // the Ratel's raised driver cab sits in front of the turret, so the gun is mounted high enough to clear it
+  const gy = Math.max(th * (T.shape.startsWith('dome') ? .42 : .48), st === 'ratel' ? .42 + Gm.r * 1.7 + .05 : 0);
+  const gp = new THREE.Group();
+  gp.position.set(0, gy - (st === 'ratel' ? .17 : 0),
+    gz - (st === 'ratel' ? .29 : st === 'sherman' ? .18 : .15));
+  tu.add(gp); c.gp = gp;
+  const mant = Gm.mant || 'box', mmM = Math.round(turMM.f * 1.1);
+  if (st !== 'zt3') {
+    if (mant === 'box') c.armorM(gp, box(Math.max(.42, Gm.r * 7), Math.max(.36, th * .62), .45), c.acc, mmM, 'Gun mantlet', 'turret', 0, 0, .2);
+    else if (mant === 'flat') c.armorM(gp, box(Math.max(.4, Gm.r * 10), Math.max(.3, th * .55), .2), c.acc, mmM, 'Gun mantlet', 'turret', 0, 0, .22);
+    else if (mant === 'round') { const g = new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2); g.scale(Math.max(.28, Gm.r * 5), Math.max(.26, th * .36), .45); c.armorM(gp, g, c.acc, mmM, 'Gun mantlet', 'turret', 0, 0, .1); }
+    else c.armorM(gp, cylZ(Gm.r * 2.4, Gm.r * 2.8, .4, 12), c.acc, mmM, 'Gun mantlet', 'turret', 0, 0, .25);
+  }
+  c.muzzle = new THREE.Object3D(); gp.add(c.muzzle);
+  if (Gm.len > 0) {
+    const z0 = st === 'ratel' ? .29 : (st === 'eland' || st === 'marmon') ? .25 : .35;
+    const barrelZ = z0 + (st === 'sherman' ? -.03 : 0);
+    // Bosvark: paired, plain cosmetic covers only. These are abstract
+    // non-functional shapes, not breeches or working weapon components.
+    if (st === 'bosvark' && Gm.dual) {
+      // Separate shallow cosmetic bases keep the two simple tubes visually distinct.
+      for (const x of [-.16, .16]) {
+        c.mesh(gp, box(.09, .09, .18), c.acc, x, 0, barrelZ - .035);
+      }
+    }
+    // Generic visual-only tubes. The Bosvark pair is spaced as two separate shapes.
+    const xs = Gm.quad
+      ? [[-.22, .14], [.22, .14], [-.22, -.12], [.22, -.12]]
+      : Gm.dual
+        ? (st === 'bosvark' ? [[-.16, 0], [.16, 0]] : [[-.12, 0], [.12, 0]])
+        : [[0, 0]];
+    let bar;
+    for (const [x, y] of xs) {
+      bar = c.mesh(gp, cylZ(Gm.r * 1.15, Gm.r * 1.6, Gm.len, 14), DARK, x, y, barrelZ + Gm.len / 2);
+      if (Gm.quad) c.mesh(gp, cylZ(Gm.r * 2, Gm.r * 2, .5, 8), DARK, x, y, barrelZ + Gm.len * .82);
+      if (x !== 0 || y !== 0) { bar.userData.armor = { mm: 15, nm: 'Gun barrel', frame: 'turret' }; }
+    }
+    if (Gm.quad) c.mesh(gp, box(.75, .55, .6), c.acc, 0, 0, .1);
+    if (Gm.fume) c.mesh(gp, cylZ(Gm.r * 1.85, Gm.r * 1.85, Math.max(.3, Gm.len * .1), 12), DARK, 0, 0, barrelZ + Gm.len * Gm.fume);
+    if (Gm.sleeve) for (let i = 0; i < 3; i++) c.mesh(gp, cylZ(Gm.r * 1.45, Gm.r * 1.45, Gm.len * .16, 12), c.acc, 0, 0, barrelZ + Gm.len * (.18 + i * .25));
+    if (Gm.brake === 1) { c.mesh(gp, cylZ(Gm.r * 1.9, Gm.r * 1.9, .28, 10), DARK, 0, 0, barrelZ + Gm.len); }
+    if (Gm.brake === 2) { c.mesh(gp, box(Gm.r * 4.4, Gm.r * 2.6, .14), DARK, 0, 0, barrelZ + Gm.len - .08); c.mesh(gp, box(Gm.r * 4.4, Gm.r * 2.6, .14), DARK, 0, 0, barrelZ + Gm.len + .14); c.mesh(gp, cylZ(Gm.r * 1.3, Gm.r * 1.3, .4, 10), DARK, 0, 0, barrelZ + Gm.len + .03); }
+    c.muzzle.position.set(0, 0, barrelZ + Gm.len + .15);
+    const bm = c.module(gp, 'barrel', 'Gun barrel', [Gm.quad ? .7 : Gm.dual ? .46 : Gm.r * 3, Gm.quad ? .5 : Gm.dual ? .22 : Gm.r * 3, Gm.len], [0, 0, barrelZ + Gm.len / 2], { Gun: S.gun.name, Length: Gm.len.toFixed(1) + ' m' });
+    for (const m of gp.children) if (m.userData.armor && m.userData.armor.nm === 'Gun barrel') { m.userData.armor.mod = bm; if (!c.armor.includes(m)) c.armor.push(m); }
+    bar.userData.armor = { mm: 30, nm: 'Gun barrel', frame: 'turret', mod: bm }; if (!c.armor.includes(bar)) c.armor.push(bar);
+  } else c.muzzle.position.set(0, .45, 1.3);
+  internals(c, hull, tu, gp, topY, lowerTop, th, tl, tw2);
+}
+
+// Tracks: the belt is the convex hull around sprocket, idler and road wheels, so it follows the real running gear.
+function trackGear(c, hull, M, W, tw, topMax) {
+  const L = M.L, th = .07, sus = M.sus || 'torsion', n = M.rw, wr = M.wr;
+  const len = L * (M.tl || .95), sr = M.sr || .3, ir = M.ir || sr * .92;
+  const fwd = M.spr === 'front' ? 1 : -1;
+  const cy = wr + th;
+  const sy = Math.min(M.sy || Math.max(cy + .12, sr + th + .12), topMax - th - sr), iy = Math.min(M.iy || Math.max(cy + .06, ir + th + .06), topMax - th - ir);
+  const zS = fwd * (len / 2 - sr - th), zI = -fwd * (len / 2 - ir - th);
+  const zF = Math.max(zS, zI), zR = Math.min(zS, zI), rF = zF === zS ? sr : ir, rR = zR === zS ? sr : ir;
+  const z0 = zF - (rF + wr) * (sus === 'christie' ? .62 : .8), z1 = zR + (rR + wr) * (sus === 'christie' ? .62 : .8);
+  const defGaps = { horstmann: [.62, 1.1, .62, 1.1, .62], vvss: [.7, 1.7, .7, 1.7, .7], leaf: [.75, .9, .75, 1.7, .75, .9, .75] }[sus];
+  const gaps = M.gaps || (defGaps && defGaps.length === n - 1 ? defGaps : Array(n - 1).fill(1));
+  const tot = gaps.reduce((a, b) => a + b, 0), wz = [z0]; gaps.forEach((g) => wz.push(wz[wz.length - 1] - (z0 - z1) * g / tot));
+  const circles = [[zS, sy, sr], [zI, iy, ir], ...wz.map((z) => [z, cy, wr])];
+  const outer = circHull(circles, th), inner = circHull(circles, .006);
+  const topAt = (z) => { let y = -1; for (let i = 0; i < inner.length; i++) { const a = inner[i], b = inner[(i + 1) % inner.length]; if ((a[0] - z) * (b[0] - z) <= 0 && a[0] !== b[0]) y = Math.max(y, a[1] + (b[1] - a[1]) * (z - a[0]) / (b[0] - a[0])); } return y; };
+  let top = 0; for (const p of outer) top = Math.max(top, p[1]);
+  const tex = getTrackTex();
+  [-1, 1].forEach((sd) => {
+    const x = sd * (W / 2 - tw / 2);
+    const sh = new THREE.Shape(outer.map(([a, b]) => new THREE.Vector2(a, b)));
+    sh.holes.push(new THREE.Path(inner.slice().reverse().map(([a, b]) => new THREE.Vector2(a, b))));
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: tw, bevelEnabled: false, curveSegments: 1 });
+    geo.rotateY(-Math.PI / 2); geo.translate(tw / 2, 0, 0);
+    const t = tex.clone(); t.needsUpdate = true; t.repeat.set(len * 1.6, 1 / tw);
+    const belt = c.mesh(hull, geo, [std(0x2a2d30, { roughness: .95 }), std(0xffffff, { map: t, roughness: .9, metalness: .3 })], x);
+    const mod = c.module(hull, 'track', (sd > 0 ? 'Left' : 'Right') + ' track', [tw, top, len], [x, top / 2, 0],
+      { Type: 'Steel link track', Width: Math.round(tw * 1000) + ' mm', Suspension: { christie: 'Christie', torsion: 'Torsion bar', horstmann: 'Horstmann bogies', vvss: 'VVSS bogies', leaf: 'Leaf-spring bogies', pt: 'Torsion bar' }[sus] }, { side: sd });
+    belt.userData.armor = { mm: 20, nm: mod.nm, frame: 'hull', mod }; c.armor.push(belt);
+    c.tracks.push({ mesh: belt, tex: t, side: sd, mod });
+    // sprocket + idler
+    [[zS, sy, sr, 1], [zI, iy, ir, 0]].forEach(([z, y, r, spr]) => {
+      const wg = new THREE.Group(); wg.position.set(x, y, z); hull.add(wg);
+      c.mesh(wg, cylX(r - .02, tw * .78, 16), STEEL);
+      c.mesh(wg, cylX(r * .45, tw * .95, 10), c.acc);
+      if (spr) for (let j = 0; j < 12; j++) c.mesh(wg, box(tw * .5, .1, .09), DARK, 0, Math.cos(j * .524) * r, Math.sin(j * .524) * r, j * .524);
+      else for (let j = 0; j < 5; j++) c.mesh(wg, box(tw * .82, r * 1.6, .05), DARK, 0, 0, 0, j * .628);
+      c.wheels.push({ g: wg, r, side: sd, spin: wg, fixed: 1 });
+    });
+    // road wheels
+    wz.forEach((z, i) => {
+      const wg = new THREE.Group(); wg.position.set(x, cy, z); hull.add(wg);
+      const twin = sus !== 'vvss' && sus !== 'leaf';
+      const tyre = c.mesh(wg, cylX(wr * 1.035, tw * .84, 20), RUBBER);
+      tyre.userData.xrayArmor = 15; // visual-only X-ray protection tint
+      c.mesh(wg, cylX(wr * .86, tw * .88, 18), c.acc);
+      if (twin) c.mesh(wg, cylX(wr * .9, .06, 16), DARK);
+      c.mesh(wg, cylX(wr * .25, tw * .96, 10), STEEL);
+      if (sus === 'torsion' || sus === 'pt') for (let j = 0; j < (sus === 'pt' ? 8 : 6); j++) c.mesh(wg, box(tw * .9, wr * .6, .05), c.acc, 0, Math.cos(j * Math.PI / (sus === 'pt' ? 4 : 3)) * wr * .5, Math.sin(j * Math.PI / (sus === 'pt' ? 4 : 3)) * wr * .5, j * Math.PI / (sus === 'pt' ? 4 : 3));
+      if (sus === 'christie') for (let j = 0; j < 8; j++) c.mesh(wg, box(tw * .9, .06, .06), DARK, 0, Math.cos(j * .785) * wr * .55, Math.sin(j * .785) * wr * .55);
+      c.wheels.push({ g: wg, r: wr, side: sd, spin: wg, fixed: 1 });
+      // bogies / swing arms
+      if ((sus === 'vvss' || sus === 'horstmann') && i % 2 === 0 && wz[i + 1] !== undefined) {
+        const zm = (z + wz[i + 1]) / 2;
+        if (sus === 'vvss') { c.mesh(hull, box(.16, wr * 2.2, Math.abs(z - wz[i + 1]) * .9), c.acc, x - sd * (tw * .55), cy + wr * .35, zm); c.mesh(hull, cylX(.09, tw * .55, 10), STEEL, x, cy + wr * 2.05, zm - .05); }
+        else c.mesh(hull, cylZ(.09, .09, Math.abs(z - wz[i + 1]) * 1.1, 10), STEEL, x - sd * (tw * .55), cy + wr * .65, zm);
+      }
+      if (sus === 'leaf' && i % 4 === 0) { const zm = (z + wz[Math.min(wz.length - 1, i + 3)]) / 2; c.mesh(hull, box(.12, .2, Math.abs(z - wz[Math.min(wz.length - 1, i + 3)]) + .2), c.acc, x - sd * tw * .55, cy + wr * 1.1, zm); }
+    });
+    // return rollers
+    const nr = M.rr ?? 3;
+    for (let i = 0; i < nr; i++) {
+      const z = zS + (zI - zS) * (i + 1) / (nr + 1), rrr = sus === 'leaf' ? .07 : .09, y = topAt(z) - rrr;
+      if (y > cy + wr) c.mesh(hull, cylX(rrr, tw * .7, 10), STEEL, x, y, z);
+    }
+  });
+  return { top, sy, iy, zS, zI, cy };
+}
+
+function hullDeco(c, hull, st, topY, lowerTop, mm) {
+  const S = c.spec, M = S.m, L = M.L, W = M.W, H = M.H, tracked = M.kind === 'tracked';
+  const clr = Number.isFinite(M.clr) ? M.clr : 0.46;
+  const R = (tracked ? THULL[st] || THULL.centurion : WHULL[st] || WHULL.ratel), front = L / 2 - (tracked ? R.g : R.tf);
+  const add = (geo, mat, x, y, z, rx, ry, rz) => c.mesh(hull, geo, mat, x, y, z, rx, ry, rz);
+  // glacis plane helper: point on the front slope at height fraction t
+  const gl = (t) => { const z0 = L / 2 - (tracked ? R.nf : R.wf), y0 = lowerTop; return [y0 + (topY - y0) * t, z0 + (front - z0) * t]; };
+  const glA = Math.atan2((L / 2 - (tracked ? R.nf : R.wf)) - front, topY - lowerTop); // slope angle from vertical
+  // headlights
+  if (st === 'ratel' || st === 'zt3') {
+    // Keep the cabin the same size; set its lower front corner 1 cm behind
+    // the sloped upper front plate instead of enlarging or bending the cab.
+    const cabW = W * .28;
+    const cabH = .42;
+    const cabDepth = .72;
+    const cabBottomY = topY - cabH;
+    const cabY = cabBottomY + cabH / 2;
+    const zLow = L / 2 - R.wf;
+    const zHigh = L / 2 - R.tf;
+    const tBottom = (cabBottomY - lowerTop) / (topY - lowerTop);
+    const frontAtBottom = zLow + (zHigh - zLow) * tBottom;
+    const cabFrontGap = .01;
+    const cabZ = frontAtBottom - cabFrontGap - cabDepth / 2;
+    const cabFrontZ = cabZ + cabDepth / 2;
+    const cabRearZ = cabZ - cabDepth / 2;
+    const frame = DARK.clone(); frame.side = THREE.DoubleSide;
+    const glass = GLASS.clone(); glass.side = THREE.DoubleSide;
+
+    c.armorM(hull, box(cabW, cabH, cabDepth), c.body, mm,
+      'Separate driver cabin', 'hull', 0, cabY, cabZ);
+
+    // A separate rear brace begins 1 cm behind the cabin and reaches onto
+    // the upper-hull roof. Its top view is triangular; its sides taper 10°.
+    const supportFrontZ = cabRearZ;
+    const roofFrontZ = L / 2 - R.tf;
+    const supportBackZ = roofFrontZ - .02;
+    const supportDepth = supportFrontZ - supportBackZ;
+    const supportOuterHalf = Math.min(W / 2 - .16, cabW * 1.4);
+    const supportSideInset = Math.tan(10 * Math.PI / 180) * cabH;
+    const supportBottomY = cabBottomY;
+    const supportTopY = topY + .003;
+    const cabHalf = cabW / 2;
+
+    const braceTop = [
+      [-cabHalf, supportFrontZ],
+      [ cabHalf, supportFrontZ],
+      [0, supportBackZ]
+    ];
+    const braceBottom = [
+      [-cabHalf - supportSideInset, supportFrontZ],
+      [ cabHalf + supportSideInset, supportFrontZ],
+      [0, supportBackZ]
+    ];
+    c.armorM(hull, loft([
+      [supportBottomY, braceBottom],
+      [supportTopY, braceTop]
+    ]), c.body, mm, 'Cabin triangular rear brace');
+
+    // Side fillers make the top of the rear brace level and continuous.
+    const leftFillTop = [
+      [-supportOuterHalf, supportFrontZ],
+      [-cabHalf, supportFrontZ],
+      [0, supportBackZ],
+      [-supportOuterHalf, supportBackZ]
+    ];
+    const leftFillBottom = [
+      [-supportOuterHalf - supportSideInset, supportFrontZ],
+      [-cabHalf - supportSideInset, supportFrontZ],
+      [0, supportBackZ],
+      [-supportOuterHalf - supportSideInset, supportBackZ]
+    ];
+    c.armorM(hull, loft([
+      [supportBottomY, leftFillBottom],
+      [supportTopY, leftFillTop]
+    ]), c.body, mm, 'Left cabin support filler');
+
+    const rightFillTop = [
+      [cabHalf, supportFrontZ],
+      [supportOuterHalf, supportFrontZ],
+      [supportOuterHalf, supportBackZ],
+      [0, supportBackZ]
+    ];
+    const rightFillBottom = [
+      [cabHalf + supportSideInset, supportFrontZ],
+      [supportOuterHalf + supportSideInset, supportFrontZ],
+      [supportOuterHalf + supportSideInset, supportBackZ],
+      [0, supportBackZ]
+    ];
+    c.armorM(hull, loft([
+      [supportBottomY, rightFillBottom],
+      [supportTopY, rightFillTop]
+    ]), c.body, mm, 'Right cabin support filler');
+
+    // Extend the visible side glazing along the new rear side section;
+    // the front cab face and its angle remain unchanged.
+    const sideRun = Math.sqrt(cabHalf * cabHalf + supportDepth * supportDepth);
+    const sideAngle = Math.atan2(-supportDepth, cabHalf);
+    const sideWindowZ = (supportFrontZ + supportBackZ) / 2;
+    [-1, 1].forEach((side) => {
+      const sideRot = side > 0 ? sideAngle : Math.PI - sideAngle;
+      const sideX = side * (cabHalf / 2 + .012);
+      add(new THREE.PlaneGeometry(sideRun * .82, cabH * .48),
+        frame, sideX, cabY, sideWindowZ, 0, sideRot);
+      add(new THREE.PlaneGeometry(sideRun * .68, cabH * .34),
+        glass, side * (cabHalf / 2 + .022), cabY, sideWindowZ, 0, sideRot);
+    });
+
+    // Front glazing stays flat and keeps its original size and position
+    // relative to the cab; do not tilt the cab's outer front face further.
+    add(new THREE.PlaneGeometry(cabW * .72, cabH * .48),
+      frame, 0, cabY, cabFrontZ + .012);
+    add(new THREE.PlaneGeometry(cabW * .60, cabH * .36),
+      glass, 0, cabY, cabFrontZ + .022);
+    [-1, 1].forEach((side) => {
+      const sideRot = side * Math.PI / 2;
+      add(new THREE.PlaneGeometry(cabDepth * .55, cabH * .48),
+        frame, side * (cabW / 2 + .012), cabY, cabZ, 0, sideRot);
+      add(new THREE.PlaneGeometry(cabDepth * .43, cabH * .35),
+        glass, side * (cabW / 2 + .022), cabY, cabZ, 0, sideRot);
+    });
+    add(box(.28, .025, .22), c.body, 0,
+      cabY + cabH / 2 + .015, cabZ - cabDepth * .24);
+  } else if (st === 'zt3') {
+    // Keep the ZT3's existing simple front glazing unchanged.
+    const [cabY, cabZ] = gl(.78);
+    const cabW = W * .58;
+    const cabH = .27;
+    const panelZ = cabZ + .012;
+    add(new THREE.PlaneGeometry(cabW, cabH), DARK, 0, cabY, panelZ, -glA);
+    add(new THREE.PlaneGeometry(cabW * .91, cabH * .76), GLASS, 0, cabY, panelZ + .008, -glA);
+    [-1, 1].forEach((side) => {
+      add(box(.025, cabH * .82, .018), DARK, side * cabW * .17, cabY, panelZ + .014, -glA);
+    });
+    add(box(.42, .035, .36), c.acc, 0, topY + .012, L / 2 - R.tf - .48);
+  }
+
+  if (st === 'rooikat') {
+    add(box(W * .7, .05, .9), DARK, 0, topY + .02, -L / 2 + 1.0);
+    add(box(.3, .1, .06), GLASS, 0, gl(.9)[0], gl(.9)[1] + .03, -glA);
+    [-1, 1].forEach((s) => add(box(.06, .2, 2.6), c.body, s * (W / 2 - R.ss * .4), lowerTop + .28, -.2));
+  }
+  if (st === 'badger') {
+    [-1, 1].forEach((s) => c.armorM(hull, box(.05, .7, L * .62), c.body, 16, 'Add-on side armor', 'hull', s * (W / 2 - R.ss * .3 + .03), lowerTop + .36, -.3));
+    add(box(.9, .12, .04), GLASS, -W * .15, gl(.92)[0], gl(.92)[1] + .03, -glA);
+  }
+  if (st === 'brdm') {
+    add(box(1.2, .25, .5), DARK, 0, topY - .1, L / 2 - R.tf - .25, -.5);
+    [-1, 1].forEach((s) => {
+      add(box(.3, .16, .05), GLASS, s * .35, gl(.75)[0], gl(.75)[1] + .03, -glA);
+      // Keep the simplified BRDM-2 to its four main road wheels.
+    });
+  }
+
+  // Restore the legacy Centurion / Olifant stowage silhouette.
+  if (st === 'centurion' || st === 'olifantB' || st === 'olifant2') {
+    [-1, 1].forEach((side) => {
+      for (let i = 0; i < 3; i++) {
+        add(box(.42, .3, L * .2), c.acc,
+          side * (W / 2 - .24), lowerTop + .15, -L * .3 + i * L * .23);
+      }
+    });
+    add(box(W * .6, .1, .3), DARK, 0, topY + .05, -L / 2 + .35);
+    if (st !== 'centurion') {
+      [-1, 1].forEach((side) => add(box(.5, .35, .5), c.acc,
+        side * (W / 2 - .3), topY + .17, -L / 2 + .7));
+    }
+    // Olifant Mk2's extra bow panel is represented as a thin cosmetic surface.
+    if (st === 'olifant2') {
+      const [panelY, panelZ] = gl(.80);
+      add(box(W * .64, .08, .62), c.acc, 0, panelY, panelZ + .025, -glA);
+    }
+  }
+
+  // Restore the TTD's characteristic long side storage boxes.
+  if (st === 'ttd') {
+    [-1, 1].forEach((side) => add(box(.4, .28, L * .5), c.acc,
+      side * (W / 2 - .24), lowerTop + .14, -L * .1));
+  }
+
+  // Original arcade-only exterior shapes. These change the vehicle body only;
+  // they do not add or alter weapon systems, sights, controls, or firing logic.
+  if (st === 'concept1') {
+    const front = L / 2 - R.tf;
+    add(box(W * .62, .10, .36), c.acc, 0, lowerTop + .08, front + .12);
+    [-1, 1].forEach((side) => {
+      add(box(.08, .17, .72), c.acc, side * (W * .47), lowerTop + .18, L * .23);
+      add(box(.20, .12, .08), GLASS, side * (W * .34), topY - .18, front + .02);
+      add(box(.06, .34, L * .5), DARK, side * (W * .495), lowerTop + .24, -.2);
+    });
+    add(box(W * .36, .08, .13), DARK, 0, topY - .12, -L * .42);
+  }
+  if (st === 'concept2') {
+    const front = L / 2 - R.tf;
+    add(box(W * .72, .12, .42), c.acc, 0, lowerTop + .08, front + .1);
+    [-1, 1].forEach((side) => {
+      add(box(.09, .14, L * .62), c.acc, side * (W * .48), lowerTop + .16, -.02);
+      add(box(.18, .10, .06), GLASS, side * (W * .32), topY - .15, front + .015);
+      add(box(.22, .09, .12), DARK, side * (W * .38), lowerTop + .13, L * .32);
+    });
+    add(box(W * .55, .1, .14), DARK, 0, topY - .1, -L * .44);
+  }
+  if (st === 'concept3') {
+    // Taller, roomier fictional carrier-like shape with broad side windows.
+    [-1, 1].forEach((side) => {
+      for (let i = 0; i < 3; i++) {
+        add(box(.035, .24, .48), DARK, side * (W * .49), topY - .28, .55 - i * .82);
+        add(box(.045, .16, .34), GLASS, side * (W * .495), topY - .27, .55 - i * .82);
+      }
+      add(box(.09, .10, L * .72), c.acc, side * (W * .49), lowerTop + .08, -.06);
+    });
+    add(box(W * .5, .62, .06), c.acc, 0, topY - .32, -L * .49);
+    add(box(W * .32, .38, .035), DARK, 0, topY - .32, -L * .495);
+    add(box(W * .74, .08, .18), c.acc, 0, lowerTop + .1, L * .34);
+  }
+  if (st === 'bosvark') {
+    bosvarkTruckDeco(c, hull, topY, lowerTop, mm, front, gl, glA);
+  }
+}
+
+
+function bosvarkTruckDeco(c, hull, topY, lowerTop, mm, front, gl, glA) {
+  const M = c.spec.m, L = M.L, W = M.W, clr = Number.isFinite(M.clr) ? M.clr : .46;
+  const add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) =>
+    c.mesh(hull, geo, mat, x, y, z, rx, ry, rz);
+
+  // The model's forward direction is +Z. Keep the truck body independent
+  // of any weapon assembly: this section builds only the ordinary 6x6 cab,
+  // bonnet, chassis, cargo deck and road-going exterior fittings.
+  const deckY = lowerTop + .12;
+  const deckFront = .96;
+  const deckRear = -L / 2 + .14;
+  const deckLength = deckFront - deckRear;
+  const deckMid = (deckFront + deckRear) / 2;
+
+  // Exposed chassis rails and cross-members beneath the body and deck.
+  [-1, 1].forEach(side => {
+    add(box(.17, .24, L * .90), DARK, side * W * .30, lowerTop - .17, 0);
+  });
+  [-2.45, -.95, 1.25].forEach(z => {
+    add(box(W * .80, .13, .16), STEEL, 0, lowerTop - .13, z);
+  });
+
+  // A shaped, low bonnet in front of the upright cab. Its chamfered loft
+  // gives it a truck-like nose rather than another plain cube.
+  const hoodFront = L / 2 - .07;
+  const hoodRear = L / 2 - 1.02;
+  const hoodBottom = lowerTop + .09;
+  const hoodTop = lowerTop + .43;
+  const hood = loft([
+    [hoodBottom, sec(W * .38, hoodFront, hoodRear, [.16, .12], [.14, .12], 3)],
+    [hoodTop, sec(W * .35, hoodFront - .04, hoodRear + .10, [.13, .10], [.12, .10], 3)]
+  ]);
+  add(hood, c.body);
+  // Two shallow bonnet seams make the front deck read as a shaped truck panel.
+  [-1, 1].forEach(side => {
+    add(box(.025, .018, .72), c.acc, side * W * .285, hoodTop + .008, (hoodFront + hoodRear) / 2);
+  });
+
+  // Broad dark radiator grille, horizontal grille bars and front lamps.
+  add(box(W * .64, .38, .045), DARK, 0, lowerTop + .27, L / 2 + .006, 0, 0, 0);
+  for (let i = 0; i < 5; i++) {
+    add(box(W * .56, .018, .018), STEEL, 0, lowerTop + .13 + i * .065, L / 2 + .035);
+  }
+  [-1, 1].forEach(side => {
+    const lampX = side * W * .405;
+    add(box(.25, .19, .075), c.acc, lampX, lowerTop + .27, L / 2 + .012);
+    add(box(.17, .12, .035), GLASS, lampX, lowerTop + .28, L / 2 + .055);
+    add(box(.09, .07, .025), STEEL, side * W * .485, lowerTop + .28, L / 2 + .045);
+  });
+
+  // Heavy but simple front bumper and lower valance.
+  add(box(W * 1.08, .19, .24), DARK, 0, clr + .12, L / 2 + .12);
+  [-1, 1].forEach(side => {
+    add(box(.18, .10, .15), STEEL, side * W * .39, clr + .12, L / 2 + .25);
+  });
+
+  // Split windscreen follows the cab's slightly sloped front face.
+  const [screenY, screenZ] = gl(.76);
+  [-1, 1].forEach(side => {
+    const x = side * W * .19;
+    add(new THREE.PlaneGeometry(W * .34, .40), DARK, x, screenY, screenZ + .012, -glA);
+    add(new THREE.PlaneGeometry(W * .305, .34), GLASS, x, screenY, screenZ + .023, -glA);
+  });
+  add(box(.045, .42, .025), c.acc, 0, screenY, screenZ + .018, -glA);
+
+  // Side door glazing, small rear quarter windows and clear door outlines.
+  [-1, 1].forEach(side => {
+    const x = side * (W / 2 + .014);
+    add(new THREE.PlaneGeometry(.78, .42), DARK, x, topY - .34, 1.88, 0, side * Math.PI / 2);
+    add(new THREE.PlaneGeometry(.68, .33), GLASS, x + side * .012, topY - .34, 1.88, 0, side * Math.PI / 2);
+    add(new THREE.PlaneGeometry(.32, .30), DARK, x, topY - .35, 1.16, 0, side * Math.PI / 2);
+    add(new THREE.PlaneGeometry(.25, .23), GLASS, x + side * .012, topY - .35, 1.16, 0, side * Math.PI / 2);
+
+    // Door seam and handle.
+    add(box(.024, .66, .025), DARK, side * (W / 2 + .018), topY - .69, 1.38);
+    add(box(.035, .045, .17), STEEL, side * (W / 2 + .038), topY - .66, 1.55);
+
+    // Mirror arm and mirror housing.
+    add(box(.035, .025, .34), DARK, side * (W / 2 + .10), topY - .38, 2.48);
+    add(box(.10, .18, .08), DARK, side * (W / 2 + .16), topY - .34, 2.57);
+
+    // Lower door skin, hinges and a more readable two-piece access step.
+    add(box(.045, .40, .72), c.body, side * (W / 2 + .018), topY - .77, 1.52);
+    [1.18, 1.82].forEach(z => {
+      add(box(.055, .10, .075), STEEL, side * (W / 2 + .048), topY - .77, z);
+    });
+    add(box(.30, .075, .46), DARK, side * (W / 2 + .13), clr + .20, 1.26);
+    add(box(.26, .035, .38), STEEL, side * (W / 2 + .13), clr + .145, 1.26);
+    for (let rib = 0; rib < 3; rib++) {
+      add(box(.23, .018, .035), DARK, side * (W / 2 + .13), clr + .225, 1.12 + rib * .14);
+    }
+  });
+
+  // Flat roof edge and small, non-functional marker lamps.
+  add(box(W * .90, .055, .12), c.acc, 0, topY + .025, .88);
+  [-1, 1].forEach(side => {
+    add(box(.11, .055, .09), STEEL, side * W * .34, topY + .06, .88);
+  });
+
+  // External upright air-intake / exhaust-style pipes as visual truck fittings.
+  [-1, 1].forEach(side => {
+    const pipeX = side * (W * .43);
+    const pipeZ = 2.73;
+    add(new THREE.CylinderGeometry(.055, .075, .95, 12), DARK, pipeX, lowerTop + .73, pipeZ);
+    add(new THREE.CylinderGeometry(.085, .085, .075, 12), STEEL, pipeX, lowerTop + 1.22, pipeZ);
+  });
+
+  // Rounded wheel-arch lips over all six tyres. The underlying wheel and
+  // suspension positions remain controlled by the existing vehicle data.
+  const wheelWidth = M.wr * .7;
+  M.axles.forEach(z => [-1, 1].forEach(side => {
+    const wheelX = side * (W / 2 - wheelWidth / 2 - .02);
+    add(new THREE.TorusGeometry(M.wr * 1.12, .045, 6, 28, Math.PI),
+      c.acc, wheelX, M.wr, z, 0, Math.PI / 2, 0);
+    add(box(.48, .045, M.wr * 2.18), c.acc,
+      wheelX, lowerTop + .015, z);
+  }));
+
+  // Long open cargo deck with transverse floor ribs and drop-side rails.
+  add(box(W * .94, .11, deckLength), c.body, 0, deckY - .05, deckMid);
+  for (let i = 0; i < 11; i++) {
+    const z = deckFront - .22 - i * ((deckLength - .42) / 10);
+    add(box(W * .84, .024, .045), c.acc, 0, deckY + .008, z);
+  }
+  [-1, 1].forEach(side => {
+    add(box(.065, .25, deckLength), c.acc, side * W * .46, deckY + .13, deckMid);
+    [deckFront - .10, deckFront - 1.25, deckFront - 2.45, deckRear + 1.10, deckRear + .13].forEach(z => {
+      add(box(.075, .31, .075), STEEL, side * W * .46, deckY + .14, z);
+      add(box(.085, .075, .055), STEEL, side * (W * .46 + .035), deckY + .015, z);
+    });
+  });
+
+  // Front bulkhead and rear tailgate for a conventional cargo body.
+  add(box(W * .92, .28, .075), c.acc, 0, deckY + .14, deckFront - .035);
+  add(box(W * .93, .25, .075), c.acc, 0, deckY + .125, deckRear);
+
+  // Rear lamps and bumper; purely exterior details.
+  [-1, 1].forEach(side => {
+    add(box(.18, .22, .07), DARK, side * W * .39, deckY + .16, deckRear - .055);
+    add(box(.11, .13, .035), GLASS, side * W * .39, deckY + .17, deckRear - .098);
+  });
+  add(box(W * .92, .12, .18), STEEL, 0, clr + .10, deckRear - .14);
+  // Flexible-looking rear mudflaps are cosmetic body details only.
+  [-1, 1].forEach(side => {
+    add(box(.055, .42, .10), DARK, side * (W / 2 - .25), clr + .22, -2.72);
+    add(box(.08, .055, .12), STEEL, side * (W / 2 - .25), clr + .43, -2.72);
+  });
+}
+function turretDeco(c, tu, st, w, l, h, mm) {
+  // Bosvark uses a simple fictional outer shell; omit generic periscopes,
+  // antennae and hatch clutter so the housing reads as one clean shape.
+  if (st === 'bosvark') return;
+  const add = (geo, mat, x, y, z, rx, ry, rz) => c.mesh(tu, geo, mat, x, y, z, rx, ry, rz);
+  const T = c.spec.m.tur, shape = T.shape, small = w < 1.7, bmpStyle = st === 'bmp' || st === 'bmp2';
+  // commander cupola (left side = +x) and periscopes
+  const cx = shape === 'shilka' ? w * .3 : w * .22, cz = -l * (shape.startsWith('dome') ? .12 : .18);
+  const ch = h * (bmpStyle ? .78 : shape.startsWith('dome') ? .82 : .98);
+  const cupolaR = bmpStyle ? .22 : small ? .24 : .32;
+  const cupolaTopR = bmpStyle ? .20 : small ? .22 : .29;
+  const cupolaHeight = bmpStyle ? .16 : .22;
+  const cupolaOffset = bmpStyle ? .08 : .1;
+  if (shape !== 'marmon') {
+    add(new THREE.CylinderGeometry(cupolaR, bmpStyle ? .24 : small ? .27 : .35, cupolaHeight, 14), c.acc, cx, ch + cupolaOffset, cz);
+    add(new THREE.CylinderGeometry(cupolaTopR, bmpStyle ? .22 : small ? .24 : .31, .05, 14), DARK, cx, ch + cupolaOffset + cupolaHeight * .5 + .025, cz);
+    const periRing = bmpStyle ? .22 : small ? .25 : .33;
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; add(box(bmpStyle ? .075 : .09, .07, .05), GLASS, cx + Math.sin(a) * periRing, ch + cupolaOffset + cupolaHeight * .28, cz + Math.cos(a) * periRing, 0, a); }
+  }
+  // loader hatch
+  if (!small && shape !== 'shilka') add(new THREE.CylinderGeometry(bmpStyle ? .18 : .24, bmpStyle ? .18 : .24, .04, 12), c.acc, -w * .22, h * (shape.startsWith('dome') ? .9 : 1) + .02, -l * .1);
+  // antenna
+  const antennaX = -w * .12, antennaZ = -l * .22;
+  add(new THREE.CylinderGeometry(.055, .065, .08, 10), c.acc,
+    antennaX, h + .04, antennaZ);
+  add(new THREE.CylinderGeometry(.012, .02, 2.15, 6), DARK,
+    antennaX, h + .08 + 1.075, antennaZ);
+  // smoke dischargers on modern turrets
+  if (['olifantB', 'olifant2', 'ttd', 'rooikat', 'badger', 'dome72'].includes(shape) || st === 'ttd') [-1, 1].forEach((s) => { for (let i = 0; i < 4; i++) add(cylZ(.045, .045, .22, 8), DARK, s * (w * .42), h * .7 + (i % 2) * .1, l * .18 - (i >> 1) * .12, -.4, s * .5); });
+  if (shape === 'centurion' || shape === 'olifantB' || shape === 'olifant2') {
+    [-1, 1].forEach((s) => add(box(.32, h * .55, l * .5), c.acc, s * (w / 2 + .1), h * .42, -l * .15)); // side bins
+    add(box(w * .8, h * .5, .3), c.acc, 0, h * .4, -l / 2 - .12); // rear basket
+    if (shape === 'olifant2') [-1, 1].forEach((s) => c.armorM(tu, prism(sec(w * .2, l * .55, l * .3, [.25, .2], .03, 2, s * w * .25), sec(w * .18, l * .48, l * .3, [.2, .15], .03, 2, s * w * .24), h * .05, h * .95), c.acc, Math.round(mm.f * .6), 'Add-on turret armor', 'turret'));
+    if (shape === 'olifantB') [-1, 1].forEach((s) => c.armorM(tu, prism(sec(w * .17, l * .5, l * .3, [.2, .18], .03, 2, s * w * .27), sec(w * .15, l * .44, l * .3, [.16, .12], .03, 2, s * w * .26), h * .1, h * .9), c.acc, Math.round(mm.f * .4), 'Add-on turret armor', 'turret'));
+    add(box(.3, .35, .4), DARK, w * .3, h + .18, l * .1); // gunner sight box
+  }
+  if (shape === 'ttd') { add(box(.4, .35, .5), DARK, w * .25, h + .18, l * .05); add(box(.35, .3, .4), DARK, -w * .1, h + .15, -l * .2); add(box(w * .7, h * .7, .35), c.acc, 0, h * .4, -l / 2 - .1); }
+  if (shape === 'dome' || shape === 'dome62') {
+    // IR searchlight (T-55/T-62), DShK on the loader hatch, snorkel tube on the rear
+    if (st !== 't54') { add(cylZ(.18, .18, .25, 12), c.acc, -w * .26, h * .55, l * .32); add(new THREE.CircleGeometry(.16, 12), std(0x3a1010, { roughness: .2 }), -w * .26, h * .55, l * .32 + .13); }
+    add(cylZ(.03, .03, 1.3, 6), DARK, -w * .22, h * .95 + .2, -l * .05);
+    add(cylZ(.08, .08, 1.6, 8), c.acc, w * .1, h * .4, -l / 2 - .02, 0, Math.PI / 2);
+  }
+  if (shape === 'dome72') {
+    add(cylZ(.15, .15, .22, 12), c.acc, w * .3, h * .55, l * .32); // IR light left of gun
+    add(cylZ(.03, .03, 1.2, 6), DARK, w * .22, h + .3, -l * .1); // NSVT on the cupola
+    add(box(.3, .25, .3), DARK, -w * .15, h + .05, l * .1); // gunner sight
+    add(cylZ(.1, .1, 1.7, 8), c.acc, 0, h * .45, -l / 2 - .06, 0, Math.PI / 2);
+  }
+  if (shape === 't34') {
+    add(box(.12, .14, .3), DARK, -w * .1, h + .05, l * .1);
+    add(box(.12, .14, .3), DARK, w * .05, h + .05, -l * .1);
+    [-1, 1].forEach((s) => add(cylX(.05, .1, 8), DARK, s * w * .49, h * .55, -l * .1)); // pistol ports
+  }
+  if (shape === 'is2') { add(cylZ(.03, .03, 1.3, 6), DARK, -w * .2, h + .3, -l * .1); add(box(.3, .3, .45), c.acc, 0, h * .45, -l / 2 - .1); }
+  if (c.name === 'Sherman Firefly') {
+    // Firefly radio bustle (counterweight box) and loader's hatch
+    c.armorM(tu, prism(sec(w * .3, -l * .42, -l * .78, .05, .06), sec(w * .28, -l * .42, -l * .74, .05, .06), h * .25, h * .82), c.body, 25, 'Turret bustle', 'turret');
+    add(cylZ(.03, .03, 1.1, 6), DARK, w * .25, h + .15, -l * .05);
+  }
+  if (shape === 'comet') {
+    [-1, 1].forEach((s) => add(box(.26, h * .6, l * .55), c.acc, s * (w / 2 + .1), h * .4, -l * .1));
+    add(box(w * .7, h * .5, .3), c.acc, 0, h * .45, -l / 2 - .12);
+  }
+  if (shape === 't26') add(box(.14, .16, .3), DARK, -w * .2, h + .05, 0);
+  if (shape === 'shilka') {
+    // Raised radar reflector with its concave face pointing toward the vehicle front (+Z).
+    const dishZ = -l * .27;
+    add(new THREE.CylinderGeometry(.045, .065, .90, 10), DARK,
+      0, h + .27, dishZ - .08);
+    add(box(.12, .10, .30), c.acc, 0, h + .70, dishZ - .12);
+
+    const dishGeo = new THREE.LatheGeometry([
+      new THREE.Vector2(0, -.18),
+      new THREE.Vector2(.18, -.16),
+      new THREE.Vector2(.36, -.10),
+      new THREE.Vector2(.52, -.02),
+      new THREE.Vector2(.62, .08)
+    ], 24).rotateX(Math.PI / 2);
+    add(dishGeo, std(0x87929b, { side: THREE.DoubleSide, metalness: .65, roughness: .38 }),
+      0, h + .72, dishZ);
+    add(new THREE.TorusGeometry(.62, .025, 8, 24), STEEL,
+      0, h + .72, dishZ + .08);
+    add(new THREE.SphereGeometry(.075, 10, 8), DARK,
+      0, h + .72, dishZ - .16);
+
+    [-1, 1].forEach((s) => {
+      add(box(.04, h * .5, l * .5), c.acc,
+        s * (w / 2 + .02), h * .5, 0);
+    });
+  }
+  if (st === 'bmp' || st === 'bmp2') {
+    // Static, non-functional launcher display: a tube on a small support, shown in X-ray too.
+    const launcherX = st === 'bmp' ? 0 : -w * .22;
+    const launcherY = h + .14;
+    const launcherZ = st === 'bmp' ? l * .35 : 0;
+    const launcherLen = st === 'bmp' ? .92 : 1.10;
+    const launcherR = st === 'bmp' ? .055 : .065;
+
+    add(box(.22, .06, .34), c.acc, launcherX, h + .045, launcherZ - .06);
+    add(box(.055, .10, .07), DARK, launcherX - .075, h + .105, launcherZ - .06);
+    add(box(.055, .10, .07), DARK, launcherX + .075, h + .105, launcherZ - .06);
+    add(cylZ(launcherR, launcherR * 1.08, launcherLen, 12),
+      std(st === 'bmp' ? 0x6b573d : 0x525c4d), launcherX, launcherY, launcherZ);
+    add(new THREE.TorusGeometry(launcherR * 1.12, .012, 6, 12),
+      STEEL, launcherX, launcherY, launcherZ + launcherLen * .43);
+    add(new THREE.CircleGeometry(launcherR * .88, 12), DARK,
+      launcherX, launcherY, launcherZ + launcherLen / 2 + .003);
+
+    c.module(tu, 'launcher', st === 'bmp' ? 'BMP-1 launcher display' : 'BMP-2 launcher display',
+      [.20, .16, launcherLen], [launcherX, launcherY, launcherZ],
+      { Display: 'Fixed non-functional visual assembly' });
+  }
+  if (shape === 'cone' && st === 'brdm') add(cylZ(.025, .025, 1.0, 6), DARK, .15, h * .45, .7);
+  if (shape === 'eland' || shape === 'ratel') { add(cylZ(.025, .025, .9, 6), DARK, w * .28, h + .12, l * .15); [-1, 1].forEach((s) => add(cylZ(.04, .04, .18, 8), DARK, s * w * .4, h * .8, l * .25, -.5, s * .5)); }
+  if (shape === 'rooikat') add(box(.4, .3, .45), DARK, w * .25, h + .15, l * .15);
+  if (shape === 'badger') { add(box(.4, .4, .45), DARK, w * .2, h + .2, l * .05); add(box(w * .8, h * .6, .25), c.acc, 0, h * .4, -l / 2 - .1); }
+  if (st === 'zt3') {
+    // Original rectangular display housing retained, with the three display ports
+    // extended along its length. All parts are fixed visual props only.
+    const rackY = h + .38;
+    const rackZ = .18;
+    const rackDepth = 1.16;
+    const rackW = .72;
+    const rackH = .24;
+    const rackX = -w * .30;
+    const podRadius = .065;
+    const podOffsets = [-.20, 0, .20];
+
+    const housing = c.armorM(tu, box(rackW, rackH, rackDepth), c.acc, 10,
+      'ZT3 display housing', 'turret', rackX, rackY, rackZ);
+    const frontZ = rackZ + rackDepth / 2 + .004;
+    podOffsets.forEach((offset) => {
+      add(new THREE.TorusGeometry(.067, .014, 6, 12), STEEL,
+        rackX + offset, rackY, frontZ);
+      add(new THREE.CircleGeometry(.050, 12), DARK,
+        rackX + offset, rackY, frontZ + .002);
+    });
+
+    // Exactly two rear support legs, connected to the underside of the housing.
+    const rearLegZ = rackZ - rackDepth * .36;
+    [-1, 1].forEach((side) => {
+      const px = rackX + side * .12;
+      add(box(.12, .05, .14), DARK, px, h + .025, rearLegZ);
+      add(box(.065, .28, .065), c.acc, px, h + .16, rearLegZ);
+    });
+    add(box(.48, .06, .10), c.acc, rackX, h + .27, rearLegZ);
+
+    const lm = c.module(tu, 'launcher', 'Three stylised display pods',
+      [.60, .17, rackDepth], [rackX, rackY, rackZ],
+      { Display: '3 fixed non-functional visual pods', Count: '3' });
+    housing.userData.armor.mod = lm;
+  }
+}
+
+// Engine, transmission, crew, ammo, fuel… placed per layout.
+function internals(c, hull, tu, gp, topY, lowerTop, th, tl, tw) {
+  const S = c.spec, M = S.m, L = M.L, Wi = c.Wi, H = M.H;
+  const clr = Number.isFinite(M.clr) ? M.clr : 0.46;
+  const midY = clr + H * .45, ih = H * .7;
+  const eng = M.engine, front = eng.startsWith('front');
+  const ez = front ? L / 2 - L * .17 : -L / 2 + L * .17, ex = eng.endsWith('left') ? -Wi * .2 : eng.endsWith('right') ? Wi * .2 : 0;
+  const ew = eng === 'front' || eng === 'rear' ? Wi * .55 : Wi * .45;
+  const spd = `${S.vmax} km/h forward / ${S.vrev} km/h reverse`;
+  c.module(hull, 'engine', 'Engine', [ew, ih * .75, L * .17], [ex, midY, ez], { Model: S.engine.name, Power: S.engine.hp + ' hp' + (S.engine.rpm ? ' at ' + S.engine.rpm + ' rpm' : ''), 'Max speed': spd, 'Power/weight': (S.engine.hp / S.mass).toFixed(1) + ' hp/t' });
+  const tf = front || M.transFront;
+  c.module(hull, 'trans', 'Transmission', [Wi * .7, ih * .45, .45], [0, clr + ih * .35, tf ? L / 2 - .4 : -L / 2 + .35], { Model: S.trans.name, Gears: S.trans.gears, 'Max speed': spd });
+  [-1, 1].forEach((s) => c.module(hull, 'radiator', (s > 0 ? 'Left' : 'Right') + ' radiator', [.25, ih * .5, L * .14], [ex + s * (ew / 2 + .17), midY + .1, ez], { Cooling: 'Liquid' }));
+  c.module(hull, 'fuel', 'Fuel tank', [.35, ih * .6, L * .16], [-Wi / 2 + .22, midY, front ? -L * .1 : L * .02], { Capacity: Math.round(S.fuel * .55) + ' L', Fuel: S.engine.name.includes('petrol') ? 'Petrol' : 'Diesel' });
+  c.module(hull, 'fuel', 'Fuel tank', [.35, ih * .6, L * .16], [Wi / 2 - .22, midY, front ? -L * .28 : -L * .16], { Capacity: Math.round(S.fuel * .45) + ' L' });
+  const inRatelCab = M.style === 'ratel' || M.style === 'zt3';
+  const ratelCabSeatY = topY - .21;
+  const ratelCabBottomY = topY - .42;
+  const ratelFrontAtBottom = L / 2 - WHULL.ratel.wf
+    + ((L / 2 - WHULL.ratel.tf) - (L / 2 - WHULL.ratel.wf))
+      * ((ratelCabBottomY - lowerTop) / (topY - lowerTop));
+  const dz = inRatelCab
+    ? ratelFrontAtBottom - .01 - .36
+    : front ? L / 2 - L * .36 : L / 2 - L * .17 - (M.kind === 'tracked' ? .2 : 0) - (M.transFront ? .35 : 0);
+  const driverY = inRatelCab ? ratelCabSeatY : clr + .55;
+  const roles = S.crew.slice();
+  const crewSpec = (r) => ({ Role: r, Station: r === 'Driver' || r === 'Machine gunner' || r === 'Radio operator' ? 'Hull' : 'Turret', 'Can replace': roles.filter((x) => x !== r).join(', ') });
+  const dx = inRatelCab ? 0 : eng === 'frontright' ? -Wi * .22 : M.kind === 'wheeled' ? 0 : M.style === 'sherman' || M.style === 'comet' || M.style === 't34' ? Wi * .2 : -Wi * .22;
+  c.module(hull, 'crew', 'Driver', [.5, .9, .55], [dx, driverY, dz], crewSpec('Driver'), { role: 'Driver' });
+  const shells = S.gun.ammo.reduce((a, b) => a + b.c, 0) + (S.sec ? S.sec.c : 0) + (S.mg ? S.mg.c : 0);
+  if (S.crew.length === 3 && S.gun.name.includes('autoloader')) c.module(hull, 'ammo', 'Autoloader carousel', [Wi * .75, .3, Math.min(tl, 2.0)], [0, clr + .2, M.tur.z], { Rounds: '22 in the carousel', Contents: S.gun.ammo.map((a) => a.n).join(', ') });
+  if (M.style !== 'zt3') c.module(hull, 'ammo', 'Hull ammo rack', [.5, .5, .65], [-dx || Wi * .25, clr + .35, dz], { Rounds: Math.ceil(shells * .6) + ' rounds', Contents: S.gun.ammo.map((a) => a.n).join(', ') });
+  roles.filter((r) => r === 'Machine gunner' || r === 'Radio operator').forEach((r) => c.module(hull, 'crew', r, [.5, .85, .55], [-dx || Wi * .24, clr + .55, dz - .1], crewSpec(r), { role: r }));
+  const tcrew = roles.filter((r) => r === 'Commander' || r === 'Gunner' || r === 'Loader');
+  const seats = { Commander: [tw * .22, -tl * .2], Gunner: [tw * .22, tl * .12], Loader: [-tw * .25, -tl * .05] };
+  if (tcrew.length === 2) seats.Gunner = [-tw * .2, 0];
+  tcrew.forEach((r) => c.module(tu, 'crew', r, [.5, .95, .55], [seats[r][0], -.2, seats[r][1]], crewSpec(r), { role: r }));
+  if (M.style !== 'zt3') c.module(tu, 'ammo', 'Turret ammo rack', [tw * .45, .35, .45], [0, th * .35, -tl * .42], { Rounds: Math.floor(shells * .4) + ' rounds' });
+  c.module(tu, 'tdrive', 'Turret drive', [.25, .3, .25], [-tw * .35, .05, tl * .2], { 'Traverse speed': S.trav + ' °/s', Type: S.mass > 20 ? 'Electro-hydraulic' : 'Manual / electric' });
+  if (M.style !== 'zt3') c.module(gp, 'breech', 'Gun breech', [Math.max(.3, M.gun.r * 5), Math.max(.28, M.gun.r * 4), .85], [0, 0, -.35], { Gun: S.gun.name, 'Reload': S.gun.reload + ' s', 'Vertical guidance': `${S.gun.dep[0]}° / +${S.gun.dep[1]}°`, Ammunition: S.gun.ammo.map((a) => `${a.n} (${a.pen} mm)`).join(', ') });
+  else c.module(tu, 'breech', 'Launcher sight & guidance unit', [.4, .3, .5], [.4, th * .5, .4], { System: 'ZT3 laser beam-riding guidance', Reload: S.gun.reload + ' s for 3 tubes' });
+}
+
+// ─────────────── aircraft liveries and markings ───────────────
+let impalaTex;
+function impalaLivery() {
+  if (impalaTex) return impalaTex;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
+  // u (x) = around the fuselage (0 bottom, .25 right, .5 top, .75 left), v (y, flipped) = tail→nose
+  const sil = g.createLinearGradient(0, 0, 512, 0); ['#b9bec4', '#d8dce0', '#eef0f2', '#d8dce0', '#b9bec4'].forEach((s, i) => sil.addColorStop(i / 4, s));
+  g.fillStyle = sil; g.fillRect(0, 0, 512, 512);
+  const Y = (v) => (1 - v) * 512;
+  g.fillStyle = '#f08a1c'; g.fillRect(0, Y(1), 512, Y(.9) - Y(1));
+  [128, 384].forEach((uc) => {
+    const dir = uc < 256 ? -1 : 1;
+    const band = (off, col, w) => {
+      g.strokeStyle = col; g.lineWidth = w; g.beginPath();
+      g.moveTo(uc + dir * (60 + off), Y(.91)); g.bezierCurveTo(uc + dir * (70 + off), Y(.72), uc + dir * (-10 + off), Y(.6), uc + dir * (-40 + off), Y(.36)); g.stroke();
+    };
+    band(0, '#1f4fa8', 26); band(-30, '#ffffff', 10); band(-52, '#f08a1c', 22);
+    g.fillStyle = '#d62020'; g.fillRect(uc - 70, Y(.31), 140, 6);
+  });
+  impalaTex = new THREE.CanvasTexture(c); impalaTex.colorSpace = THREE.SRGBColorSpace; return impalaTex;
+}
+const hex = (n) => '#' + new THREE.Color(n).getHexString();
+const livCache = {};
+// Generic livery: top colour a (with b camo blotches if pat), underside colour, optional coloured nose band.
+function liveryTex(L) {
+  const k = JSON.stringify(L); if (livCache[k]) return livCache[k];
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+  g.fillStyle = hex(L.a); g.fillRect(0, 0, 512, 512);
+  let s = 31; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  if (L.pat) { g.fillStyle = hex(L.b); for (let i = 0; i < 22; i++) { g.beginPath(); g.ellipse(80 + R() * 352, R() * 512, 20 + R() * 50, 30 + R() * 70, R() * 3, 0, 6.3); g.fill(); } }
+  if (L.metal) { for (let i = 0; i < 12; i++) { g.fillStyle = `rgba(0,0,0,${.03 + R() * .05})`; g.fillRect(0, i * 44, 512, 2); } }
+  if (L.under) { const gr = g.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, hex(L.under)); gr.addColorStop(.16, hex(L.under)); gr.addColorStop(.2, 'rgba(0,0,0,0)'); gr.addColorStop(.8, 'rgba(0,0,0,0)'); gr.addColorStop(.84, hex(L.under)); gr.addColorStop(1, hex(L.under)); g.fillStyle = gr; g.fillRect(0, 0, 512, 512); }
+  if (L.nose) { g.fillStyle = hex(L.nose); g.fillRect(0, 0, 512, 34); }
+  for (let i = 0; i < 1800; i++) { g.fillStyle = `rgba(${R() < .5 ? '0,0,0' : '255,255,255'},${R() * .04})`; g.fillRect(R() * 512, R() * 512, 3, 3); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (L.rep) t.repeat.set(L.rep, L.rep); return (livCache[k] = t);
+}
+function decal(txt, col = '#1f4fa8') {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const ring = (cols) => cols.forEach((cl, i) => { g.fillStyle = cl; g.beginPath(); g.arc(64, 64, 60 * (1 - i / cols.length), 0, 6.3); g.fill(); });
+  const star = (cx, cy, r, fill) => { g.fillStyle = fill; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, rr = i % 2 ? r * .4 : r; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.fill(); };
+  if (txt === 'castle' || txt === 'saaf') {
+    g.fillStyle = col; g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 26 : 60; g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); }
+    g.fill(); g.fillStyle = '#f08a1c'; g.fillRect(52, 50, 24, 26); g.fillStyle = col; g.fillRect(58, 56, 12, 20);
+  } else if (txt === 'raf') ring(['#1f3f8a', '#ffffff', '#c62828']);
+  else if (txt === 'fr') ring(['#c62828', '#ffffff', '#1f3f8a']);
+  else if (txt === 'usaf') { g.fillStyle = '#1f3f8a'; g.fillRect(4, 48, 120, 32); g.beginPath(); g.arc(64, 64, 40, 0, 6.3); g.fill(); g.fillStyle = '#fff'; g.fillRect(8, 52, 112, 24); star(64, 66, 36, '#fff'); g.fillStyle = '#c62828'; g.fillRect(10, 61, 108, 6); star(64, 66, 34, '#fff'); }
+  else if (txt === 'star') { star(64, 66, 60, '#ffffff'); star(64, 66, 50, '#c62828'); }
+  else { g.fillStyle = '#1b1b1b'; g.font = 'bold 56px system-ui'; g.textAlign = 'center'; g.fillText(txt, 64, 84); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide });
+}
+function stick(c, parent, mat, w, h, x, y, z, rx = 0, ry = 0, rz = 0) {
+  const d = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); d.position.set(x, y, z); d.rotation.set(rx, ry, rz); parent.add(d); c.ext.push(d); return d;
+}
+
+// Half wing / tailplane planform, mirrored by side s. Root at x0, tip at x0 + span. Leading edge at z, sweep = tip LE setback.
+// Lofted through three levels so it has an airfoil-like lens section. ell = elliptical planform (Spitfire).
+function wingGeo(s, x0, span, z, cr, ct, sweep, th, ell) {
+  const N = ell ? 9 : 2, le = [], te = [];
+  for (let i = 0; i < N; i++) {
+    const f = i / (N - 1), x = s * (x0 + span * f * (ell ? .985 : 1));
+    if (ell) { const k = Math.sqrt(Math.max(0, 1 - f * f)), mid = z - cr * .35; le.push([x, mid + cr * .35 * k]); te.push([x, mid - cr * .65 * k - .02]); }
+    else { le.push([x, z - sweep * f]); te.push([x, z - sweep * f - (cr + (ct - cr) * f)]); }
+  }
+  const poly = [...le, ...te.reverse()];
+  const ord = s > 0 ? poly : poly.slice().reverse();
+  const qc = (p) => { const f = Math.abs(p[0]) - x0; const fr = Math.max(0, Math.min(1, f / span)); const zq = ell ? z - cr * .35 : z - sweep * fr - (cr + (ct - cr) * fr) * .3; return [p[0], zq + (p[1] - zq) * .55]; };
+  const thin = ord.map(qc);
+  return loft([[-th / 2, thin], [-th * .1, ord], [th / 2, thin]]);
+}
+// Vertical fin: base chord cr at z (leading edge), tip chord ct at height h, tip LE setback sweep.
+function finGeo(z, cr, ct, h, sweep, t, round) {
+  const n = round ? 5 : 2, pts = (y, w) => [[w, z - (y / h) * sweep], [w, z - (y / h) * sweep - (cr + (ct - cr) * y / h)], [-w, z - (y / h) * sweep - (cr + (ct - cr) * y / h)], [-w, z - (y / h) * sweep]];
+  const lv = [];
+  for (let i = 0; i < n; i++) { const f = i / (n - 1), y = h * (round ? Math.sin(f * Math.PI / 2) : f), w = t * (1 - f * .6); const p = pts(y, w); if (round && i > 0) { const sh = (1 - Math.cos(f * Math.PI / 2)) * cr * .25; p[0][1] -= sh; p[3][1] -= sh; p[1][1] += sh * .5; p[2][1] += sh * .5; } lv.push([y, p]); }
+  const g = loft(lv); g.rotateZ(0); return g;
+}
+
+// ─────────────── helicopters ───────────────
+const HGLASS = std(0x7fa3b8, { roughness: .08, metalness: .3, transparent: true, opacity: .55 });
+function heli(c) {
+  const S = c.spec, M = S.m, r = c.root;
+  const liv = M.livery === 'soviet' ? { a: 0x6b7350, b: 0x8a7a55, pat: 1, under: 0x9fb4c4 } : { a: 0x5c6152, b: 0x474b40, pat: 0 };
+  const body = std(0xffffff, { map: liveryTex(liv), roughness: .6 }), dark = std(0x3a3f38, { roughness: .7 });
+  const hull = new THREE.Group(); r.add(hull); c.hull = hull; hull.position.y = M.hy;
+  const prof = M.prof.map(([r0, z]) => new THREE.Vector2(r0, z)).reverse();
+  const fus = new THREE.LatheGeometry(prof, 18); fus.rotateX(Math.PI / 2); fus.scale(M.sx, M.sy, 1);
+  c.armorM(hull, fus, body, A0(S), 'Fuselage');
+  const zMax = Math.max(...M.prof.map((p) => p[1])), zMin = Math.min(...M.prof.map((p) => p[1]));
+  const rAt = (z) => { let best = 0; for (let i = 0; i < M.prof.length - 1; i++) { const [r1, z1] = M.prof[i], [r2, z2] = M.prof[i + 1]; if ((z - z1) * (z - z2) <= 0 && z1 !== z2) best = r1 + (r2 - r1) * (z - z1) / (z2 - z1); } return best; };
+  // tail boom (open-frame Alouette style is a tube)
+  if (M.boom) { const [z0, z1, y, r0, r1] = M.boom; c.armorM(hull, cylZ(r0, r1, z0 - z1, 10), body, 4, 'Tail boom', 'hull', 0, y, (z0 + z1) / 2); }
+  // canopies
+  M.cockpits.forEach(([z, y, l, w, h]) => {
+    const g = new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(w, h, l / 2);
+    c.armorM(hull, g, HGLASS, 8, 'Canopy', 'hull', 0, y, z);
+    for (let i = -1; i <= 1; i++) c.mesh(hull, box(.03, h * .95, .03), dark, 0, y + h * .45, z + i * l * .28);
+  });
+  // engines
+  const engs = [];
+  (M.nacelles || []).forEach(([x, y, z, len, rr]) => [-1, 1].forEach((s) => {
+    const n = new THREE.CapsuleGeometry(rr, len - rr * 2, 4, 12); n.rotateX(Math.PI / 2);
+    c.armorM(hull, n, body, 8, 'Engine nacelle', 'hull', s * x, y, z);
+    c.mesh(hull, cylZ(rr * .7, rr * .8, .25, 12), DARK, s * x, y, z - len / 2 - .05);
+    c.mesh(hull, cylZ(rr * .85, rr * .85, .06, 12), DARK, s * x, y, z + len / 2 - .02);
+    engs.push([s * x, y, z, len, rr]);
+  }));
+  if (M.engineTop) { const [z, y, len, rr] = M.engineTop; c.mesh(hull, cylZ(rr, rr * .8, len, 12), STEEL, 0, y, z); c.mesh(hull, cylZ(rr * .6, rr * .6, .3, 10), DARK, 0, y, z - len / 2 - .1); engs.push([0, y, z, len, rr]); }
+  // rotor mast + head + blades
+  const R0 = M.rotor;
+  c.mesh(hull, new THREE.CylinderGeometry(.14, .24, R0.y - M.prof[0][0] * M.sy, 10), STEEL, 0, (R0.y + M.sy * rAt(R0.z) * .8) / 2, R0.z);
+  c.mesh(hull, prism(sec(M.sx * .45, R0.z + .9, R0.z - 1.2, .3, .4, 3), sec(M.sx * .3, R0.z + .6, R0.z - .9, .25, .3, 3), M.sy * rAt(R0.z) * .8, R0.y - .35), body);
+  const rotor = new THREE.Group(); rotor.position.set(0, R0.y, R0.z); hull.add(rotor); c.rotor = rotor;
+  c.mesh(rotor, new THREE.CylinderGeometry(.3, .3, .22, 12), STEEL);
+  for (let i = 0; i < R0.n; i++) { const g = box(.42, .045, R0.r); g.translate(0, 0, R0.r / 2 + .3); c.mesh(rotor, g, DARK, 0, 0, 0, 0, i * Math.PI * 2 / R0.n); }
+  // fin, stabiliser, tail rotor
+  if (M.fin) { const [zf, zr, ztf, ztr, y0, y1] = M.fin; c.armorM(hull, loft([[y0, [[.07, zf], [.07, zr], [-.07, zr], [-.07, zf]]], [y1, [[.04, ztf], [.04, ztr], [-.04, ztr], [-.04, ztf]]]]), body, 4, 'Tail fin'); }
+  if (M.stab) { const [span, ch, z, y, ends] = M.stab; c.mesh(hull, box(span, .06, ch), body, 0, y, z); if (ends) [-1, 1].forEach((s) => c.mesh(hull, box(.05, .5, ch), body, s * span / 2, y + .15, z)); }
+  const T0 = M.tail, tr = new THREE.Group(); tr.position.set(T0.side * .28, T0.y, T0.z); hull.add(tr); c.tailRotor = tr;
+  c.mesh(tr, cylX(.1, .2, 8), STEEL);
+  for (let i = 0; i < T0.n; i++) { const g = box(.03, T0.r, .13); g.translate(0, T0.r / 2, 0); c.mesh(tr, g, DARK, T0.side * .08, 0, 0, i * Math.PI * 2 / T0.n); }
+  // stub wings and stores
+  const W0 = M.wings;
+  if (W0) [-1, 1].forEach((s) => {
+    const x0 = M.sx * rAt(W0.z) * .85;
+    const wg = c.mesh(hull, prism(sec(W0.span / 2, W0.z + .45, W0.z - .45, .08, .08, 2, s * (x0 + W0.span / 2)), sec(W0.span / 2, W0.z + .38, W0.z - .38, .06, .06, 2, s * (x0 + W0.span / 2)), -.06, .06), body, 0, W0.y, 0);
+    if (W0.anhedral) wg.rotation.z = s * -.18;
+    const n = W0.n || 2;
+    for (let i = 0; i < n; i++) {
+      const x = s * (x0 + W0.span * (i + .6) / (n + .2)), y = W0.y - .3 - (W0.anhedral ? (x0 + W0.span * (i + .6) / (n + .2) - x0) * .18 : 0);
+      c.mesh(hull, box(.06, .2, .5), dark, x, W0.y - .12, W0.z);
+      const kind = W0.pods === 'mix' ? (i === n - 1 ? 'atgm' : 'rocket') : W0.pods;
+      if (kind === 'rocket') { c.mesh(hull, cylZ(.22, .22, 1.6, 14), std(0x5a6050), x, y, W0.z); c.mesh(hull, new THREE.ConeGeometry(.22, .35, 14).rotateX(Math.PI / 2), std(0x5a6050), x, y, W0.z + .95); }
+      else for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) c.mesh(hull, cylZ(.08, .08, 1.5, 8), std(0xd1d5db), x + (a - .5) * .19, y + (b - .5) * .19, W0.z);
+    }
+  });
+  // landing gear
+  const gy = -M.hy;
+  [-1, 1].forEach((s) => { const x = s * (M.sx * rAt(zMax * .25) + .25); c.mesh(hull, cylX(.04, Math.abs(x) * 1.0, 6), STEEL, x / 2, gy + .55, zMax * .25); c.mesh(hull, new THREE.CylinderGeometry(.04, .04, M.hy - .3, 6), STEEL, x, gy + .3 + (M.hy - .3) / 2, zMax * .25); c.mesh(r, cylX(.3, .2, 14), RUBBER, x, .3, zMax * .25); });
+  c.mesh(r, cylX(.2, .12, 12), RUBBER, 0, .2, zMin * .78);
+  c.mesh(hull, new THREE.CylinderGeometry(.03, .03, M.hy - .2 + M.sy * rAt(zMin * .78), 6), STEEL, 0, gy + .2 + (M.hy - .2 + M.sy * rAt(zMin * .78)) / 2 - .1, zMin * .78);
+  // markings
+  const mk = { USSR: 'star', FR: 'fr', UK: 'raf', USA: 'usaf' }[S.nat] || 'castle';
+  [-1, 1].forEach((s) => stick(c, hull, decal(mk), .8, .8, s * (M.sx * rAt(zMin * .28) + .01), 0, zMin * .28, 0, s * Math.PI / 2));
+  // gun
+  const G0 = M.gun, tu = new THREE.Group(); hull.add(tu); c.tu = tu;
+  if (G0.type === 'chin') { tu.position.set(0, G0.y, G0.z); c.armorM(tu, new THREE.SphereGeometry(.3, 12, 8), DARK, 10, 'Gun turret', 'turret'); }
+  else if (G0.type === 'door') { tu.position.set(G0.x, G0.y, G0.z); c.mesh(tu, box(.12, .3, .2), DARK); }
+  else tu.position.set(0, G0.y, G0.z);
+  const gp = new THREE.Group(); tu.add(gp); c.gp = gp;
+  const bar = c.mesh(gp, cylZ(.045, .05, G0.len, 8), DARK, 0, 0, G0.len / 2 + .1);
+  c.muzzle = new THREE.Object3D(); c.muzzle.position.set(0, 0, G0.len + .2); gp.add(c.muzzle);
+  // modules
+  const sp = { Model: S.engine.name, Power: fmtN(S.engine.hp) + ' shp total', 'Max speed': S.vmax + ' km/h' };
+  engs.forEach(([x, y, z, len, rr], i) => c.module(hull, 'engine', engs.length > 1 ? (x > 0 ? 'Left engine' : 'Right engine') : 'Engine', [rr * 1.6, rr * 1.6, len * .9], [x, y, z], sp));
+  const crew = S.crew.slice(), seats = [];
+  if (M.cockpits.length > 1) M.cockpits.forEach(([z, y]) => seats.push([0, y - .35, z]));
+  else { const [z, y, , w] = M.cockpits[0]; seats.push([w * .45, y - .45, z], [-w * .45, y - .45, z]); }
+  seats.push([G0.x || .5, .1, G0.type === 'door' ? G0.z - .3 : 0]);
+  const order = M.cockpits.length > 1 ? ['Gunner', 'Pilot'] : ['Pilot', 'Co-pilot', 'Gunner'];
+  order.filter((rl) => crew.includes(rl)).forEach((rl, i) => c.module(hull, 'crew', rl, [.5, .9, .6], seats[Math.min(i, seats.length - 1)], { Role: rl }, { role: rl }));
+  c.module(hull, 'fuel', 'Fuel tanks', [M.sx * .9, .6, 2], [0, -M.sy * .35, R0.z - .6], { Capacity: S.fuel + ' L', Protection: 'Self-sealing' });
+  c.module(hull, 'ammo', 'Ammunition', [.5, .35, .6], [0, -M.sy * .3, R0.z + 1.2], { Rounds: (S.gun.ammo.reduce((a, b) => a + b.c, 0) + (S.mg ? S.mg.c : 0)) + ' × ' + (S.mg ? S.mg.name : S.gun.name.split(' (')[0]) });
+  c.module(hull, 'rotor', 'Main rotor gearbox', [.9, .6, .9], [0, R0.y - .6, R0.z], { Rotor: R0.n + '-blade, ' + (R0.r * 2).toFixed(1) + ' m', Gearbox: S.trans.name });
+  c.module(hull, 'tail', 'Tail rotor & boom', [.4, .9, 3.0], [0, T0.y - .6, T0.z + 1.8], { Rotor: T0.n + '-blade tail rotor' });
+  if (W0) c.module(hull, 'launcher', 'Weapon pylons', [W0.span * 2 + 1, .4, 1.4], [0, W0.y - .25, W0.z], { Stores: S.sec ? S.sec.name : '—' });
+  const hb = c.module(gp, 'barrel', 'Gun barrel', [.12, .12, G0.len], [0, 0, G0.len / 2 + .1], { Gun: S.gun.name });
+  bar.userData.armor = { mm: 20, nm: 'Gun barrel', frame: 'turret', mod: hb }; c.armor.push(bar);
+  c.L = Math.max(zMax, -zMin); c.W = M.sx;
+  const out = []; M.prof.forEach(([r0, z]) => out.push([r0 * M.sx, z])); for (let i = M.prof.length - 1; i >= 0; i--) out.push([-M.prof[i][0] * M.sx, M.prof[i][1]]);
+  c.outline = out; c.rotorR = R0.r; c.rotorZ = R0.z;
+}
+const fmtN = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const A0 = (S) => S.armor.h[0];
+
+// ─────────────── aircraft ───────────────
+function plane(c) {
+  const S = c.spec, M = S.m, r = c.root, hull = new THREE.Group(); r.add(hull); c.hull = hull;
+  const Lh = M.len / 2, R0 = M.r, hs = M.hs, Wg = M.wing;
+  const L0 = M.livery;
+  const silver = std(0xd8dce0, { metalness: .6, roughness: .35 }), orange = std(0xf08a1c, { roughness: .5 }), blue = std(0x1f4fa8, { roughness: .5 });
+  const fusMat = L0 === 'falcons' ? std(0xffffff, { map: impalaLivery(), metalness: .55, roughness: .35 }) : std(0xffffff, { map: liveryTex(L0), metalness: L0.metal ? .55 : .1, roughness: L0.metal ? .35 : .7 });
+  const skin = L0 === 'falcons' ? silver : std(0xffffff, { map: liveryTex({ ...L0, nose: 0, under: 0, rep: .22 }), metalness: L0.metal ? .55 : .1, roughness: L0.metal ? .35 : .7 });
+  // fuselage profile, tail (t=0) → nose (t=1)
+  const tR = M.tailR, prop = M.nose === 'prop' || M.nose === 'radial', nl = M.noseL;
+  const nosePt = { prop: R0 * .72, radial: R0 * .95, solid: .04, intake: R0 * .82, cone: R0 * .62 }[M.nose];
+  const P = [[0, tR * (prop ? .35 : 1)], [.04, tR * (prop ? .6 : 1.05)], [.15, R0 * .5], [.32, R0 * .74], [.5, R0 * .94], [.62, R0], [.74, R0 * .99]];
+  if (M.nose === 'solid') P.push([1 - nl * .75, R0 * .9], [1 - nl * .45, R0 * .62], [1 - nl * .15, R0 * .3], [1, nosePt]);
+  else if (M.nose === 'cone') P.push([1 - nl * .8, R0 * .92], [1 - nl * .4, R0 * .8], [1, nosePt]);
+  else if (M.nose === 'intake') P.push([1 - nl * .7, R0 * .96], [1 - nl * .3, R0 * .9], [1, nosePt]);
+  else P.push([1 - nl * .6, R0 * .96], [1 - nl * .2, R0 * .86], [1, nosePt]);
+  const lp = P.map(([t, rr]) => new THREE.Vector2(rr, -Lh + t * M.len));
+  if (prop) lp.unshift(new THREE.Vector2(0, -Lh - .02));
+  const fus = new THREE.LatheGeometry(lp, 22); fus.rotateX(Math.PI / 2); fus.scale(1, hs, 1);
+  c.armorM(hull, fus, fusMat, A0(S), 'Fuselage');
+  if (!prop && M.nose !== 'solid') { c.mesh(hull, new THREE.CircleGeometry(nosePt * .92, 20), DARK, 0, 0, Lh - .01); }
+  if (M.nose === 'cone') { const g = new THREE.ConeGeometry(nosePt * .7, 1.1, 18).rotateX(Math.PI / 2); c.mesh(hull, g, M.intake === 'nose' ? silver : DARK, 0, 0, Lh + .4); if (M.intake === 'nose') c.mesh(hull, new THREE.CircleGeometry(nosePt * .95, 20), DARK, 0, 0, Lh - .02); }
+  // jet exhaust
+  if (!prop) c.mesh(hull, cylZ(tR * .95, tR * .85, .3, 16), DARK, 0, 0, -Lh + .05);
+  // propeller
+  if (prop) {
+    const pr = new THREE.Group(); pr.position.set(0, 0, Lh + .02); hull.add(pr); c.prop = pr;
+    const sp = new THREE.ConeGeometry(nosePt * .55, .6, 16).rotateX(Math.PI / 2); sp.translate(0, 0, .3);
+    c.mesh(pr, sp, L0.nose ? std(L0.nose) : DARK);
+    for (let i = 0; i < M.prop.n; i++) { const g = box(.2, M.prop.r, .05); g.translate(0, M.prop.r / 2, .15); c.mesh(pr, g, DARK, 0, 0, 0, 0, 0, i * Math.PI * 2 / M.prop.n); }
+    if (M.nose === 'radial') { c.mesh(hull, cylZ(R0 * .98, R0 * .98, .5, 22), skin, 0, 0, Lh - .3); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; c.mesh(hull, cylZ(.08, .08, .3, 6), DARK, Math.cos(a) * R0 * .6, Math.sin(a) * R0 * .6, Lh - .05); } }
+    else for (let i = 0; i < 6; i++) [-1, 1].forEach((s) => c.mesh(hull, cylZ(.04, .05, .14, 6), DARK, s * R0 * .85, R0 * .25 - i * .02, Lh - 1.2 - i * .17)); // exhaust stubs
+  }
+  // canopy
+  const [cz, cl, ch, cw] = M.canopy, topY = R0 * hs * .82;
+  const cg = new THREE.SphereGeometry(1, 22, 10, 0, Math.PI * 2, 0, Math.PI / 2); cg.scale(cw, ch, cl / 2);
+  c.mesh(hull, cg, std(0x9fc4d8, { transparent: true, opacity: .45, roughness: .05, metalness: .4 }), 0, topY, cz);
+  if (!M.bubble) { c.mesh(hull, box(.04, ch * .95, .04), DARK, 0, topY + ch * .45, cz + cl * .3); c.mesh(hull, box(cw * 2, .03, .04), DARK, 0, topY + ch * .7, cz); c.mesh(hull, box(.04, ch * .95, .04), DARK, 0, topY + ch * .4, cz - cl * .2); }
+  if (!M.bubble && prop) { // razorback / fairing behind the canopy
+    c.mesh(hull, prism(sec(cw * .6, cz - cl * .35, cz - cl * 1.9, .1, .1, 2), sec(.05, cz - cl * .4, cz - cl * 1.7, .02, .02, 2), topY - .05, topY + ch * .75), skin);
+  }
+  M.seats.forEach((z, i) => { c.mesh(hull, box(.4, .5, .3), DARK, 0, topY - .05, z - .1); c.mesh(hull, new THREE.SphereGeometry(.14, 8, 6), std(0xe6e6e6), 0, topY + .3, z); });
+  // wings
+  const x0 = Wg.ell ? R0 * .4 : R0 * .6, halfSpan = Wg.span / 2 - x0, dih = (Wg.dih || 0) * Math.PI / 180;
+  [-1, 1].forEach((s) => {
+    const w = c.armorM(hull, wingGeo(s, x0, halfSpan, Wg.z, Wg.cr, Wg.ct, Wg.sweep, Wg.th, Wg.ell), skin, 3, (s > 0 ? 'Left' : 'Right') + ' wing', 'hull', 0, Wg.y, 0);
+    w.rotation.z = s * dih;
+    const tipX = s * (x0 + halfSpan), tipY = Wg.y + Math.sin(dih) * halfSpan, tipZ = Wg.ell ? Wg.z - Wg.cr * .35 : Wg.z - Wg.sweep - Wg.ct / 2;
+    if (Wg.tank) { const tk = new THREE.SphereGeometry(1, 14, 10); tk.scale(Wg.tank, Wg.tank, 1.55); c.mesh(hull, tk, L0 === 'falcons' ? orange : skin, tipX, tipY, tipZ + .2); if (L0 === 'falcons') c.mesh(hull, cylZ(Wg.tank * 1.02, Wg.tank * 1.02, .35, 14), blue, tipX, tipY, tipZ - .45); }
+    // roundel on the upper wing, ailerons line
+    const dz = Wg.ell ? Wg.z - Wg.cr * .4 : Wg.z - Wg.sweep * .65 - (Wg.cr + (Wg.ct - Wg.cr) * .65) * .5;
+    const dx = s * (x0 + halfSpan * .65), dy = Wg.y + Math.sin(dih) * halfSpan * .65 + Wg.th * .32;
+    stick(c, hull, decal(L0 === 'falcons' ? 'castle' : L0.roundel || 'castle'), Math.min(1.3, Wg.ct * .9 + .3), Math.min(1.3, Wg.ct * .9 + .3), dx, dy, dz, -Math.PI / 2, 0, -s * dih);
+    if (Wg.fences) for (let i = 0; i < 2; i++) { const f = .35 + i * .3; c.mesh(hull, box(.02, .12, Wg.cr * (1 - f * .5)), skin, s * (x0 + halfSpan * f), Wg.y + Math.sin(dih) * halfSpan * f + .06, Wg.z - Wg.sweep * f - Wg.cr * .45); }
+    // underwing stores
+    if (M.pods || Wg.pods) { c.mesh(hull, new THREE.CapsuleGeometry(.12, 1.2, 4, 8).rotateX(Math.PI / 2), std(0x6b7280), s * (x0 + halfSpan * .25), Wg.y - .3, Wg.z - Wg.cr * .35); c.mesh(hull, cylZ(.18, .18, 1.0, 10), std(0x52525b), s * (x0 + halfSpan * .5), Wg.y - .32, Wg.z - Wg.sweep * .5 - Wg.cr * .3); }
+    if (Wg.pods) c.mesh(hull, cylZ(.2, .2, 1.4, 10), std(0x52525b), s * (x0 + halfSpan * .75), Wg.y - .32, Wg.z - Wg.sweep * .75 - Wg.cr * .3);
+    if (M.rads) c.mesh(hull, box(.35, .2, .9), skin, s * (x0 + halfSpan * .25), Wg.y - .17, Wg.z - Wg.cr * .55);
+    // intakes
+    if (M.intake === 'root') c.mesh(hull, cylZ(.18, .22, .6, 10), skin, s * R0 * .9, Wg.y + .2, Wg.z - .3);
+    if (M.intake === 'side') { c.mesh(hull, prism(sec(.25, Wg.z + 1.2, Wg.z - 2.5, [.2, .8], .1, 2, s * (R0 * .9)), sec(.22, Wg.z + .9, Wg.z - 2.5, [.18, .5], .1, 2, s * (R0 * .9)), -R0 * .5, R0 * .45), skin); c.mesh(hull, new THREE.PlaneGeometry(.35, .8), DARK, s * R0 * .9, 0, Wg.z + 1.21); }
+    if (M.twin) c.mesh(hull, cylZ(.42, .45, 4.0, 14), skin, s * (R0 + .25), -.1, Wg.z - 2.2);
+  });
+  // tail
+  const F = M.fin;
+  c.armorM(hull, finGeo(F.z, F.cr, F.ct, F.h, F.sweep, .07, F.round), skin, 3, 'Fin', 'hull', 0, R0 * hs * .55, 0);
+  if (L0 === 'falcons') { c.mesh(hull, finGeo(F.z - F.sweep * .55, F.cr * .55, F.ct, F.h * .45, F.sweep * .45, .072, 0), orange, 0, R0 * hs * .55 + F.h * .55, 0); }
+  if (M.stab) [-1, 1].forEach((s) => c.mesh(hull, wingGeo(s, .1, M.stab.span / 2 - .1, M.stab.z, M.stab.cr, M.stab.ct, M.stab.sweep || 0, .08), skin, 0, M.stab.y, 0));
+  if (M.canard) [-1, 1].forEach((s) => c.mesh(hull, wingGeo(s, R0 * .7, M.canard.span / 2 - R0 * .7, M.canard.z, M.canard.cr, M.canard.ct, M.canard.sweep || 0, .06), skin, 0, M.canard.y, 0));
+  if (M.scoop) c.mesh(hull, prism(sec(.32, Wg.z - Wg.cr * .4, Wg.z - Wg.cr - 1.0, [.1, .5], .1, 2), sec(.3, Wg.z - Wg.cr * .55, Wg.z - Wg.cr - .9, [.1, .4], .1, 2), -R0 * hs - .38, -R0 * hs * .6), skin);
+  // markings and code
+  const mk = L0 === 'falcons' ? 'castle' : L0.roundel;
+  [-1, 1].forEach((s) => {
+    stick(c, hull, decal(mk), .8, .8, s * (R0 * .78 + .02), 0, -Lh * .42, 0, s * Math.PI / 2);
+    stick(c, hull, decal(L0 === 'falcons' ? '524' : L0.code || ''), .9, .42, s * (R0 * .9 + .02), -.05, Lh * .1 - .4, 0, s * Math.PI / 2);
+  });
+  // landing gear (wheels live in the hull so tail-draggers can sit nose-up in the hangar)
+  const g0 = hull.children.length;
+  const gearY = -R0 * hs - .9, mz = Wg.ell ? Wg.z - .1 : Wg.z - Wg.cr * .45, mx = M.gear === 'tail' ? Math.max(1.0, Wg.span * .16) : Math.max(1.2, Wg.span * .14);
+  [-1, 1].forEach((s) => { c.mesh(hull, new THREE.CylinderGeometry(.05, .05, 1.1, 6), STEEL, s * mx, gearY + .55, mz, 0, 0, M.gear === 'tail' ? s * .12 : 0); c.mesh(hull, cylX(.3, .18, 14), RUBBER, s * mx, gearY, mz); });
+  let hy = -gearY + .3;
+  if (M.gear === 'tri') { c.mesh(hull, new THREE.CylinderGeometry(.04, .04, 1.1, 6), STEEL, 0, gearY + .55, Lh * .62); c.mesh(hull, cylX(.24, .14, 12), RUBBER, 0, gearY - .06, Lh * .62); }
+  else {
+    const tz = -Lh + .5, ty = -tR * hs - .3;
+    c.mesh(hull, new THREE.CylinderGeometry(.03, .03, .35, 6), STEEL, 0, ty + .17, tz); c.mesh(hull, cylX(.12, .08, 10), RUBBER, 0, ty, tz);
+    const mainB = gearY - .3, tailB = ty - .12, th = Math.atan2(tailB - mainB, mz - tz);
+    r.userData.restPitch = th; hy = -(mz * Math.tan(th)) - mainB;
+  }
+  hull.position.y = hy;
+  c.gear = hull.children.slice(g0);
+  const tu = new THREE.Group(); hull.add(tu); c.tu = tu; const gp = new THREE.Group(); tu.add(gp); c.gp = gp;
+  c.muzzle = new THREE.Object3D(); c.muzzle.position.set(0, prop ? 0 : -R0 * .4, Lh + .5); gp.add(c.muzzle);
+  // modules
+  const ez = prop ? Lh - M.len * .14 : -Lh + M.len * .25;
+  const eng = S.engine;
+  c.module(hull, 'engine', 'Engine', [R0 * 1.2, R0 * hs * 1.1, M.len * (prop ? .2 : .28)], [0, 0, ez], { Model: eng.name, [eng.thrust ? 'Thrust' : 'Power']: eng.thrust ? eng.thrust + ' kN' : fmtN(eng.hp) + ' hp', 'Max speed': S.vmax + ' km/h', 'Stall speed': S.vstall + ' km/h' });
+  if (M.twin) c.module(hull, 'engine', 'Second engine', [.7, .7, 3.6], [-(R0 + .25), -.1, Wg.z - 2.2], { Model: eng.name });
+  c.module(hull, 'fuel', 'Fuselage fuel tank', [R0 * 1.1, R0 * hs * .9, M.len * .14], [0, 0, prop ? Lh - M.len * .32 : Wg.z - Wg.cr * .5], { Capacity: Math.round(S.fuel * .6) + ' L' });
+  const roles = S.crew;
+  M.seats.forEach((z, i) => { const rl = roles[i] || 'Pilot'; c.module(hull, 'crew', rl, [.45, .8, .5], [0, topY - .1, z], { Role: rl + (M.seats.length > 1 ? (i ? ' (rear seat)' : ' (front seat)') : '') }, { role: rl }); });
+  [-1, 1].forEach((s) => c.module(hull, 'wing', (s > 0 ? 'Left' : 'Right') + ' wing', [halfSpan * .9, Wg.th * 2 + .1, Wg.cr * .8], [s * (x0 + halfSpan * .48), Wg.y + Math.sin(dih) * halfSpan * .48, Wg.z - Wg.sweep * .48 - Wg.cr * .45], { Span: Wg.span + ' m total' }, { side: s }));
+  [-1, 1].forEach((s) => c.module(hull, 'fuel', 'Wing fuel tank', [halfSpan * .35, Wg.th + .05, Wg.cr * .4], [s * (x0 + halfSpan * .2), Wg.y + Math.sin(dih) * halfSpan * .2, Wg.z - Wg.sweep * .2 - Wg.cr * .4], { Capacity: Math.round(S.fuel * .2) + ' L' }));
+  c.module(hull, 'tail', 'Tail controls', [1.0, 1.2, 1.4], [0, R0 * .6, F.z - F.cr * .5], { Surfaces: 'Elevators & rudder' });
+  [-1, 1].forEach((s) => c.module(hull, 'ammo', 'Gun ammunition', [.3, .25, 1.0], [s * (prop ? x0 + halfSpan * .3 : R0 * .5), prop ? Wg.y : -R0 * .5, prop ? Wg.z - Wg.cr * .4 : Lh * .45], { Weapon: S.gun.name, Rounds: (S.gun.ammo.reduce((a, b) => a + b.c, 0) + (S.mg ? S.mg.c : 0)) + '' }));
+  c.L = Lh; c.W = Wg.span / 2;
+  // top-down outline for the HUD damage diagram
+  const o = [[0, Lh + (prop ? .4 : M.nose === 'cone' ? .9 : 0)], [R0, Lh * .55]];
+  if (M.canard) o.push([M.canard.span / 2, M.canard.z - M.canard.sweep - M.canard.ct], [R0, M.canard.z - M.canard.sweep - M.canard.ct - .1]);
+  o.push([R0, Wg.z], [Wg.span / 2, Wg.ell ? Wg.z - Wg.cr * .35 : Wg.z - Wg.sweep], [Wg.span / 2, Wg.ell ? Wg.z - Wg.cr * .4 : Wg.z - Wg.sweep - Wg.ct], [R0, Wg.z - Wg.cr]);
+  if (M.stab) o.push([R0 * .6, M.stab.z], [M.stab.span / 2, M.stab.z - (M.stab.sweep || 0)], [M.stab.span / 2, M.stab.z - (M.stab.sweep || 0) - M.stab.ct], [tR, -Lh]);
+  else o.push([tR, -Lh]);
+  c.outline = [...o, ...o.slice().reverse().map(([x, z]) => [-x, z])];
+}
+
+// ─────────────── public API ───────────────
+export function buildVehicle(name, camo = 0) {
+  const c = new Ctx(name, camo), k = c.spec.m.kind;
+  if (k === 'heli') heli(c); else if (k === 'plane') plane(c); else ground(c);
+  let mgMuzzle = null;
+  if (c.spec.mg) {
+    const mg = c.spec.mg;
+    if (mg.mount === 'main') mgMuzzle = c.muzzle;
+    else {
+      const mount = new THREE.Group(); mount.name = 'Machine-gun mount';
+      mount.position.set(mg.mount === 'roof' ? -.24 : -.18, mg.mount === 'roof' ? .3 : .08, .28);
+      (c.gp || c.hull || c.root).add(mount);
+      const paired = mg.mount === 'paired';
+      const radius = String(mg.calibre).startsWith('14.5') ? .025 : String(mg.calibre).startsWith('12.7') ? .019 : .012;
+      const length = String(mg.calibre).startsWith('14.5') ? 1.05 : String(mg.calibre).startsWith('12.7') ? .9 : .72;
+      const positions = paired ? [-.19, .19] : [0];
+      for (const x of positions) {
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 8), DARK);
+        barrel.rotation.x = Math.PI / 2; barrel.position.set(x, 0, length / 2); mount.add(barrel);
+      }
+      const receiver = new THREE.Mesh(new THREE.BoxGeometry(paired ? .52 : .12, .11, .2), STEEL);
+      receiver.position.set(0, 0, -.02); mount.add(receiver);
+      mgMuzzle = new THREE.Object3D(); mgMuzzle.position.set(0, 0, length); mount.add(mgMuzzle);
+    }
+  }
+  const v = {
+    name, spec: c.spec, kind: k, root: c.root, hull: c.hull, tu: c.tu, gp: c.gp, muzzle: c.muzzle, mgMuzzle,
+    armor: c.armor, modules: c.modules, ext: c.ext, wheels: c.wheels, tracks: c.tracks, rotor: c.rotor, tailRotor: c.tailRotor, prop: c.prop, outline: c.outline, rotorR: c.rotorR, rotorZ: c.rotorZ, gear: c.gear,
+    L: c.L, W: c.W, tw: c.tw, Wi: c.Wi,
+  };
+  c.root.userData.v = v;
+  return v;
+}
+
+// Armor thickness at a hit, using the face normal expressed in the plate's frame.
+export function armorAt(mesh, nFrame) {
+  const a = mesh.userData.armor; if (typeof a.mm === 'number') return { mm: a.mm, nm: a.nm };
+  const m = a.mm, ax = Math.abs(nFrame.x);
+  const pre = a.frame === 'turret' ? 'Turret' : a.nm.includes('Lower') ? 'Lower hull' : a.nm.includes('cab') ? 'Driver cab' : 'Upper hull';
+  if (nFrame.y > .95) return { mm: m.t, nm: pre + ' roof' };
+  if (nFrame.y < -.8) return { mm: m.b, nm: pre + ' belly' };
+  if (ax > .6) return { mm: m.s, nm: pre + ' side' };
+  if (nFrame.z > .12) return { mm: m.f, nm: (a.frame === 'turret' ? 'Turret front' : nFrame.y > .35 ? pre.replace(' hull', '') + ' front plate (glacis)' : pre + ' front plate') };
+  if (nFrame.z < -.12) return { mm: m.r, nm: pre + ' rear' };
+  return { mm: nFrame.y > 0 ? m.t : m.b, nm: pre + (nFrame.y > 0 ? ' roof' : ' belly') };
+}
+export function frameOf(v, mesh) { return mesh.userData.armor.frame === 'turret' ? v.tu : v.hull; }
+
+// ─────────────── views: normal / xray / armor ───────────────
+// Keep the pale X-ray hull fill barely visible while leaving its edge outlines clear.
+const ghostMat = new THREE.MeshStandardMaterial({ color: 0xa9bed2, transparent: true, opacity: .10, depthWrite: false, roughness: .4 });
+const edgeMat = new THREE.LineBasicMaterial({ color: 0xdbe9f5, transparent: true, opacity: .6 });
+export const armorColor = (mm) => {
+  const t = Math.min(1, Math.log(Math.max(4, mm) / 4) / Math.log(300 / 4));
+  return new THREE.Color().setHSL(.33 - t * .36 < 0 ? .97 : .33 - t * .36, .85, .5 - t * .12);
+};
+// Keep the X-ray palette as it was; Armor View gets a brighter, more saturated colour map.
+const armorPreviewColor = (mm) => {
+  const t = Math.min(1, Math.log(Math.max(4, mm) / 4) / Math.log(300 / 4));
+  // Thin = vivid green, medium = yellow/orange, thick = vivid red.
+  const hue = .34 * (1 - t);
+  const lightness = .57 - t * .07;
+  return new THREE.Color().setHSL(hue, 1, lightness);
+};
+// X-ray inspection keeps the original thickness-based colour scale.
+const xrayArmorMats = new Map();
+function xrayArmorMaterial(mm) {
+  const thickness = Math.max(4, Math.round(mm || 15));
+  if (!xrayArmorMats.has(thickness)) {
+    xrayArmorMats.set(thickness, new THREE.MeshStandardMaterial({
+      color: armorColor(thickness),
+      transparent: true,
+      opacity: .62,
+      depthWrite: false,
+      roughness: .48,
+      metalness: .18
+    }));
+  }
+  return xrayArmorMats.get(thickness);
+}
+function xrayArmorThickness(armor) {
+  if (typeof armor === 'number') return armor;
+  if (typeof armor === 'object' && armor) {
+    const values = [armor.f, armor.s, armor.r, armor.t, armor.b].filter(Number.isFinite);
+    if (values.length) return values.reduce((sum, value) => sum + value, 0) / values.length;
+  }
+  return 15;
+}
+
+const armorOverlayMat = new THREE.MeshBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  opacity: .8,
+  depthWrite: false,
+  polygonOffset: true,
+  polygonOffsetFactor: -1,
+  polygonOffsetUnits: -1,
+  side: THREE.DoubleSide
+});
+
+export function setView(v, mode) {
+  v.view = mode;
+  for (const m of v.ext) {
+    if (m.userData.mat0 === undefined) m.userData.mat0 = m.material;
+    if (m.userData.edges) m.userData.edges.visible = false;
+    if (m.userData.xrayShell) m.userData.xrayShell.visible = false;
+    if (m.userData.armorOverlay) m.userData.armorOverlay.visible = false;
+    if (mode === 'normal') {
+      m.material = m.userData.mat0; m.visible = true; m.castShadow = true;
+    } else if (mode === 'xray') {
+      // Internal inspection X-ray: neutral translucent hull, with the original
+      // component colours visible inside (crew, engine, ammo, transmission, etc.).
+      m.material = ghostMat;
+      m.visible = true;
+      m.castShadow = false;
+      if (!m.userData.edges && m.geometry && m.geometry.attributes.position.count < 4000) {
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), edgeMat);
+        e.raycast = () => {}; m.add(e); m.userData.edges = e;
+      }
+      if (m.userData.edges) m.userData.edges.visible = true;
+    } else if (mode === 'pen') {
+      // Penetration X-ray: hide the Armor penetration-colour layer and make the
+      // outer hull translucent so the black/damaged internal parts are visible.
+      m.material = ghostMat;
+      m.visible = true;
+      m.castShadow = false;
+      if (!m.userData.edges && m.geometry && m.geometry.attributes.position.count < 4000) {
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), edgeMat);
+        e.raycast = () => {}; m.add(e); m.userData.edges = e;
+      }
+      if (m.userData.edges) m.userData.edges.visible = true;
+    } else if (mode === 'armor') {
+      // Keep the vehicle's original paint/material visible; show an expanded,
+      // translucent thickness-colour shell just outside the real surface.
+      m.material = m.userData.mat0;
+      m.visible = true;
+      const armor = m.userData.armor;
+      if (armor || m.userData.xrayArmor !== undefined) {
+        if (!m.userData.armorOverlay) {
+          const overlayGeometry = armorOverlayGeometry(v, m);
+          const overlay = new THREE.Mesh(overlayGeometry, armorOverlayMat);
+          overlay.name = 'Armor colour outer layer';
+          overlay.raycast = () => {};
+          overlay.renderOrder = 4;
+          m.add(overlay);
+          m.userData.armorOverlay = overlay;
+        }
+        m.userData.armorOverlay.visible = true;
+      }
+    }
+  }
+  for (const md of v.modules) md.vis.visible = mode === 'xray' || mode === 'pen';
+  // Refresh module fills and outlines as soon as the selected view changes.
+  paintDamage(v);
+}
+const moduleOutlineMat = new THREE.LineBasicMaterial({
+  color: 0xdbe9f5,
+  transparent: true,
+  opacity: .82,
+  depthWrite: false
+});
+// Dark wheel contour is easier to read against the translucent X-ray hull.
+const wheelOutlineMat = new THREE.LineBasicMaterial({
+  color: 0x050607,
+  transparent: false,
+  depthWrite: false
+});
+function inflatedGeometry(source) {
+  const g = source.index ? source.toNonIndexed() : source.clone();
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  g.computeBoundingSphere();
+  const p = g.attributes.position, normals = g.attributes.normal;
+  const offset = Math.max(.006, Math.min(.018, (g.boundingSphere?.radius || 1) * .008));
+  const n = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    n.fromBufferAttribute(normals, i);
+    if (n.lengthSq() < 1e-10) continue;
+    n.normalize();
+    p.setXYZ(i, p.getX(i) + n.x * offset, p.getY(i) + n.y * offset, p.getZ(i) + n.z * offset);
+  }
+  p.needsUpdate = true;
+  g.computeBoundingSphere();
+  return g;
+}
+function setModuleOutline(md, visible) {
+  for (const part of md.vis.children) {
+    if (!part.isMesh || !part.geometry) continue;
+    if (!part.userData.xrayOutline) {
+      const wheel = md.kind === 'wheel';
+      const edgeMat = wheel ? wheelOutlineMat : moduleOutlineMat;
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(part.geometry, 18), edgeMat);
+      // Expand the black wheel contour by roughly 1 cm in both X-ray views.
+      const wheelRadius = wheel ? Math.max(.05, Math.min(md.size[1], md.size[2]) * .5) : 0;
+      edge.scale.setScalar(wheel ? 1 + .01 / wheelRadius : 1.006);
+      edge.raycast = () => {};
+      edge.renderOrder = 3;
+      edge.frustumCulled = false;
+      part.add(edge);
+      part.userData.xrayOutline = edge;
+    }
+    part.userData.xrayOutline.visible = visible;
+  }
+}
+function armorOverlayGeometry(v, m) {
+  // Expand the colour mesh slightly along its normals so it reads as a separate
+  // outer skin instead of sitting directly on the original tank surface.
+  const g = inflatedGeometry(m.geometry);
+  const p = g.attributes.position, cols = [];
+  const n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c2 = new THREE.Vector3();
+  const armor = m.userData.armor;
+  let normalMatrix = null;
+  if (armor) {
+    const frame = frameOf(v, m);
+    frame.updateMatrixWorld(true); m.updateMatrixWorld(true);
+    const rel = new THREE.Matrix4().copy(frame.matrixWorld).invert().multiply(m.matrixWorld);
+    normalMatrix = new THREE.Matrix3().getNormalMatrix(rel);
+  }
+  for (let i = 0; i < p.count; i += 3) {
+    let col;
+    if (armor) {
+      a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c2.fromBufferAttribute(p, i + 2);
+      n.copy(b).sub(a).cross(c2.clone().sub(a)).applyMatrix3(normalMatrix).normalize();
+      col = armorPreviewColor(armorAt(m, n).mm);
+    } else {
+      col = armorPreviewColor(xrayArmorThickness(m.userData.xrayArmor));
+    }
+    for (let k = 0; k < 3; k++) cols.push(col.r, col.g, col.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  return g;
+}
+
+// Colour modules by state (used by X-ray, hit camera and the hangar shot test).
+export function paintDamage(v, hits, now = performance.now()) {
+  const pen = v.view === 'pen';
+  const xray = v.view === 'xray' || pen;
+  const flashOn = Math.floor(now / 220) % 2 === 0;
+  for (const md of v.modules) {
+    const f = md.hp / md.max, hit = hits && hits.has(md.id), def = MOD[md.kind];
+    const destroyed = f <= 0;
+    // Penetration X-ray uses a black fill for healthy modules; damaged modules
+    // keep their yellow/orange-red condition colours, while destroyed ones flash red.
+    const col = destroyed ? (flashOn ? 0xff0000 : 0x4a0000)
+      : f < .99 ? (f < .5 ? 0xff5a1a : 0xffb020)
+      : pen ? 0x080a0c : def.col;
+    md.mat.color.setHex(col);
+    // Use pure red for the destroyed flash so it cannot read as orange.
+    md.mat.emissive.setHex(destroyed ? (flashOn ? 0xff0000 : 0x180000) : xray ? 0x000000 : col);
+    md.mat.emissiveIntensity = destroyed ? (flashOn ? 2.0 : .04) : xray ? 0 : hit ? .9 : .25;
+    const fade = !xray && !hit && !!hits;
+    md.mat.transparent = fade;
+    md.mat.opacity = fade ? .35 : 1;
+    setModuleOutline(md, xray && !destroyed && f >= .99);
+  }
+}

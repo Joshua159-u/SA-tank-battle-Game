@@ -1,0 +1,551 @@
+import * as THREE from 'three';
+import { VEH, SHELL, MOD } from './data.js';
+import { buildVehicle } from './models.js';
+import { hf, ARENA, AIR, onRunway } from './terrain.js';
+
+// Aircraft fly at a compressed scale so they fit the battlefield; the HUD converts back to real km/h.
+export const AIR_SCALE = .42, HELI_SCALE = .55;
+const GRAV = 9.81;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const burnt = new THREE.MeshStandardMaterial({ color: 0x1c1b1a, roughness: 1 });
+const SPARE = ['Commander', 'Loader', 'Radio operator', 'Machine gunner', 'Instructor'];
+
+// Ballistic launch angle to hit a point dd metres away and dh metres higher.
+export function solvePitch(dd, dh, v, hi) {
+  const g = GRAV, v2 = v * v, disc = v2 * v2 - g * (g * dd * dd + 2 * dh * v2);
+  if (disc < 0) return hi ? Math.PI / 4 : Math.atan2(dh, dd) + .3;
+  const s = Math.sqrt(disc);
+  return Math.atan((v2 + (hi ? s : -s)) / (g * dd));
+}
+
+export class Unit {
+  constructor(name, scene, o = {}) {
+    this.name = name; this.isPlayer = o.player === true; this.spec = VEH[name]; this.scene = scene;
+    this.v = buildVehicle(name, o.camo || 0); this.g = this.v.root; scene.add(this.g);
+    this.team = o.team || 0; this.x = o.x || 0; this.z = o.z || 0; this.hd = o.hd || 0;
+    this.sAlive = true; // Lets the battle loop catch deaths even on the first frame after spawning.
+    this.y = hf(this.x, this.z); this.spd = 0; this.yr = 0; this.pv = 0; this.rv = 0; this.acc = 0;
+    this.ty = this.hd; this.gpit = 0; this.alive = true; this.time = 0;
+    this.fire = 0; this.extg = 2; this.locked = false; this.deadT = {}; this.lost = { 1: 0, '-1': 0 };
+    this.air = this.spec.heli ? 'heli' : this.spec.plane ? 'plane' : null;
+    const G = this.spec.gun, ld = o.loadout;
+    this.ammo = G.ammo.map((a, i) => ({ ...a, c: ld && ld[i] != null ? ld[i] : a.c, max: a.c }));
+    this.mg = this.spec.mg ? { ...this.spec.mg, t: 'MG', c: this.spec.mg.c, max: this.spec.mg.c } : null;
+    this.mgRl = 0;
+    // Link aircraft gun groups by calibre. Different calibres fire together;
+    // alternate ammo types of the same calibre remain selectable.
+    const groupsByCalibre = new Map();
+    this.ammo.forEach((a, i) => {
+      const calibre = String(a.n || '').match(/(\d+(?:\.\d+)?)\s*mm/i)?.[1] || 'other-' + i;
+      if (!groupsByCalibre.has(calibre)) groupsByCalibre.set(calibre, { calibre, indices: [] });
+      groupsByCalibre.get(calibre).indices.push(i);
+    });
+    const gunName = String(G.name || '');
+    this.linkedAmmoGroups = [...groupsByCalibre.values()].map((group) => {
+      const calibrePattern = String(group.calibre).replace('.', '\\.');
+      const countMatch = group.calibre.startsWith('other-') ? null
+        : gunName.match(new RegExp('(\\d+)\\s*[×x]\\s*' + calibrePattern + '\\s*mm', 'i'));
+      return { ...group, barrels: countMatch ? Math.max(1, Number(countMatch[1]) || 1) : 1, selected: group.indices[0] };
+    });
+    this.dualPrimary = this.air === 'plane' && (
+      this.linkedAmmoGroups.length > 1 || this.linkedAmmoGroups.some((group) => group.barrels > 1)
+    );
+    this.sel = 0; this.loaded = 0; this.rl = 0; this.mag = G.mag || 0;
+    this.sec = this.spec.sec ? { ...this.spec.sec, c: ld && ld[G.ammo.length] != null ? ld[G.ammo.length] : this.spec.sec.c, max: this.spec.sec.c } : null; this.srl = 0;
+    this.crewN = this.v.modules.filter((m) => m.kind === 'crew').length;
+    // Aircraft also have a structural damage pool: enough hits anywhere and the airframe breaks up.
+    if (this.air) this.shp = this.shpMax = 45 + this.spec.mass * 12;
+    if (this.air) {
+      this.q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.hd);
+      this.vel = new THREE.Vector3(); this.thr = .8;
+      this.y = this.air === 'plane' ? hf(this.x, this.z) + 160 : hf(this.x, this.z) + 2;
+      this.gearDown = this.air === 'plane';
+      if (this.air === 'plane') this.vel.set(Math.sin(this.hd), 0, Math.cos(this.hd)).multiplyScalar(this.spec.vmax / 3.6 * AIR_SCALE * .75);
+    }
+    this.place();
+  }
+
+  // ── state queries ──
+  mods(k) { return this.v.modules.filter((m) => m.kind === k); }
+  ok(k) { const l = this.mods(k); return !l.length || l.some((m) => m.hp > 0); }
+  crewAlive() { return this.v.modules.filter((m) => m.kind === 'crew' && m.hp > 0); }
+  station(role) {
+    const l = this.v.modules.filter((m) => m.kind === 'crew' && m.role === role);
+    if (!l.length || l.some((m) => m.hp > 0)) return true;
+    const spare = this.crewAlive().some((m) => SPARE.includes(m.role) || (role === 'Gunner' && m.role === 'Commander'));
+    return spare && this.time - (this.deadT[role] || 0) > 5;
+  }
+  canDrive() {
+    if (this.air) return this.ok('engine') && this.station('Pilot');
+    return this.mods('engine').some((m) => m.hp > 0) && this.ok('trans') && this.station('Driver');
+  }
+  canFire() { return this.ok('breech') && this.ok('barrel') && (this.station('Gunner') || this.station('Pilot')); }
+  reloadMul() {
+    const loader = this.v.modules.find((m) => m.kind === 'crew' && m.role === 'Loader');
+    return (loader && loader.hp <= 0 ? 1.45 : 1) * (this.crewAlive().length < this.crewN - 1 ? 1.15 : 1);
+  }
+  travMul() { const d = this.mods('tdrive')[0]; return !d ? 1 : d.hp <= 0 ? .15 : d.hp < d.max * .6 ? .55 : 1; }
+  trackBroken(side) { const t = this.v.tracks.find((t) => t.side === side); return t && t.mod.hp <= 0; }
+  needsRepair() { return this.fire > 0 || this.v.modules.some((m) => m.kind !== 'crew' && m.hp < m.max); }
+
+  // ── damage ──
+  damageModule(md, dmg, R) {
+    if (md.hp <= 0) { R && R.hits.add(md.id); return; }
+    md.hp = Math.max(0, md.hp - dmg); R && R.hits.add(md.id);
+    if (md.hp > 0) { R && R.events.push(md.nm + ' damaged'); return; }
+    if (md.kind === 'crew') { this.deadT[md.role] = this.time; R && R.events.push(md.nm + ' knocked out'); return; }
+    R && R.events.push(md.nm + ' destroyed');
+    if (md.kind === 'track') { const t = this.v.tracks.find((t) => t.mod === md); if (t) t.mesh.visible = false; }
+    if (md.kind === 'wheel') this.loseWheel(md);
+  }
+  loseWheel(md) {
+    const w = this.v.wheels.find((w) => w.mod === md); if (!w || !w.g.visible) return;
+    this.lost[w.side]++;
+    w.g.updateMatrixWorld(true);
+    // Build a visual-only detached wheel. A normal Object3D.clone() copies userData,
+    // but wheel armour userData points to a module whose hitbox points back to the module.
+    // That circular reference can throw during Three.js cloning and stop the battle loop.
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), scale = new THREE.Vector3();
+    w.g.getWorldPosition(p); w.g.getWorldQuaternion(q); w.g.getWorldScale(scale);
+    const rootInv = w.g.matrixWorld.clone().invert(), clone = new THREE.Group();
+    w.g.traverse((part) => {
+      if (!part.isMesh) return;
+      const mesh = new THREE.Mesh(part.geometry, part.material);
+      const local = rootInv.clone().multiply(part.matrixWorld);
+      local.decompose(mesh.position, mesh.quaternion, mesh.scale);
+      mesh.castShadow = part.castShadow; mesh.receiveShadow = part.receiveShadow;
+      clone.add(mesh);
+    });
+    clone.position.copy(p); clone.quaternion.copy(q); clone.scale.copy(scale);
+    this.scene.add(clone);
+    // Remove every armour raycast surface belonging to this wheel module.
+    // This also catches wheel meshes that are not direct children of the spin group.
+    md._wheelDetached = true;
+    this.v.armor = this.v.armor.filter((part) => part.userData?.armor?.mod !== md);
+    if (w.spin) w.spin.traverse((part) => { if (part.isMesh) part.visible = false; });
+    w.g.visible = false;
+    const side = new THREE.Vector3(w.side, 0, 0).applyQuaternion(this.g.quaternion);
+    const fwd = new THREE.Vector3(Math.sin(this.hd), 0, Math.cos(this.hd));
+    this.onDebris && this.onDebris({ m: clone, r: w.r, vel: fwd.multiplyScalar(this.spd).addScaledVector(side, 3 + Math.random() * 2).add(new THREE.Vector3(0, 2.5, 0)), spin: 0, lean: 0, life: 30 });
+  }
+  afterHit(R) {
+    if (!this.alive) return;
+    const dead = (k) => R.hits.size && this.mods(k).some((m) => m.hp <= 0 && R.hits.has(m.id));
+    if (dead('ammo') && Math.random() < .72) return this.kill('Ammo rack detonated', R);
+    if (dead('launcher') && Math.random() < .3) return this.kill('Missiles detonated', R);
+    if (!this.fire && ((dead('fuel') && Math.random() < .6) || (this.mods('engine').some((m) => R.hits.has(m.id)) && Math.random() < .22))) { this.fire = 16; R.events.push('FIRE'); }
+    if (this.crewAlive().length < Math.min(2, this.crewN)) return this.kill('Crew knocked out', R);
+    if (this.air && !this.station('Pilot')) return this.kill('Pilot killed', R);
+    if (this.air === 'heli' && this.mods('rotor').some((m) => m.hp <= 0)) return this.kill('Rotor destroyed', R);
+    if (this.air === 'plane' && this.mods('wing').some((m) => m.hp <= 0)) return this.kill('Wing torn off', R);
+  }
+  kill(reason, R) {
+    if (!this.alive) return; this.alive = false; this.deathReason = reason; this.fire = 0;
+    if (R) R.events.push(reason.toUpperCase()), (R.killed = true);
+    for (const m of this.v.ext) if (m.material && !m.material.transparent) m.material = burnt;
+  }
+
+  // Repair one thing at a time (hold F). Returns a label of what was fixed or null.
+  repairStep() {
+    if (this.fire > 0) { this.fire = 0; return 'Fire extinguished'; }
+    const order = ['trans', 'engine', 'track', 'wheel', 'breech', 'barrel', 'tdrive', 'radiator', 'fuel', 'ammo', 'launcher', 'wing', 'rotor', 'tail'];
+    for (const k of order) for (const m of this.mods(k)) if (m.hp < m.max) {
+      m.hp = m.max;
+      if (k === 'track') { const t = this.v.tracks.find((t) => t.mod === m); if (t) t.mesh.visible = true; }
+      if (k === 'wheel') { const w = this.v.wheels.find((w) => w.mod === m); if (w && !w.g.visible) { w.g.visible = true; this.lost[w.side]--; } }
+      if (k === 'engine' || k === 'trans') this.locked = false;
+      return m.nm + ' repaired';
+    }
+    return null;
+  }
+
+  // ── ground physics ──
+  drive(dt, inp, world) {
+    const S = this.spec, M = S.m, L = this.v.L, W = this.v.W;
+    this.time += dt;
+    if (this.air) return this.fly(dt, inp, world);
+    const tracked = M.kind === 'tracked', mass = S.mass * 1000;
+    const canDrive = this.alive && this.canDrive() && !this.locked;
+    const engHP = this.mods('engine').reduce((a, m) => a + (m.hp > 0 ? (m.hp / m.max > .5 ? 1 : .55) : 0), 0) / Math.max(1, this.mods('engine').length);
+    const radOK = this.mods('radiator').filter((m) => m.hp > 0).length / Math.max(1, this.mods('radiator').length);
+    const nW = this.v.wheels.filter((w) => w.mod).length / 2 || 1, lost = this.lost[1] + this.lost[-1];
+    const wheelF = tracked ? 1 : Math.max(.25, 1 - lost / (nW * 2) * 1.4);
+    const vF = S.vmax / 3.6 * wheelF, vR = S.vrev / 3.6 * wheelF;
+    const P = S.engine.hp * 745.7 * .62 * engHP * (.7 + .3 * radOK) * (this.fire > 0 ? .6 : 1);
+    let thr = canDrive ? inp.thr : 0, steer = this.alive ? inp.steer : 0;
+
+    // Track damage → differential drive.
+    const bL = tracked && this.trackBroken(1), bR = tracked && this.trackBroken(-1);
+    if (tracked && (bL || bR) && canDrive) {
+      if (bL && bR) thr = 0;
+      else { steer = (bL ? 1 : -1) * Math.max(Math.abs(thr), Math.abs(steer)) * .7; thr *= .15; }
+    }
+    // Slope along the heading
+    const fx = Math.sin(this.hd), fz = Math.cos(this.hd), k = L * .42, w = W * .42;
+    const hF = hf(this.x + fx * k, this.z + fz * k), hB = hf(this.x - fx * k, this.z - fz * k);
+    const hLf = hf(this.x + fz * w, this.z - fx * w), hRt = hf(this.x - fz * w, this.z + fx * w);
+    const grade = (hF - hB) / (2 * k);
+    let a = -GRAV * grade / Math.sqrt(1 + grade * grade);
+    const v0 = this.spd;
+    const trac = tracked ? 3.2 : 2.6;
+    if (thr > 0) a += this.spd < vF ? Math.min(trac, P / (mass * Math.max(1.5, Math.abs(this.spd)))) * thr * (this.spd < -.3 ? 2 : 1) : -1.5;
+    else if (thr < 0) a += this.spd > .3 ? -6.5 * -thr : this.spd > -vR ? -Math.min(trac * .7, P / (mass * Math.max(1.5, Math.abs(this.spd)))) * -thr : 1.5;
+    if (inp.brake || (!canDrive && thr === 0 && inp.thr < 0)) a -= Math.sign(this.spd) * 7;
+    this.spd += a * dt;
+    // Rolling resistance (plus engine drag when coasting dead).
+    const res = (tracked ? .55 : .3) + (!canDrive ? .45 : 0) + .0008 * this.spd * this.spd;
+    this.spd = Math.sign(this.spd) * Math.max(0, Math.abs(this.spd) - res * dt);
+    if (thr === 0 && Math.abs(this.spd) < .25 && Math.abs(grade) < .6) this.spd = 0; // brakes hold
+    if (this.spd > vF) this.spd += (vF - this.spd) * Math.min(1, dt * 2);
+    if (this.spd < -vR) this.spd += (-vR - this.spd) * Math.min(1, dt * 2);
+    // Engine dead: may only coast and slow down; once braked to a stop, it stays put.
+    if (!this.canDrive() || !this.alive) {
+      if (Math.abs(this.spd) > Math.abs(v0)) this.spd = v0;
+      if ((inp.brake || inp.thr < 0 || !this.alive) && Math.abs(this.spd) < .3) { this.spd = 0; if (this.alive && !this.canDrive()) this.locked = true; }
+      if (this.locked) this.spd = 0;
+    }
+    this.acc = (this.spd - v0) / Math.max(dt, 1e-3);
+
+    // Steering
+    let yt;
+    if (tracked) {
+      const turnMax = clamp(.35 + S.engine.hp / S.mass * .012, .45, .9);
+      yt = steer * turnMax * (1 - .45 * Math.min(1, Math.abs(this.spd) / Math.max(1, vF))) * (canDrive || (bL !== bR) ? 1 : 0);
+      if (!canDrive) yt *= 0;
+    } else {
+      const wb = Math.max(1.5, M.axles[M.axles.length - 1] - M.axles[0]);
+      this.steerA = steer * .55 * (1 - .55 * Math.min(1, Math.abs(this.spd) / 25));
+      yt = this.spd / wb * Math.tan(this.steerA);
+      yt += (this.lost[1] - this.lost[-1]) * .02 * this.spd; // dragging a missing wheel pulls the car
+    }
+    this.yr += (yt - this.yr) * Math.min(1, dt * 4);
+    this.hd += this.yr * dt;
+    this.move(dt, world, L, W);
+
+    // Terrain alignment with a simple spring suspension.
+    const tp = -Math.atan2(hF - hB, 2 * k) + clamp(this.acc * .006, -.05, .05), tr = Math.atan2(hLf - hRt, 2 * w) + (this.lost[1] - this.lost[-1]) * -.05;
+    this.pv += ((tp - this.g.rotation.x) * 40 - this.pv * 7) * dt; this.rv += ((tr - this.g.rotation.z) * 40 - this.rv * 7) * dt;
+    this.g.rotation.order = 'YXZ';
+    this.g.rotation.set(this.g.rotation.x + this.pv * dt, this.hd, this.g.rotation.z + this.rv * dt);
+    this.y = (hF + hB + hLf + hRt) / 4 - (lost ? .12 : 0);
+    this.place(true);
+    // Wheel / track animation
+    const vl = this.spd - this.yr * W / 2, vr = this.spd + this.yr * W / 2;
+    for (const wh of this.v.wheels) {
+      const sv = tracked ? (wh.side > 0 ? vl : vr) : this.spd;
+      if (!this.alive && tracked) continue;
+      if (tracked && this.trackBroken(wh.side)) continue;
+      wh.spin.rotation.x += sv * dt / wh.r;
+      if (wh.steer) wh.g.rotation.y = (this.steerA || 0) * (wh.z > 0 ? 1 : -1);
+    }
+    for (const t of this.v.tracks) t.tex.offset.x -= (t.side > 0 ? vl : vr) * dt * 5.5 / 1;
+  }
+
+  move(dt, world, L, W) {
+    const nx = clamp(this.x + Math.sin(this.hd) * this.spd * dt, -ARENA, ARENA), nz = clamp(this.z + Math.cos(this.hd) * this.spd * dt, -ARENA, ARENA);
+    const blocked = (x, z) => {
+      for (const u of world.units) if (u !== this && !u.air && obb(x, z, this.hd, L / 2, W / 2, u.x, u.z, u.hd, u.v.L / 2, u.v.W / 2) && Math.hypot(x - u.x, z - u.z) <= Math.hypot(this.x - u.x, this.z - u.z) + .01) return u;
+      for (const o of world.obs) if (o.hp > 0 && Math.hypot(o.x - x, o.z - z) < o.r + W * .5) {
+        if (o.k === 'tree' && Math.abs(this.spd) > .65 && this.spec.mass > 5) { world.knock(o, this.x, this.z); this.spd *= .9; continue; }
+        // only block moves that go deeper into the obstacle, so you can always back or turn out of it
+        if (Math.hypot(o.x - x, o.z - z) <= Math.hypot(o.x - this.x, o.z - this.z) + .01) return o;
+      }
+      return null;
+    };
+    if (!blocked(nx, nz)) { this.x = nx; this.z = nz; }
+    else { this.spd *= .3; if (Math.abs(this.spd) < .4) this.spd = 0; if (!blocked(nx, this.z)) this.x = nx; else if (!blocked(this.x, nz)) this.z = nz; }
+    // Hard rams can leave two vehicles overlapping: push this one back out a little every frame so neither gets stuck.
+    for (const u of world.units) if (u !== this && !u.air && obb(this.x, this.z, this.hd, L / 2, W / 2, u.x, u.z, u.hd, u.v.L / 2, u.v.W / 2)) {
+      const dx = this.x - u.x, dz = this.z - u.z, d = Math.hypot(dx, dz) || 1, push = Math.min(.25, 6 * dt);
+      this.x = clamp(this.x + dx / d * push, -ARENA, ARENA); this.z = clamp(this.z + dz / d * push, -ARENA, ARENA);
+    }
+  }
+
+  place(keepRot) {
+    this.g.position.set(this.x, this.y, this.z);
+    if (!keepRot && !this.air) { this.g.rotation.order = 'YXZ'; this.g.rotation.set(0, this.hd, 0); }
+    if (this.air) this.g.quaternion.copy(this.q);
+  }
+
+  // ── flight ──
+  fly(dt, inp, world) {
+    const S = this.spec, up = new THREE.Vector3(0, 1, 0);
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q), gnd = hf(this.x, this.z);
+    // Once a plane's death explosion has played, keep its position fixed for the kill camera.
+    if (this.air === 'plane' && this.exploded) { this.spd = 0; this.vel.set(0, 0, 0); this.place(); return; }
+    const ok = this.alive && this.canDrive();
+    if (this.air === 'heli') {
+      const vmax = S.vmax / 3.6 * HELI_SCALE, tail = this.ok('tail');
+      const h = new THREE.Vector3(Math.sin(this.hd), 0, Math.cos(this.hd)), side = new THREE.Vector3(Math.cos(this.hd), 0, -Math.sin(this.hd));
+      const tgt = ok ? h.clone().multiplyScalar(inp.thr * vmax * (inp.thr < 0 ? .3 : 1)).addScaledVector(side, (inp.strafe || 0) * vmax * .25) : new THREE.Vector3();
+      tgt.y = ok ? (inp.lift || 0) * 9 : -6;
+      if (!this.alive) tgt.y = -18;
+      const dv = tgt.sub(this.vel); this.vel.addScaledVector(dv, Math.min(1, dt * (ok ? 1.1 : .6)));
+      this.hd += ((ok && tail ? inp.steer * 1.1 : 0) + (!tail && this.alive ? 2.2 : 0)) * dt;
+      this.x = clamp(this.x + this.vel.x * dt, -AIR, AIR); this.z = clamp(this.z + this.vel.z * dt, -AIR, AIR); this.y += this.vel.y * dt;
+      const fl = gnd + 1.6;
+      if (this.y < fl) { if (this.vel.y < -9 && this.alive) this.kill('Crashed'); this.y = fl; this.vel.multiplyScalar(.5); this.vel.y = Math.max(0, this.vel.y); }
+      this.y = Math.min(this.y, gnd + 220);
+      const lf = this.vel.dot(h), ls = this.vel.dot(side);
+      this.q.setFromEuler(new THREE.Euler(lf / vmax * .28, this.hd, -ls / vmax * .3 + -inp.steer * .12, 'YXZ'));
+      this.spd = this.vel.length();
+      if (this.v.rotor) this.v.rotor.rotation.y += dt * (this.alive ? 22 : 4);
+      if (this.v.tailRotor) this.v.tailRotor.rotation.x += dt * 40;
+    } else {
+      const vmax = S.vmax / 3.6 * AIR_SCALE, stall = S.vstall / 3.6 * AIR_SCALE;
+      this.thr = clamp(this.thr + (inp.thr || 0) * dt * .6, 0, 1);
+      if (this.landed) return this.taxi(dt, inp, vmax, stall, gnd, ok);
+      let sp = this.vel.length();
+      const aMax = vmax * .24, drag = aMax / (vmax * vmax);
+      const thrust = ok ? this.thr * aMax : 0;
+      sp += (thrust - drag * sp * sp - GRAV * fwd.y * .9) * dt;
+      sp = Math.max(stall * .5, sp);
+      // mouse-aim instructor: bank and pull toward the aim direction
+      const inv = this.q.clone().invert(), t = inp.aimDir ? inp.aimDir.clone().applyQuaternion(inv) : new THREE.Vector3(0, 0, 1);
+      const off = Math.acos(clamp(t.z, -1, 1));
+      let roll = 0, pitch = 0, yaw = 0;
+      if (this.alive) {
+        const want = off > .04 ? Math.atan2(-t.x, Math.max(.05, t.y)) * Math.min(1, off / .25) : 0;
+        const lUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q), lRight = new THREE.Vector3(-1, 0, 0).applyQuaternion(this.q);
+        const curBank = Math.atan2(-lRight.y, lUp.y);
+        roll = clamp((want * (off > .04 ? 1 : 0) - (off < .25 ? curBank * .5 : 0)) * 3, -2.4, 2.4) + (inp.roll || 0) * 2.2;
+        pitch = -clamp(Math.atan2(t.y, t.z) * 2.2, -1, 1) * Math.min(1, sp / (stall * 1.4));
+        yaw = clamp(Math.atan2(t.x, t.z) * 1.2, -.35, .35) + (inp.yaw || 0) * .4;
+      } else { roll = 1.6; pitch = .4; }
+      if (sp < stall) pitch += .5; // nose drops when stalling
+      const dq = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * dt, yaw * dt, roll * dt, 'XYZ'));
+      this.q.multiply(dq).normalize();
+      const nf = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q);
+      this.vel.lerp(nf.multiplyScalar(sp), Math.min(1, dt * 3));
+      if (sp < stall) this.vel.y -= GRAV * dt * 2;
+      // Stay in the play area: gently steer back
+      if (Math.abs(this.x) > AIR * .9 || Math.abs(this.z) > AIR * .9) { this.outT = (this.outT || 0) + dt; } else this.outT = 0;
+      // landing assist: with the gear down low over the runway the sink rate is limited (ground effect / flare)
+      if (this.alive && this.gearDown && onRunway(this.x, this.z, 30) && this.y - gnd < 14) { this.vel.y = Math.max(this.vel.y, -3); sp = Math.min(sp, Math.max(stall * 1.3, sp - dt * 8)); }
+      this.x += this.vel.x * dt; this.z += this.vel.z * dt; this.y += this.vel.y * dt;
+      this.x = clamp(this.x, -AIR, AIR); this.z = clamp(this.z, -AIR, AIR);
+      if (this.y < gnd + 1.2) {
+        // A gentle touchdown on the airfield runway lands the plane instead of crashing it.
+        const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q), lUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q);
+        if (this.alive && this.gearDown && onRunway(this.x, this.z, 15) && this.vel.y > -14 && nose.y > -.5 && lUp.y > .55 && sp < stall * 3.4) { this.landed = true; this.y = gnd; this.spd = Math.hypot(this.vel.x, this.vel.z); this.hd = Math.atan2(nose.x, nose.z); this.vel.y = 0; this.place(); return; }
+        this.y = gnd + 1.2; if (this.alive) this.kill(onRunway(this.x, this.z, 15) ? (this.gearDown ? 'Crashed on landing' : 'Belly landing – gear was up') : 'Crashed into the ground'); this.vel.multiplyScalar(.2);
+      }
+      this.y = Math.min(this.y, 900);
+      this.spd = this.vel.length();
+      const e = new THREE.Euler().setFromQuaternion(this.q, 'YXZ'); this.hd = e.y;
+      if (this.v.prop) this.v.prop.rotation.z += dt * (this.alive ? 20 + this.thr * 40 : 3);
+    }
+    this.place();
+  }
+
+  // Plane on the ground: roll along the heading, brake with low throttle, steer with the mouse or A/D,
+  // and take off by speeding past the stall speed and pulling the nose up.
+  taxi(dt, inp, vmax, stall, gnd, ok) {
+    const aMax = vmax * .24;
+    let sp = this.spd;
+    sp += ((ok ? this.thr * aMax * 1.1 : 0) - (this.thr < .2 ? 7 : .6) - .002 * sp * sp) * dt;
+    sp = Math.max(0, sp);
+    const aim = inp.aimDir || new THREE.Vector3(Math.sin(this.hd), 0, Math.cos(this.hd));
+    const want = Math.atan2(aim.x, aim.z), turn = clamp(wrapA(want - this.hd), -1, 1) * Math.min(1, sp / 6) * .9 - (inp.roll || 0) * .6;
+    if (this.alive) this.hd += turn * dt;
+    this.x = clamp(this.x + Math.sin(this.hd) * sp * dt, -AIR, AIR); this.z = clamp(this.z + Math.cos(this.hd) * sp * dt, -AIR, AIR);
+    const g2 = hf(this.x, this.z); this.y = g2;
+    if (!onRunway(this.x, this.z, 30) && sp > stall * .6) { this.landed = false; if (this.alive) this.kill('Crashed off the runway'); }
+    const lift = sp > stall * 1.05 && aim.y > .04 && ok;
+    this.q.setFromEuler(new THREE.Euler(-(this.v.root.userData.restPitch || 0) * Math.max(0, 1 - sp / stall) - (lift ? .12 : 0), this.hd, 0, 'YXZ'));
+    this.vel.set(Math.sin(this.hd), 0, Math.cos(this.hd)).multiplyScalar(sp); this.spd = sp;
+    if (lift) { this.landed = false; this.y = g2 + 1.5; this.vel.y = 3; }
+    this.gearDown = true;
+    if (this.v.prop) this.v.prop.rotation.z += dt * (this.alive ? 10 + this.thr * 40 : 0);
+    this.place();
+  }
+
+  // ── weapons ──
+  aim(pt, dt, hiOverride) {
+    if (!this.alive || this.air === 'plane') return;
+    const S = this.spec, G = S.gun;
+    this.g.updateMatrixWorld(true);
+    const mz = new THREE.Vector3(); this.v.tu.getWorldPosition(mz);
+    const dx = pt.x - mz.x, dz = pt.z - mz.z, dd = Math.hypot(dx, dz), dh = pt.y - mz.y;
+    const want = Math.atan2(dx, dz);
+    const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
+    this.ty += clamp(wrapA(want - this.ty), -rate * dt, rate * dt);
+    const am = this.curAmmo() || { t: 'MG' }, vel = SHELL[am.t].v;
+    if (this.air === 'heli') {
+      // Helicopter guns aim in the airframe's own frame, so body pitch and roll are taken into account.
+      const tu = this.v.tu, par = tu.parent; par.updateMatrixWorld(true);
+      const lp = par.worldToLocal(pt.clone()).sub(tu.position);
+      const yaw = Math.atan2(lp.x, lp.z), pit = Math.atan2(lp.y, Math.hypot(lp.x, lp.z));
+      const sp = solvePitch(dd, dh, vel, false), drop = SHELL[am.t].guided || !isFinite(sp) ? 0 : sp - Math.atan2(dh, dd);
+      const hr = Math.max(60, S.trav) * Math.PI / 180 * this.travMul();
+      tu.rotation.y += clamp(wrapA(yaw - tu.rotation.y), -hr * dt, hr * dt);
+      const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
+      this.gpit += clamp(clamp(pit + drop, lo, hi) - this.gpit, -dt * 2.5, dt * 2.5);
+      this.v.gp.rotation.x = -this.gpit;
+      this.ty = this.hd + tu.rotation.y;
+      this.aimErr = Math.abs(wrapA(yaw - tu.rotation.y)) + Math.abs(clamp(pit + drop, lo, hi) - this.gpit);
+      return;
+    }
+    let p = SHELL[am.t].guided ? Math.atan2(dh, dd) : solvePitch(dd, dh, vel, G.hi || hiOverride);
+    const rel = this.ty - this.hd;
+    const hp = this.air ? 0 : (-this.g.rotation.x) * Math.cos(rel) + this.g.rotation.z * Math.sin(rel);
+    const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
+    const local = clamp(p - hp, G.hi ? .5 : Math.max(lo, this.minPitch(rel)), hi);
+    this.gpit += clamp(local - this.gpit, -dt * 1.6, dt * 1.6);
+    this.v.tu.rotation.y = this.air === 'heli' ? this.ty - this.hd : rel;
+    this.v.gp.rotation.x = -this.gpit;
+    this.aimErr = Math.abs(wrapA(want - this.ty));
+  }
+  // Lowest gun pitch at a turret angle where the barrel still clears the hull (driver cab, glacis, deck boxes).
+  // Worked out once per 10° of turret traverse from the model itself and cached.
+  minPitch(rel) {
+    const G = this.spec.gun, M = this.spec.m; if (this.air || !M.gun || !(M.gun.len > 0)) return -1;
+    const step = Math.PI / 18, k = Math.round(wrapA(rel) / step); this._mp = this._mp || {};
+    if (this._mp[k] !== undefined) return this._mp[k];
+    const v = this.v, meshes = v.armor.filter((m) => m.userData.armor.frame !== 'turret' && !m.userData.armor.mod);
+    const ty0 = v.tu.rotation.y, gx0 = v.gp.rotation.x, RC = new THREE.Raycaster(), o = new THREE.Vector3(), q = new THREE.Quaternion(), d = new THREE.Vector3();
+    const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180; let res = lo;
+    v.tu.rotation.y = k * step;
+    for (let pp = lo; pp <= hi; pp += .02) {
+      v.gp.rotation.x = -pp; this.g.updateMatrixWorld(true);
+      v.gp.getWorldPosition(o); v.gp.getWorldQuaternion(q); d.set(0, 0, 1).applyQuaternion(q);
+      RC.set(o.addScaledVector(d, .45), d); RC.far = M.gun.len + .2;
+      if (!RC.intersectObjects(meshes, false).length) { res = pp; break; }
+      res = pp;
+    }
+    v.tu.rotation.y = ty0; v.gp.rotation.x = gx0; this.g.updateMatrixWorld(true);
+    return (this._mp[k] = res);
+  }
+  curAmmo() {
+    if (this.dualPrimary) {
+      const group = this.linkedAmmoGroups.find((entry) => entry.indices.some((i) => this.ammo[i].c > 0));
+      if (group) return this.ammo[group.selected] || this.ammo[group.indices[0]];
+    }
+    return this.ammo.find((a) => a.c > 0) || this.ammo[this.loaded] || this.ammo[0] || this.mg;
+  }
+  totalAmmo() { return this.ammo.reduce((a, b) => a + b.c, 0) + (this.mg ? this.mg.c : 0); }
+  select(i) {
+    if (this.dualPrimary) {
+      if (i < 0 || i >= this.ammo.length || this.ammo[i].c <= 0) return false;
+      const group = this.linkedAmmoGroups.find((entry) => entry.indices.includes(i));
+      if (!group) return false;
+      group.selected = i; this.sel = this.loaded = i; return true;
+    }
+    if (i === this.sel || i >= this.ammo.length || this.ammo[i].c <= 0) return false;
+    const G = this.spec.gun; this.sel = i;
+    if (G.mag) { if (this.mag < G.mag) return 'Finish the belt first'; this.loaded = i; return true; }
+    this.loaded = i; this.rl = G.reload * this.reloadMul(); return true;
+  }
+  // Returns one shell descriptor, an array for linked aircraft cannon belts, or null.
+  tryFire() {
+    const G = this.spec.gun;
+    // A vehicle whose only primary weapon is a main-mounted machine gun (e.g. BRDM-2)
+    // fires it with the main trigger, not the secondary-machine-gun key.
+    // Aircraft machine guns are part of the aircraft's primary gun battery.
+    if ((this.air === 'plane' || this.spec.mg?.mount === 'main') && !this.ammo.length) return this.tryFireMG();
+    if (!this.alive || !this.ammo.length || this.rl > 0 || !this.canFire()) return null;
+    if (this.dualPrimary) {
+      const ready = [];
+      for (const group of this.linkedAmmoGroups) {
+        let index = group.selected;
+        if (!this.ammo[index] || this.ammo[index].c <= 0) {
+          index = group.indices.find((i) => this.ammo[i].c > 0);
+          if (index == null) continue;
+          group.selected = index;
+        }
+        ready.push({ ammo: this.ammo[index], count: Math.min(group.barrels, this.ammo[index].c) });
+      }
+      if (!ready.length) return null;
+      const totalBarrels = ready.reduce((sum, item) => sum + item.count, 0);
+      const wingSpan = this.spec.m?.wing?.span || this.v.W || 8;
+      const spacing = totalBarrels > 1 ? wingSpan * .72 / (totalBarrels - 1) : 0;
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.g.quaternion);
+      const shots = [];
+      let barrelIndex = 0;
+      for (const item of ready) for (let barrel = 0; barrel < item.count; barrel++) {
+        item.ammo.c--;
+        const shot = this.muzzleShot(item.ammo, this.v.muzzle);
+        shot.pos.addScaledVector(right, (barrelIndex - (totalBarrels - 1) / 2) * spacing);
+        shots.push(shot); barrelIndex++;
+      }
+      if (G.mag) {
+        this.mag--;
+        this.rl = 1 / G.rof;
+        if (this.mag <= 0) { this.mag = G.mag; this.rl = G.reload * this.reloadMul(); }
+      } else if (G.rof && !G.reload) this.rl = 1 / G.rof;
+      else this.rl = G.reload * this.reloadMul();
+      return shots;
+    }
+    let a = this.ammo[this.loaded];
+    if (!a || a.c <= 0) { const i = this.ammo.findIndex((x) => x.c > 0); if (i < 0) return null; this.loaded = this.sel = i; a = this.ammo[i]; }
+    a.c--;
+    if (G.mag) { this.mag--; this.rl = 1 / G.rof; if (this.mag <= 0) { this.mag = G.mag; this.rl = G.reload * this.reloadMul(); this.loaded = this.sel; } }
+    else if (G.rof && !G.reload) this.rl = 1 / G.rof;
+    else { this.rl = G.reload * this.reloadMul(); this.loaded = this.ammo[this.sel].c > 0 ? this.sel : this.loaded; }
+    return this.muzzleShot(a, this.v.muzzle);
+  }
+  tryFireMG() {
+    if (!this.mg || !this.alive || this.mg.c <= 0 || this.mgRl > 0) return null;
+    const aircraftBattery = this.air === 'plane' && this.mg.mount === 'paired';
+    const countMatch = aircraftBattery ? this.mg.name.match(/(\\d+)\\s*[×x]/i) : null;
+    const barrels = countMatch ? Math.max(1, Number(countMatch[1]) || 1) : 1;
+    const count = Math.min(barrels, this.mg.c);
+    this.mg.c -= count;
+    this.mgRl = 1 / Math.max(1, this.mg.rof || 12);
+    const descriptor = { t: 'MG', n: this.mg.name, pen: this.mg.pen };
+    if (!aircraftBattery || count === 1) return this.muzzleShot(descriptor, this.v.mgMuzzle || this.v.muzzle);
+    const span = this.spec.m?.wing?.span || this.v.W || 8;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.g.quaternion);
+    const shots = [];
+    for (let i = 0; i < count; i++) {
+      const shot = this.muzzleShot(descriptor, this.v.mgMuzzle || this.v.muzzle);
+      shot.pos.addScaledVector(right, (i - (count - 1) / 2) * span * .055);
+      shots.push(shot);
+    }
+    return shots;
+  }
+  tryFireSec() {
+    if (!this.sec || !this.alive || this.sec.c <= 0 || this.srl > 0) return null;
+    if (this.air !== 'plane' && !this.canFire()) return null;
+    this.sec.c--; this.srl = this.sec.reload;
+    const s = this.muzzleShot({ t: this.sec.t, n: this.sec.name, pen: this.sec.pen }, this.v.muzzle);
+    if (this.air) { s.pos.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(this.g.quaternion), (this.sec.c % 2 ? 1 : -1) * 2.2); }
+    if (this.air === 'heli') s.dir = new THREE.Vector3(0, 0, 1).applyQuaternion(this.v.gp.getWorldQuaternion(new THREE.Quaternion()));
+    return s;
+  }
+  muzzleShot(a, obj) {
+    this.g.updateMatrixWorld(true);
+    const pos = new THREE.Vector3(), q = new THREE.Quaternion();
+    obj.getWorldPosition(pos); obj.getWorldQuaternion(q);
+    const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    // The player's shots follow the barrel exactly; AI keeps its small spread for balance.
+    if (!this.isPlayer) {
+      const spread = SHELL[a.t].small ? .006 : .0015;
+      dir.x += (Math.random() - .5) * spread;
+      dir.y += (Math.random() - .5) * spread;
+    }
+    dir.normalize();
+    const v = SHELL[a.t].v + (this.air === 'plane' ? this.spd : 0);
+    return { pos, dir, a, v, from: this };
+  }
+  tick(dt) {
+    this.rl = Math.max(0, this.rl - dt); this.srl = Math.max(0, this.srl - dt); this.mgRl = Math.max(0, this.mgRl - dt);
+    if (this.fire > 0 && this.alive) {
+      this.fire -= dt;
+      const e = this.mods('engine')[0]; if (e && e.hp > 0) e.hp = Math.max(0, e.hp - dt * 3);
+      if (this.fire <= 0) this.kill('Burned out');
+    }
+  }
+}
+
+function obb(ax, az, ah, al, aw, bx, bz, bh, bl, bw) {
+  const dx = bx - ax, dz = bz - az;
+  for (const [x, z] of [[Math.sin(ah), Math.cos(ah)], [Math.cos(ah), -Math.sin(ah)], [Math.sin(bh), Math.cos(bh)], [Math.cos(bh), -Math.sin(bh)]]) {
+    const d = Math.abs(dx * x + dz * z);
+    const ra = al * Math.abs(Math.sin(ah) * x + Math.cos(ah) * z) + aw * Math.abs(Math.cos(ah) * x - Math.sin(ah) * z);
+    const rb = bl * Math.abs(Math.sin(bh) * x + Math.cos(bh) * z) + bw * Math.abs(Math.cos(bh) * x - Math.sin(bh) * z);
+    if (d > ra + rb) return false;
+  }
+  return true;
+}

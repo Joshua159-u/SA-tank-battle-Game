@@ -1,0 +1,965 @@
+import * as THREE from 'three';
+import { SPAWNS, ENEMY_SPAWNS, MAP_NAME, MAP_LIST, MAP_SPAN, AIR, runway, mapPreview } from './terrain.js';
+import { Sound, engineOff, music } from './sound.js';
+import { VEH, NATIONS, CATS, PRESET_CATS, TREE, RANKS, CAMO, SHELL, MAX_SLOTS, isAir } from './data.js';
+import { S, brStr, modeName, setProfileStorageKey } from './state.js';
+import { openAccountSession, logoutToAccountScreen } from './accounts.js';
+import { setCloudProfileUserId } from './cloud.js';
+import { buildVehicle } from './models.js';
+import { Hangar } from './hangar.js';
+import { Battle } from './battle.js';
+import { drawFull } from './hud.js';
+
+const $ = (id) => document.getElementById(id);
+const body = document.body;
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+
+// Country flags are local SVG files so they render consistently on every device.
+const nationFlagImage = (nation, className = 'nation-flag') =>
+  '<img class="' + className + '" src="' + nation.flagImage + '" alt="" aria-hidden="true" draggable="false">';
+
+const ACTIVE_ACCOUNT = await openAccountSession();
+setProfileStorageKey(ACTIVE_ACCOUNT.id);
+
+// ───────────── renderer ─────────────
+// ChromeOS and lower-spec devices use a lighter default renderer to avoid
+// making the browser work harder than necessary during battles.
+const DEVICE_MEMORY_GB = Number(navigator.deviceMemory) || Infinity;
+const CPU_CORES = Number(navigator.hardwareConcurrency) || Infinity;
+const LOW_POWER_DEVICE =
+  /\bCrOS\b/i.test(navigator.userAgent) ||
+  DEVICE_MEMORY_GB <= 4 ||
+  CPU_CORES <= 4;
+const RN = new THREE.WebGLRenderer({
+  canvas: $('gl'),
+  antialias: !LOW_POWER_DEVICE
+});
+RN.setPixelRatio(Math.min(devicePixelRatio || 1, LOW_POWER_DEVICE ? 0.85 : 2));
+RN.shadowMap.enabled = true; RN.shadowMap.type = THREE.PCFSoftShadowMap;
+RN.toneMapping = THREE.ACESFilmicToneMapping; RN.toneMappingExposure = 1.05;
+let VW = innerWidth, VH = innerHeight;
+const resize = () => { VW = innerWidth; VH = innerHeight; RN.setSize(VW, VH, false); };
+addEventListener('resize', resize); resize();
+
+const GRAPHICS_KEY = 'tankBattleGraphicsQuality_v1';
+const GRAPHICS = {
+  low:    { pixelRatio: 0.85, shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 512 },
+  medium: { pixelRatio: 1.00, shadows: true,  shadowType: THREE.BasicShadowMap, shadowSize: 1024 },
+  high:   { pixelRatio: 1.50, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1536 },
+  ultra:  { pixelRatio: 2.00, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 2048 },
+};
+let graphicsQuality = LOW_POWER_DEVICE ? 'low' : 'high';
+try {
+  const savedQuality = localStorage.getItem(GRAPHICS_KEY);
+  if (savedQuality && GRAPHICS[savedQuality]) graphicsQuality = savedQuality;
+} catch (_) {}
+if (!GRAPHICS[graphicsQuality]) graphicsQuality = LOW_POWER_DEVICE ? 'low' : 'high';
+
+S.load(ACTIVE_ACCOUNT.gameState || {});
+setCloudProfileUserId(ACTIVE_ACCOUNT.userId, ACTIVE_ACCOUNT.id);
+if (!S.named && S.name === 'Commander') {
+  S.name = ACTIVE_ACCOUNT.displayName;
+  S.save();
+}
+const hangar = new Hangar(RN);
+const battle = new Battle(RN);
+const deployCam = new THREE.PerspectiveCamera(52, 1, .5, 24000);
+let deployOrbit = -Math.PI / 4;
+let deployCameraView = { centerX: 0, centerZ: 0, span: 340 };
+let deployCameraWide = false;
+function updateDeployCamera(dt = 0) {
+  const view = deployCameraView || { centerX: 0, centerZ: 0, span: MAP_SPAN || 340 };
+  const span = Math.max(340, view.span || MAP_SPAN || 340);
+  // A plane in a Tank Battle gets a wider orbit centred between the battlefield and runway.
+  const radius = deployCameraWide ? span * .88 : (span > 1000 ? 250 : 108);
+  const targetY = 1.5;
+  deployOrbit = (deployOrbit + dt * .14) % (Math.PI * 2);
+  deployCam.fov = deployCameraWide ? 48 : 46;
+  deployCam.aspect = VW / Math.max(1, VH);
+  deployCam.near = .5;
+  deployCam.far = Math.max(5000, span * 5);
+  // Height equals horizontal radius: keep the 45-degree downward view while showing the whole airfield.
+  deployCam.position.set(view.centerX + Math.cos(deployOrbit) * radius, targetY + radius, view.centerZ + Math.sin(deployOrbit) * radius);
+  deployCam.lookAt(view.centerX, targetY, view.centerZ);
+  deployCam.updateProjectionMatrix();
+}
+function applyGraphicsQuality(level, persist = true) {
+  const q = GRAPHICS[level] || GRAPHICS.high;
+  graphicsQuality = GRAPHICS[level] ? level : 'high';
+  RN.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
+  RN.shadowMap.enabled = q.shadows;
+  RN.shadowMap.type = q.shadowType;
+  RN.shadowMap.autoUpdate = q.shadows;
+  for (const scene of [hangar.scene, battle.scene]) {
+    scene.traverse((obj) => {
+      if (!obj.isLight || !obj.castShadow || !obj.shadow) return;
+      obj.shadow.mapSize.set(q.shadowSize, q.shadowSize);
+      if (obj.shadow.map) { obj.shadow.map.dispose(); obj.shadow.map = null; }
+      obj.shadow.needsUpdate = true;
+    });
+  }
+  resize();
+  if (persist) { try { localStorage.setItem(GRAPHICS_KEY, graphicsQuality); } catch (_) {} }
+  const select = $('qualitySelect');
+  if (select) select.value = graphicsQuality;
+}
+applyGraphicsQuality(graphicsQuality, false);
+ if (location.hash === '#debug') { window.__battle = battle; window.__start = (n) => startBattle(n, { test: true }); window.__match = (n) => { match = { preset: S.N.cur, started: true }; dead.clear(); startBattle(n, {}); }; }
+let mode = 'hangar', sel = null, assign = false, catView = null, treeCat = 'army', treeOpen = false;
+const dead = new Set(); let match = null;
+
+// ───────────── thumbnails (rendered from the real models) ─────────────
+const thumbs = {};
+let TR, TS, TC;
+
+// A simple 2D thumbnail keeps a research tile visible even when WebGL or a
+// particular vehicle's 3D preview fails. Bosvark is drawn as a six-wheel truck
+// with a cab, a flatbed and an open-top cargo box; this is only a UI thumbnail.
+function fallbackThumb(n) {
+  const c = document.createElement('canvas'); c.width = 192; c.height = 96;
+  const g = c.getContext('2d');
+  if (!g) return '';
+  g.fillStyle = '#17212a'; g.fillRect(0, 0, 192, 96);
+  g.fillStyle = '#26343d'; g.fillRect(4, 4, 184, 88);
+  g.strokeStyle = '#586975'; g.lineWidth = 1; g.strokeRect(4.5, 4.5, 183, 87);
+  g.fillStyle = '#75836a'; g.strokeStyle = '#b3bd9c'; g.lineWidth = 1.5;
+  if (n === 'Bosvark AA') {
+    // Truck side silhouette: cab at the front, long flat deck, open box on it.
+    g.fillRect(28, 55, 139, 8);
+    g.fillRect(25, 48, 97, 8);
+    g.fillRect(119, 35, 43, 23);
+    g.fillRect(132, 25, 30, 18);
+    g.fillStyle = '#263b48'; g.fillRect(137, 28, 20, 11);
+    g.fillStyle = '#69795d'; g.fillRect(43, 39, 68, 12);
+    g.fillStyle = '#26343b'; g.fillRect(47, 41, 60, 7);
+    g.strokeStyle = '#aab69a'; g.strokeRect(42.5, 38.5, 69, 13);
+    g.fillStyle = '#b9c2a1';
+    [48, 99, 151].forEach((x) => { g.beginPath(); g.arc(x, 67, 10, 0, Math.PI * 2); g.fill(); });
+    g.fillStyle = '#20272b';
+    [48, 99, 151].forEach((x) => { g.beginPath(); g.arc(x, 67, 5, 0, Math.PI * 2); g.fill(); });
+  } else {
+    g.fillRect(34, 48, 124, 17);
+    g.fillRect(65, 30, 65, 20);
+    g.fillStyle = '#263b48'; g.fillRect(76, 33, 42, 8);
+    g.fillStyle = '#b9c2a1';
+    [54, 83, 111, 140].forEach((x) => { g.beginPath(); g.arc(x, 68, 9, 0, Math.PI * 2); g.fill(); });
+    g.fillStyle = '#20272b';
+    [54, 83, 111, 140].forEach((x) => { g.beginPath(); g.arc(x, 68, 4, 0, Math.PI * 2); g.fill(); });
+  }
+  return c.toDataURL('image/png');
+}
+
+function thumb(n) {
+  if (thumbs[n]) return thumbs[n];
+  let v = null;
+  try {
+    if (!TR) {
+      TR = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      TR.setSize(192, 96); TR.toneMapping = THREE.ACESFilmicToneMapping;
+      TS = new THREE.Scene();
+      TS.add(new THREE.HemisphereLight(0xffffff, 0x555555, 2));
+      const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(-3, 5, 4); TS.add(d);
+      TC = new THREE.PerspectiveCamera(30, 2, .1, 200);
+    }
+    // Build inside the try: a bad preview must not leave the tree without a tile image.
+    v = buildVehicle(n, 0);
+    if (v.spec?.plane && Number.isFinite(v.root.userData.restPitch)) {
+      v.root.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -v.root.userData.restPitch);
+      v.root.updateMatrixWorld(true);
+    }
+    TS.add(v.root);
+    const box = new THREE.Box3().setFromObject(v.root), center = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
+    TC.position.set(center.x - size * .95, center.y + size * .35, center.z + size * .95); TC.lookAt(center);
+    TR.render(TS, TC);
+    thumbs[n] = TR.domElement.toDataURL();
+    return thumbs[n];
+  } catch (err) {
+    console.warn('Vehicle thumbnail failed for ' + n + '; using a canvas fallback.', err);
+    thumbs[n] = fallbackThumb(n);
+    return thumbs[n];
+  } finally {
+    if (v?.root?.parent === TS) TS.remove(v.root);
+  }
+}
+
+// ───────────── modal helpers ─────────────
+function modal({ title, text = '', input, options, ok = 'OK', cancel = 'Cancel' }) {
+  return new Promise((res) => {
+    $('mTitle').textContent = title; $('mBody').innerHTML = text;
+    const I = $('mInput'), Se = $('mSelect');
+    I.style.display = input != null ? 'block' : 'none'; I.value = input || '';
+    Se.style.display = options ? 'block' : 'none'; if (options) Se.innerHTML = options.map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join('');
+    $('mOk').textContent = ok; $('mCancel').style.display = cancel ? '' : 'none'; $('mCancel').textContent = cancel || '';
+    $('modal').style.display = 'flex'; if (input != null) setTimeout(() => I.focus(), 30);
+    const done = (v) => { $('modal').style.display = 'none'; $('mOk').onclick = $('mCancel').onclick = I.onkeydown = null; res(v); };
+    $('mOk').onclick = () => done(input != null ? (I.value.trim() || null) : options ? Se.value : true);
+    $('mCancel').onclick = () => done(null);
+    I.onkeydown = (e) => { if (e.key === 'Enter') $('mOk').click(); if (e.key === 'Escape') $('mCancel').click(); e.stopPropagation(); };
+  });
+}
+const flash = (t) => modal({ title: t.title || 'Notice', text: t.text || t, cancel: null });
+const CONTROLS = `<b>Ground vehicles</b>
+<kbd>W</kbd>/<kbd>S</kbd> throttle & brake/reverse · <kbd>A</kbd>/<kbd>D</kbd> steer
+Mouse aims the turret · <kbd>LMB</kbd>/<kbd>Space</kbd> fire · <kbd>RMB</kbd>/<kbd>Shift</kbd> gunner sight
+<kbd>1</kbd>-<kbd>4</kbd> pick shell · <kbd>Ctrl</kbd> missiles · <kbd>F</kbd> start/stop repair · <kbd>6</kbd> extinguish
+Aircraft fire all mounted gun calibres together (including 7.62 mm). Land at your own airfield to repair and rearm.
+<kbd>M</kbd> full battlefield map · <kbd>Esc</kbd> pause
+
+<b>Helicopter</b>: <kbd>W</kbd>/<kbd>S</kbd> forward/back, <kbd>A</kbd>/<kbd>D</kbd> yaw, <kbd>E</kbd>/<kbd>Q</kbd> climb/descend, mouse aims the chin gun.
+<b>Aircraft</b>: mouse points where to fly, <kbd>W</kbd>/<kbd>S</kbd> throttle, <kbd>A</kbd>/<kbd>D</kbd> roll, <kbd>Q</kbd>/<kbd>E</kbd> rudder.
+
+When the engine is destroyed you coast and slow down, you cannot speed up again, and once you brake to a stop you stay there until you repair it.
+Damage is remembered: a damaged track or wheel breaks with the next hit. The bottom-right diagram shows your vehicle from above.
+
+<b>Hangar</b>: drag to rotate. Double-click the vehicle to inspect it in Armor or X-Ray mode.`;
+
+// ───────────── hangar UI ─────────────
+function curCamo(n) { return S.N.camo[n] || 0; }
+function display(n) {
+  if (!VEH[n]) return;
+  sel = n; hangar.camo = curCamo(n);
+  try {
+    hangar.show(n, curCamo(n));
+  } catch (err) {
+    console.error('Could not load hangar model for ' + n, err);
+    flash({ title: 'Model kon nie laai nie', text: n + ': ' + (err && err.message ? err.message : String(err)) });
+  }
+  renderAll();
+}
+function renderAll() { renderTop(); renderInfo(); renderSlots(); renderPresetBar(); renderRight(); if (treeOpen) renderTree(); }
+
+let selectedBattleRules = S.preset.cat === 'air' ? 'wave' : 'realistic';
+function closeBattleModeMenu() {
+  const menu = $('battleModeMenu');
+  if (menu) menu.hidden = true;
+  const picker = $('modePicker');
+  if (picker) picker.setAttribute('aria-expanded', 'false');
+}
+function renderTop() {
+  $('pname').textContent = '- ' + S.name + ' -'; $('lvl').textContent = S.level();
+  $('sl').textContent = fmt(S.sl);
+  const N = S.N; $('rpTop').textContent = fmt(N.free || 0);
+  const p = S.preset;
+  const aviationPreset = p.cat === 'air';
+  $('modePicker').textContent = selectedBattleRules === 'wave'
+    ? (aviationPreset ? 'AIR REALISTIC BATTLES ▾' : 'WAVE MODE ▾')
+    : 'GROUND REALISTIC BATTLES ▾';
+  // The air preset's aircraft-versus-aircraft mode uses the existing air battle rules.
+  $('modePicker').style.display = 'block';
+  $('battleModeMenu').querySelectorAll('[data-mode]').forEach((option) => {
+    if (option.dataset.mode === 'realistic') {
+      option.textContent = aviationPreset ? 'Ground Realistic Battles · Aircraft support' : 'Ground Realistic Battles · Teams';
+    } else if (option.dataset.mode === 'wave') {
+      option.textContent = aviationPreset ? 'Air Realistic Battles · Aircraft only' : 'Wave Mode · Co-op';
+    }
+    option.setAttribute('aria-checked', option.dataset.mode === selectedBattleRules ? 'true' : 'false');
+  });
+  $('toBattle').disabled = !p.slots.some(Boolean);
+  $('nats').innerHTML = NATIONS.map((n) => '<button data-n="' + n.id + '" class="' + (n.id === S.nat ? 'on' : '') + '">' + nationFlagImage(n) + ' ' + n.name + '</button>').join('');
+}
+$('battleModeMenu').querySelectorAll('[data-mode]').forEach((option) => {
+  option.onclick = () => {
+    selectedBattleRules = option.dataset.mode;
+    closeBattleModeMenu();
+    renderTop();
+  };
+});
+addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('#battleWrap')) closeBattleModeMenu();
+});
+function armorStr(a) { return a.slice(0, 3).join(' / ') + ' mm'; }
+function renderInfo() {
+  if (!sel) { $('info').innerHTML = ''; return; }
+  const V = VEH[sel], st = S.status(sel), G = V.gun, nat = NATIONS.find((x) => x.id === V.nat);
+  const shells = G.ammo.reduce((a, b) => a + b.c, 0);
+  const best = Math.max(...G.ammo.map((a) => a.pen), V.sec ? V.sec.pen : 0);
+  const primaryMGOnly = !!(V.mg && V.mg.mount === 'main' && G.ammo.length === 0);
+  let h = '<div class="ih"><button type="button" data-info-collapse title="Hide vehicle information" aria-label="Hide vehicle information">◀</button><span>' + nationFlagImage(nat, 'nation-flag info-flag') + ' ' + sel + '</span></div><div class="sub"><span>Rank: <b>' + RANKS[V.rank] + '</b></span><span>Battle rating: <b>' + brStr(V.br) + '</b></span></div>';
+  const R = (k, v) => '<div class="r"><span>' + k + ':</span><span>' + v + '</span></div>';
+  h += '<div class="grp"><div class="w">Guns</div>' +
+    (primaryMGOnly
+      ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div><div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration · Main weapon (LMB)</div>'
+      : '<div class="w">' + G.name + ' (Ammo: ' + shells + ')</div>' +
+        (V.sec ? '<div class="w">' + V.sec.name + ' (Ammo: ' + V.sec.c + ')</div>' : '') +
+        '<div style="color:#9fb0c0">' + G.ammo.map((a) => a.n + ' · ' + a.pen + ' mm').join('<br>') + '</div>' +
+        (V.mg ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div>' +
+          '<div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration</div>' : '')) +
+    '</div>';
+  if (V.plane) {
+    h += '<div class="grp">' + R('Max speed', V.vmax + ' km/h') + R('Stall speed', V.vstall + ' km/h') + R('Engine', V.engine.name) + R('Thrust', V.engine.thrust + ' kN') + R('Fuel', V.fuel + ' L') + '</div>';
+  } else {
+    h += '<div class="grp">' + R('Turret rotation speed', V.trav + ' °/s') + R('Vertical guidance', G.dep[0] + ' / ' + G.dep[1] + '°') + R('Reloading rate', (G.mag ? G.reload + ' s (belt of ' + G.mag + ')' : G.reload + ' s')) + '</div>';
+    h += '<div class="grp">' + R('Hull armor', armorStr(V.armor.h)) + R('Turret armor', armorStr(V.armor.t)) + R('Armor penetration', best + ' mm') + '</div>';
+  }
+  h += '<div class="grp">' + R('Crew', V.crew.length + ' (' + V.crew.join(', ') + ')') + R('Mass', V.mass + ' t') + (V.plane ? '' : R('Engine power', fmt(V.engine.hp) + ' hp' + (V.engine.rpm ? ' at ' + fmt(V.engine.rpm) + ' rpm' : ''))) + (V.plane ? '' : R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h')) + R('Type', V.type + ' · ' + V.year) + '</div>';
+  h += '<div class="desc">' + V.desc + '</div>';
+  h += '<div class="foot"><div class="views"><button data-view="off">◻ Off</button><button data-view="armor">⬢ Armor</button><button data-view="xray">◎ X-Ray</button></div>';
+  const req = S.requirement(sel);
+  if (st === 'owned') {
+    const inP = S.preset.slots.includes(sel), fits = S.fits(S.preset, sel);
+    h += '<button class="act green" id="addSlot" ' + (!fits ? 'disabled' : '') + '>' + (inP ? '⇄ Move to another slot' : fits ? '➕ Put in a slot of "' + S.preset.name + '"' : 'Does not fit the "' + S.preset.name + '" preset') + '</button>';
+  } else if (st === 'buy') h += '<button class="act gold" id="buyV">🪙 Purchase for ' + fmt(V.sl) + ' SL</button>';
+  else if (st === 'locked') h += '<button class="act" disabled>🔒 Research ' + req.text + ' first</button>';
+  else {
+    const have = S.nations[V.nat].rp[sel] || 0;
+    h += '<button class="act' + (st === 'researching' ? ' gold' : '') + '" id="resV">' + (st === 'researching' ? '🔬 Researching… ' : '🔬 Research ') + fmt(have) + ' / ' + fmt(V.rp) + ' RP</button><div class="bar" style="margin:4px 8px"><i style="width:' + (have / V.rp * 100) + '%"></i></div>';
+  }
+  if (V.parent) h += '<div class="desc" style="font-style:normal">Requires: ' + V.parent + (S.owns(V.parent) ? ' ✓' : '') + '</div>';
+  h += '<button class="act" id="testD">🎯 Test drive</button></div>';
+  $('info').innerHTML = h;
+}
+function renderRight() {
+  const N = S.N, t = N.target;
+  let h = '<h4>Research</h4>';
+  if (t && !S.researched(t)) { const have = N.rp[t] || 0; h += '<div><b>' + t + '</b></div><div class="bar"><i style="width:' + (have / VEH[t].rp * 100) + '%"></i></div><div style="color:#9fb0c0">' + fmt(have) + ' / ' + fmt(VEH[t].rp) + ' RP · earn RP by destroying enemies</div>'; }
+  else h += '<div style="color:#9fb0c0">' + (t ? t + ' is researched – buy it in the tree.' : 'Nothing selected. Open ︽ Research ︽ and pick the next vehicle.') + '</div>' + (N.free ? '<div style="color:#fde68a">Unspent: ' + fmt(N.free) + ' RP</div>' : '');
+  $('resCard').innerHTML = h;
+  if (!sel) return;
+  const owned = S.owns(sel);
+  $('camoCard').innerHTML = '<h4>Camouflage</h4><div class="camos">' + CAMO.map((c, i) => {
+    const has = i === 0 || S.N.camoOwned.includes(sel + ':' + i), bg = c.a ? (c.pat ? 'linear-gradient(135deg,#' + hex(c.a) + ' 50%,#' + hex(c.b) + ' 50%)' : '#' + hex(c.a)) : '#6e6a45';
+    return '<button title="' + c.n + (has ? '' : ' – 3,000 SL') + '" data-c="' + i + '" class="' + (curCamo(sel) === i ? 'on' : '') + (has ? '' : ' lock') + '" style="background:' + bg + '"></button>';
+  }).join('') + '</div><div style="color:#9fb0c0;margin-top:4px">' + CAMO[curCamo(sel)].n + (owned ? '' : ' · own the vehicle to buy camos') + '</div>';
+}
+const hex = (c) => c.toString(16).padStart(6, '0');
+
+function renderSlots() {
+  const N = S.N, p = S.preset;
+  let h = '';
+  for (let i = 0; i < N.slots; i++) {
+    const n = p.slots[i];
+    if (!n) { h += '<div class="slot empty' + (assign ? ' assign' : '') + '" data-s="' + i + '">Empty slot</div>'; continue; }
+    const V = VEH[n];
+    h += '<div class="slot' + (n === sel ? ' on' : '') + (assign ? ' assign' : '') + '" data-s="' + i + '"><img src="' + thumb(n) + '"><div class="sn">' + n + '</div><div class="sb">' + brStr(V.br) + '</div><div class="sr">' + RANKS[V.rank] + ' · ' + (V.heli ? 'Heli' : V.plane ? 'Air' : V.type.split(' ').slice(-1)[0]) + '</div><button class="sx" data-x="' + i + '" title="Remove">✖</button></div>';
+  }
+  const pr = S.slotPrice();
+  if (N.slots < MAX_SLOTS && pr != null) h += '<div class="slot buy" data-buy="1"><b>🔒 Crew slot</b>' + fmt(pr) + ' SL</div>';
+  $('slots').innerHTML = h;
+}
+function renderPresetBar() {
+  const N = S.N;
+  $('cats').innerHTML = CATS.filter((c) => PRESET_CATS.includes(c.id)).map((c) => '<button data-cat="' + c.id + '" class="' + (catView === c.id ? 'on' : '') + '">' + c.name + '</button>').join('');
+  $('presets').innerHTML = N.presets.map((p, i) => ({ p, i })).filter(({ p }) => !catView || p.cat === catView).map(({ p, i }) => {
+    const br = S.presetBR(p);
+    return '<button data-p="' + i + '" class="' + (i === N.cur ? 'on' : '') + '">' + p.name + (br ? ' · ' + brStr(br) : '') + '</button>';
+  }).join('');
+}
+
+function treeThumb(n) {
+  try {
+    return thumb(n);
+  } catch (err) {
+    // A single bad 3D preview must never prevent the whole research tree opening.
+    console.warn('Research tree thumbnail failed for ' + n, err);
+    return '';
+  }
+}
+
+function renderTree() {
+  const nat = S.nat, cols = (TREE[nat] || {})[treeCat] || [];
+  $('treeTabs').innerHTML = CATS.map((c) => '<button data-tc="' + c.id + '" class="' + (c.id === treeCat ? 'on' : '') + '">' + c.icon + ' ' + c.name + '</button>').join('');
+  const treeNation = NATIONS.find((x) => x.id === nat);
+  $('treeInfo').innerHTML = nationFlagImage(treeNation, 'nation-flag tree-flag') + ' ' + treeNation.name + ' · each vehicle needs only the one directly above it';
+  const list = Object.keys(VEH).filter((n) => VEH[n].nat === nat && VEH[n].cat === treeCat);
+  if (!cols.length || !list.length) { $('treeBody').innerHTML = '<div class="tempty">No ' + CATS.find((c) => c.id === treeCat).name.toLowerCase() + ' vessels or aircraft are available for this nation yet.<br><small>The preset for it is already set up and will hold them when they are added.</small></div>'; return; }
+  const ranks = [1, 2, 3, 4, 5].filter((r) => r <= Math.max(4, ...list.map((n) => VEH[n].rank)));
+  let h = '<div class="tgrid" style="grid-template-columns:40px repeat(' + cols.length + ', 180px)"><div></div>' + cols.map((c) => '<div class="tcolh">' + c + '</div>').join('');
+  for (const r of ranks) {
+    h += '<div class="trank">' + RANKS[r] + '</div>';
+    cols.forEach((_, ci) => {
+      const here = list.filter((n) => VEH[n].col === ci && VEH[n].rank === r);
+      h += '<div class="tcell">' + here.map((n, k) => {
+        const V = VEH[n], st = S.status(n), have = S.nations[nat].rp[n] || 0;
+        const arrow = V.parent && VEH[V.parent].col === ci ? '<div class="tarrow">▼</div>' : '';
+        const lbl = st === 'owned' ? '✓ Owned' : st === 'buy' ? '🪙 ' + fmt(V.sl) + ' SL' : st === 'locked' ? '🔒 needs ' + S.requirement(n).text : (st === 'researching' ? '🔬 ' : '') + fmt(have) + '/' + fmt(V.rp) + ' RP';
+        const image = treeThumb(n);
+        return arrow + '<div class="tv ' + st + (n === sel ? ' sel' : '') + '" data-t="' + n + '" title="' + n + '">' + (image ? '<img src="' + image + '">' : '<div style="position:absolute;left:2px;top:5px;width:64px;height:40px;display:grid;place-items:center;color:#9fb0c0;background:#141b22">◇</div>') + '<div class="n">' + n + '</div><div class="s">' + lbl + '</div><div class="b">' + brStr(V.br) + '</div>' + (st === 'available' || st === 'researching' ? '<div class="pr" style="width:' + (have / V.rp * 100) + '%"></div>' : '') + '</div>';
+      }).join('') + '</div>';
+    });
+  }
+  $('treeBody').innerHTML = h + '</div>';
+}
+function setTree(o) { treeOpen = o; body.classList.toggle('tree-open', o); $('resTab').classList.toggle('on', o); if (o) renderTree(); }
+
+// ───────────── hangar events ─────────────
+$('resTab').onclick = () => setTree(!treeOpen);
+$('treeClose').onclick = () => setTree(false);
+$('treeTabs').onclick = (e) => { const c = e.target.closest('[data-tc]'); if (c) { treeCat = c.dataset.tc; renderTree(); } };
+let treeSelectionTimer = null;
+$('treeBody').onclick = (e) => {
+  const t = e.target.closest('[data-t]');
+  if (!t) return;
+  display(t.dataset.t);
+  if (treeSelectionTimer) clearTimeout(treeSelectionTimer);
+  // Keep double-click research intact, then uncover the selected vehicle in the hangar.
+  treeSelectionTimer = setTimeout(() => {
+    treeSelectionTimer = null;
+    setTree(false);
+  }, 450);
+};
+$('treeBody').ondblclick = (e) => {
+  if (treeSelectionTimer) clearTimeout(treeSelectionTimer);
+  treeSelectionTimer = null;
+  const t = e.target.closest('[data-t]');
+  if (!t) return;
+  const n = t.dataset.t, st = S.status(n);
+  if (st === 'available') { S.setTarget(n); renderAll(); }
+  else if (st === 'buy') $('buyV') && $('buyV').click();
+  setTree(false);
+};
+$('nats').onclick = (e) => {
+  const b = e.target.closest('[data-n]'); if (!b || b.dataset.n === S.nat) return;
+  S.nat = b.dataset.n; S.save(); assign = false;
+  const first = S.preset.slots.find(Boolean) || S.N.owned[0]; display(first);
+};
+$('slots').onclick = async (e) => {
+  const x = e.target.closest('[data-x]');
+  if (x) { S.preset.slots[+x.dataset.x] = null; S.save(); renderAll(); return; }
+  if (e.target.closest('[data-buy]')) {
+    const pr = S.slotPrice();
+    if (S.sl < pr) return flash({ title: 'Not enough Silver Lions', text: 'A new crew slot for ' + NATIONS.find((n) => n.id === S.nat).name + ' costs ' + fmt(pr) + ' SL.' });
+    if (await modal({ title: 'Buy crew slot', text: 'Buy a new ' + NATIONS.find((n) => n.id === S.nat).name + ' crew slot for ' + fmt(pr) + ' SL?\nEach nation has its own slots; all of its presets get the new slot.', ok: 'Buy' })) { S.buySlot(); renderAll(); }
+    return;
+  }
+  const s = e.target.closest('[data-s]'); if (!s) return;
+  const i = +s.dataset.s;
+  if (assign) { assign = false; S.setSlot(i, sel); renderAll(); return; }
+  if (S.preset.slots[i]) display(S.preset.slots[i]);
+};
+$('cats').onclick = (e) => {
+  const b = e.target.closest('[data-cat]'); if (!b) return;
+  catView = catView === b.dataset.cat ? null : b.dataset.cat;
+  const i = S.N.presets.findIndex((p) => p.cat === catView);
+  if (catView && i >= 0) { S.N.cur = i; S.save(); }
+  const activeCategory = catView || S.preset.cat;
+  selectedBattleRules = activeCategory === 'air' ? 'wave' : 'realistic';
+  treeCat = catView || treeCat;
+  closeBattleModeMenu();
+  renderAll();
+};
+$('presets').onclick = (e) => {
+  const b = e.target.closest('[data-p]'); if (!b) return;
+  S.N.cur = +b.dataset.p; S.save(); assign = false;
+  selectedBattleRules = S.preset.cat === 'air' ? 'wave' : 'realistic';
+  closeBattleModeMenu();
+  const f = S.preset.slots.find(Boolean); if (f) display(f); else renderAll();
+};
+$('presetBtn').onclick = (e) => {
+  e.stopPropagation(); const m = $('presetMenu');
+  m.innerHTML = '<button data-pm="new">➕ New preset…</button><button data-pm="rename">✏ Rename "' + S.preset.name + '"</button><button data-pm="clear">🧹 Empty all slots</button>' + (S.N.presets.length > 1 ? '<button data-pm="del" style="color:#fca5a5">🗑 Delete "' + S.preset.name + '"</button>' : '');
+  m.style.display = m.style.display === 'flex' ? 'none' : 'flex';
+};
+$('presetMenu').onclick = async (e) => {
+  const b = e.target.closest('[data-pm]'); if (!b) return; $('presetMenu').style.display = 'none';
+  const a = b.dataset.pm;
+  if (a === 'new') {
+    const name = await modal({ title: 'New preset', text: 'Name your preset:', input: 'My preset ' + (S.N.presets.length + 1) }); if (!name) return;
+    const cat = await modal({ title: 'Preset type', text: 'What will "' + name + '" hold?\nHelicopters have no preset of their own: put them in an Army or Aviation preset.', options: CATS.filter((c) => PRESET_CATS.includes(c.id)).map((c) => [c.id, c.name]) }); if (!cat) return;
+    S.newPreset(name, cat);
+  } else if (a === 'rename') { const n = await modal({ title: 'Rename preset', input: S.preset.name }); if (n) { S.preset.name = n; S.save(); } }
+  else if (a === 'clear') { S.preset.slots = S.preset.slots.map(() => null); S.save(); }
+  else if (a === 'del') { if (await modal({ title: 'Delete preset', text: 'Delete "' + S.preset.name + '"?', ok: 'Delete' })) { S.N.presets.splice(S.N.cur, 1); S.N.cur = 0; S.save(); } }
+  renderAll();
+};
+$('menuBtn').onclick = (e) => { e.stopPropagation(); const m = $('menu'); m.style.display = m.style.display === 'flex' ? 'none' : 'flex'; };
+$('menu').onclick = async (e) => {
+  const b = e.target.closest('[data-m]'); if (!b) return; $('menu').style.display = 'none';
+  if (b.dataset.m === 'accounts') { await logoutToAccountScreen(); return; }
+  if (b.dataset.m === 'name') askName();
+  if (b.dataset.m === 'help') flash({ title: 'Controls', text: CONTROLS });
+  if (b.dataset.m === 'sound') { Sound.toggleMute(); sndUi(); return; }
+  if (b.dataset.m === 'reset' && await modal({ title: 'Reset progress', text: 'Delete all vehicles, Silver Lions, research and presets?', ok: 'Reset' })) { S.reset(); display(S.preset.slots.find(Boolean)); }
+};
+$('helpBtn').onclick = () => flash({ title: 'Controls', text: CONTROLS });
+$('pwrap').onclick = () => askName();
+addEventListener('click', () => { $('presetMenu').style.display = 'none'; $('menu').style.display = 'none'; });
+async function askName() { const n = await modal({ title: 'Player name', text: 'This name is shown at the top of the hangar.', input: S.name }); if (n) { S.name = n; S.named = 1; S.save(); renderTop(); } }
+
+const INFO_COLLAPSE_KEY = 'tankBattleInfoCollapsed_v2';
+
+function readInfoCollapsed() {
+  try {
+    const current = localStorage.getItem(INFO_COLLAPSE_KEY);
+    if (current !== null) return current === '1';
+    return localStorage.getItem('tankBattleInfoCollapsed_v1') === '1';
+  } catch (_) {
+    return false;
+  }
+}
+
+function setInfoCollapsed(collapsed) {
+  const hidden = Boolean(collapsed);
+  body.classList.toggle('info-collapsed', hidden);
+  const restore = $('infoRestore');
+  if (restore) {
+    restore.textContent = '▶';
+    restore.setAttribute('aria-label', hidden ? 'Show vehicle information' : 'Hide vehicle information');
+    restore.setAttribute('aria-expanded', String(!hidden));
+    // The restore arrow is only shown in the hangar, never in deploy or battle.
+    restore.style.display = hidden && body.classList.contains('hangar') ? 'block' : 'none';
+  }
+  try {
+    localStorage.setItem(INFO_COLLAPSE_KEY, hidden ? '1' : '0');
+    localStorage.setItem('tankBattleInfoCollapsed_v1', hidden ? '1' : '0');
+  } catch (_) {}
+}
+
+$('infoRestore').onclick = (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  setInfoCollapsed(false);
+};
+$('info').onclick = async (e) => {
+  const collapseButton = e.target.closest('[data-info-collapse]');
+  if (collapseButton) {
+    e.preventDefault();
+    e.stopPropagation();
+    setInfoCollapsed(true);
+    return;
+  }
+  const v = e.target.closest('[data-view]'); if (v) { if (v.dataset.view !== 'off') enterInspect(v.dataset.view); return; }
+  const id = e.target.id;
+  if (id === 'resV') { S.setTarget(sel); renderAll(); }
+  if (id === 'buyV') {
+    const V = VEH[sel];
+    if (S.sl < V.sl) return flash({ title: 'Not enough Silver Lions', text: sel + ' costs ' + fmt(V.sl) + ' SL. Earn more by destroying enemies.' });
+    if (await modal({ title: 'Purchase', text: 'Buy ' + sel + ' for ' + fmt(V.sl) + ' SL?', ok: 'Buy' })) { S.buy(sel); renderAll(); }
+  }
+  if (id === 'addSlot') {
+    const p = S.preset, empty = p.slots.indexOf(null);
+    if (!p.slots.includes(sel) && empty >= 0) { S.setSlot(empty, sel); renderAll(); }
+    else { assign = true; renderSlots(); }
+  }
+  if (id === 'testD') { match = null; startBattle(sel, { test: true }); }
+};
+$('camoCard').onclick = async (e) => {
+  const b = e.target.closest('[data-c]'); if (!b || !sel) return; const i = +b.dataset.c, key = sel + ':' + i;
+  if (i && !S.N.camoOwned.includes(key)) {
+    if (!S.owns(sel)) return;
+    if (S.sl < 3000) return flash('Not enough Silver Lions (3,000 SL).');
+    if (!(await modal({ title: 'Camouflage', text: 'Buy "' + CAMO[i].n + '" for ' + sel + ' (3,000 SL)?', ok: 'Buy' }))) return;
+    S.sl -= 3000; S.N.camoOwned.push(key);
+  }
+  S.N.camo[sel] = i; S.save(); display(sel);
+};
+
+// ───────────── inspection (double-click) ─────────────
+function enterInspect(view = 'xray') {
+  hangar.inspect = true; body.classList.add('inspect'); setTree(false);
+  $('inspName').innerHTML = nationFlagImage(NATIONS.find((n) => n.id === VEH[sel].nat), 'nation-flag inspect-flag') + ' ' + sel;
+  fillAttacker(); setInspView(view);
+}
+function exitInspect() { hangar.inspect = false; hangar.setMode('off'); body.classList.remove('inspect', 'mode-armor', 'mode-xray', 'mode-pen'); $('tip').style.display = 'none'; $('xh').style.display = 'none'; $('shotRes').style.display = 'none'; }
+function updateInspViewUI(v) {
+  document.querySelectorAll('#inspBar button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  $('inspHelp').textContent = v === 'xray'
+    ? 'X-Ray: original crew, engine and ammo colours · no armor-preview layer'
+    : v === 'armor'
+      ? 'Armor: hover to see thickness and impact angle · click to fire a test shot'
+      : 'Drag to rotate · scroll to zoom · Esc to exit';
+}
+function setInspView(v) {
+  hangar.setMode(v);
+  body.classList.toggle('mode-armor', v === 'armor');
+  body.classList.toggle('mode-xray', v === 'xray');
+  body.classList.remove('mode-pen');
+  updateInspViewUI(v);
+  $('shotRes').style.display = 'none';
+}
+hangar.onShotEnd = () => {
+  $('shotRes').style.display = 'none';
+  body.classList.remove('mode-pen');
+  updateInspViewUI(hangar.mode);
+};
+hangar.onResult = (R) => {
+  const penetrated = R.kind === 'pen';
+  body.classList.toggle('mode-pen', penetrated);
+  if (penetrated) $('inspHelp').textContent = 'PENETRATION X-RAY: the test shell penetrated the armor · showing the temporary internal result';
+  else updateInspViewUI(hangar.mode);
+  const t = R.kind === 'pen' ? '<b style="color:#ff8a5a">Penetration</b>' : R.kind === 'ricochet' ? '<b style="color:#fde047">Ricochet</b>' : R.kind === 'part' ? '<b>Hit on ' + R.zone + '</b>' : '<b style="color:#cbd5e1">No penetration</b>';
+  const ev = [...new Set(R.events)];
+  const heading = penetrated ? 'PENETRATION X-RAY' : 'SHOT RESULT';
+  $('shotRes').innerHTML = '<div style="color:#67d5ff;font-weight:800;letter-spacing:.08em">' + heading + '</div>' + t + '<div style="color:#9fb0c0;margin:4px 0">' + R.ammo.n + ' (' + R.ammo.pen + ' mm) vs ' + (R.plates || []).map((p) => p.nm + ' ' + p.mm + ' mm @ ' + p.angle + '° = ' + p.eff + ' mm').join(' → ') + '</div>' + (ev.length ? ev.map((x) => '<div>• ' + x + '</div>').join('') : '<div style="color:#9fb0c0">No internal damage</div>');
+  $('shotRes').style.display = 'block';
+};
+$('inspBar').onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) setInspView(b.dataset.v); };
+$('inspExit').onclick = exitInspect;
+function fillAttacker() {
+  const A = hangar.attacker, an = $('aNat'), av = $('aVeh'), am = $('aAmmo');
+  an.innerHTML = NATIONS.map((n) => '<option value="' + n.id + '"' + (n.id === A.nat ? ' selected' : '') + '>' + n.name + '</option>').join('');
+  const fillV = () => { const l = Object.keys(VEH).filter((n) => VEH[n].nat === A.nat); if (!l.includes(A.veh)) A.veh = l[0]; av.innerHTML = l.map((n) => '<option' + (n === A.veh ? ' selected' : '') + '>' + n + '</option>').join(''); fillA(); };
+  const fillA = () => { const V = VEH[A.veh], l = V.gun.ammo.concat(V.sec ? [{ n: V.sec.name, pen: V.sec.pen, t: V.sec.t }] : []); if (A.ammo >= l.length) A.ammo = 0; am.innerHTML = l.map((a, i) => '<option value="' + i + '"' + (i === A.ammo ? ' selected' : '') + '>' + a.n + ' · ' + a.pen + ' mm</option>').join(''); };
+  an.onchange = () => { A.nat = an.value; fillV(); }; av.onchange = () => { A.veh = av.value; A.ammo = 0; fillA(); }; am.onchange = () => { A.ammo = +am.value; };
+  fillV();
+}
+
+// canvas: drag rotate, hover, click, double-click
+const cvs = RN.domElement; let drag = null;
+cvs.addEventListener('pointerleave', () => { if (mode === 'hangar') hangar.hideAmmoTooltip(); });
+cvs.addEventListener('pointerdown', (e) => { if (mode !== 'hangar') return; drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }; });
+addEventListener('pointermove', (e) => {
+  if (mode !== 'hangar') return;
+  if (drag) {
+    hangar.drag(e.clientX - drag.x, e.clientY - drag.y);
+    drag.x = e.clientX; drag.y = e.clientY;
+    hangar.hideAmmoTooltip();
+    return;
+  }
+  if (e.target === cvs) {
+    const rect = cvs.getBoundingClientRect();
+    if (hangar.inspect) hangar.hover(e.clientX, e.clientY, rect);
+    else hangar.hoverAmmo(e.clientX, e.clientY, rect);
+  } else hangar.hideAmmoTooltip();
+});
+addEventListener('pointerup', (e) => {
+  if (mode !== 'hangar' || !drag) return;
+  const click = Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5; drag = null;
+  if (click && hangar.inspect && e.target === cvs) hangar.shoot();
+});
+cvs.addEventListener('wheel', (e) => { if (mode === 'hangar') hangar.zoom(e.deltaY); }, { passive: true });
+cvs.addEventListener('dblclick', () => { if (mode === 'hangar' && !hangar.inspect && sel) enterInspect('xray'); });
+cvs.addEventListener('contextmenu', (e) => e.preventDefault());
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBattleModeMenu(); if (e.key === 'Escape' && mode === 'hangar') { if (hangar.inspect) exitInspect(); else if (treeOpen) setTree(false); else if (assign) { assign = false; renderSlots(); } } });
+
+// ───────────── deploy & battle ─────────────
+$('modePicker').onclick = () => {
+  const menu = $('battleModeMenu');
+  menu.hidden = !menu.hidden;
+  $('modePicker').setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
+};
+$('toBattle').onclick = () => {
+  closeBattleModeMenu();
+  match = { preset: S.N.cur, started: false, rules: selectedBattleRules };
+  dead.clear();
+  beginMapIntro();
+};
+let dSel = null;
+let mapIntroTimer = null;
+
+function beginMapIntro() {
+  engineOff();
+  const avail = S.preset.slots.filter((n) => n && !dead.has(n));
+  if (!avail.length) return toHangar();
+  if (!dSel || dead.has(dSel) || !avail.includes(dSel)) dSel = sel && avail.includes(sel) ? sel : avail[0];
+
+  // Pick one random map for this match and keep it unchanged through deploy and respawns.
+  dMap = battle.mapForVehicle(dSel, battleMode(dSel));
+  mode = 'map-intro';
+  body.className = 'map-intro';
+  $('infoRestore').style.display = 'none';
+  $('mapIntro').style.display = 'flex';
+  const selectedMap = MAP_LIST().find((m) => m.id === dMap);
+  $('mapIntroName').textContent = selectedMap ? selectedMap.name : 'Preparing battlefield…';
+  $('mapIntroVehicle').textContent = dSel;
+  $('mapIntroMode').textContent = battleMode(dSel) === 'air' ? 'AVIATION BATTLE' : match && match.rules === 'wave' ? 'GROUND WAVE MODE · CO-OPERATIVE TEAM' : 'GROUND REALISTIC BATTLES · MIXED-NATION TEAMS';
+  $('mapIntroStatus').textContent = 'LOADING ' + (selectedMap ? selectedMap.name.toUpperCase() : 'BATTLEFIELD') + ' · PREPARING WORLD';
+  $('mapIntroFill').style.animation = 'mapIntroSweep 1.25s ease-in-out infinite';
+  const planeInTankBattle = !!VEH[dSel].plane && match && match.rules === 'realistic';
+  const preview = mapPreview(dMap, 320, planeInTankBattle);
+  deployCameraWide = planeInTankBattle;
+  deployCameraView = preview._mapView || { centerX: 0, centerZ: 0, span: MAP_SPAN };
+  const previewCtx = $('mapIntroMap').getContext('2d');
+  previewCtx.clearRect(0, 0, $('mapIntroMap').width, $('mapIntroMap').height);
+  previewCtx.drawImage(preview, 0, 0, $('mapIntroMap').width, $('mapIntroMap').height);
+  if (mapIntroTimer) clearTimeout(mapIntroTimer);
+
+  // Let the selected-map preview paint first; then build the 3D world and open deploy when it is ready.
+  requestAnimationFrame(() => {
+    if (mode !== 'map-intro') return;
+    // The first frame paints the map preview; the next frame begins the full 3D build.
+    requestAnimationFrame(() => {
+      if (mode !== 'map-intro') return;
+      battle.loadMap(dMap);
+      $('mapIntroName').textContent = MAP_NAME;
+      $('mapIntroStatus').textContent = 'WORLD READY · OPENING SPAWN SELECTION';
+      $('mapIntro').style.display = 'none';
+      openDeploy();
+    });
+  });
+}
+function openDeploy() {
+  engineOff();
+  dSpawn = SPAWNS[0]?.id || 1; // always start on a marked west-side spawn; never choose a random position
+  mode = 'deploy'; body.className = 'deploy'; $('infoRestore').style.display = 'none';
+  const avail = S.preset.slots.filter((n) => n && !dead.has(n));
+  if (!avail.length) return toHangar();
+  if (!dSel || dead.has(dSel) || !S.preset.slots.includes(dSel)) dSel = sel && avail.includes(sel) ? sel : avail[0];
+  renderDeploy();
+}
+function renderDeploy() {
+  $('dSlots').innerHTML = S.preset.slots.filter(Boolean).map((n) => '<div class="slot' + (n === dSel ? ' on' : '') + (dead.has(n) ? ' dead' : '') + '" data-d="' + n + '"><img src="' + thumb(n) + '"><div class="sn">' + n + '</div><div class="sb">' + brStr(VEH[n].br) + '</div><div class="sr">' + (dead.has(n) ? 'Destroyed' : RANKS[VEH[n].rank]) + '</div></div>').join('');
+  const V = VEH[dSel], N = S.N; N.load = N.load || {};
+  const list = V.gun.ammo.concat(V.sec ? [{ n: V.sec.name, c: V.sec.c }] : []);
+  const ld = N.load[dSel] = N.load[dSel] && N.load[dSel].length === list.length ? N.load[dSel] : list.map((a) => a.c);
+  const cap = list.reduce((a, b) => a + b.c, 0), used = ld.reduce((a, b) => a + b, 0);
+  $('dLoad').innerHTML = list.map((a, i) => '<div class="ld"><span>' + a.n + '</span><button class="pb" data-a="' + i + '" data-d="-1">−</button><b>' + ld[i] + '</b><button class="pb" data-a="' + i + '" data-d="1">+</button></div>').join('') + '<div style="color:#9fb0c0">Rack space: ' + used + ' / ' + cap + '</div>';
+  const live = match && match.started;
+  // Every new match already has its random map loaded during the 10-second map intro.
+  // Keep the selector hidden so vehicle changes and ammo edits cannot reroll the map.
+  $('dMapSel').style.display = 'none';
+  if (!live) {
+    if (!dMap || dMap === 'auto') dMap = battle.mapForVehicle(dSel, battleMode(dSel));
+    if (battle.mapId !== dMap) battle.loadMap(dMap);
+    if (!SPAWNS.some((x) => x.id === dSpawn)) dSpawn = SPAWNS[0]?.id || 1;
+  }
+  const bomberEligible = V.plane && isBomberAircraft(dSel);
+  if (!bomberEligible && dAirSpawn === 'bomber') dAirSpawn = 'air';
+  // Aircraft deployment uses picture-only controls on the map.
+  $('dAirSpawn').style.display = 'none';
+  $('dSpawnTxt').style.display = V.plane ? 'none' : 'block';
+  const mapCanvas = $('dMap'), g = mapCanvas.getContext('2d');
+  const planeInTankBattle = !!V.plane && match && match.rules === 'realistic';
+  if (planeInTankBattle) {
+    const overview = mapPreview(dMap, mapCanvas.width, true);
+    mapCanvas._mapView = overview._mapView;
+    deployCameraView = overview._mapView;
+    deployCameraWide = true;
+    g.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
+    g.drawImage(overview, 0, 0, mapCanvas.width, mapCanvas.height);
+  } else {
+    mapCanvas._mapView = null;
+    deployCameraView = { centerX: 0, centerZ: 0, span: MAP_SPAN };
+    deployCameraWide = false;
+    drawFull(g, battle.mapImg, { x: -35 + 12, z: -30 + 12, hd: .78 }, live ? battle.units.filter((u) => u.team && u.alive) : [], live ? battle.wave : 0, battle.caps);
+  }
+  drawSpawns();
+  // respawn header: what killed you, battle score so far, vehicles left
+  const left = S.preset.slots.filter((n) => n && !dead.has(n)).length, total = S.preset.slots.filter(Boolean).length;
+  $('dTitle').textContent = live ? 'Respawn – choose your next vehicle' : 'Choose a vehicle';
+  const battleSummary = live && match && match.rules === 'realistic'
+    ? 'Tickets: ' + Math.ceil(battle.teamTickets[0]) + ' / ' + Math.ceil(battle.teamTickets[1]) + ' · Enemy vehicles remaining: ' + Math.max(0, battle.enemyTanksTotal - battle.enemyTanksLost)
+    : 'Wave ' + battle.wave + ' · ' + battle.kills + ' kills · +' + battle.earnSL.toLocaleString() + ' SL · +' + battle.earnRP.toLocaleString() + ' RP';
+  $('dInfo').innerHTML = live ? '<b>DESTROYED</b>' + (battle.killer ? ' by ' + battle.killer.name : '') + '<div>' + (battle.pl && battle.pl.deathReason || '') + '</div><div class="ds">' + battleSummary + '</div><div class="ds">Vehicles left: ' + left + ' / ' + total + '</div>' : '';
+  $('dInfo').style.display = live ? 'block' : 'none';
+  $('dGo').textContent = live ? '▶ To Battle!' : '▶ Deploy'; $('dBack').textContent = live ? 'Leave battle' : 'Back to hangar';
+}
+let dSpawn = 1, dMap = 'auto', dAirSpawn = 'air';
+$('dMapPick').onchange = (e) => { dMap = e.target.value; renderDeploy(); };
+function isBomberAircraft(name) {
+  const V = VEH[name];
+  if (!V || !V.plane) return false;
+  const type = String(V.type || '').trim().toLowerCase();
+  // Fighter-bombers, attackers and strike aircraft do not qualify for the dedicated bomber lane.
+  return V.bomber === true || V.airRole === 'bomber' || V.role === 'bomber'
+    || /^(light|medium|heavy|strategic) bomber$/.test(type) || type === 'bomber';
+}
+function drawSpawns() {
+  const c = $('dMap'), g = c.getContext('2d');
+  const view = c._mapView || { centerX: 0, centerZ: 0, span: MAP_SPAN };
+  const k = c.width / view.span, half = view.span / 2;
+
+  if (VEH[dSel]?.plane) {
+    const spots = [];
+    const rw = runway();
+    if (rw) spots.push({
+      id: 'ground',
+      x: rw.x - Math.sin(rw.hd) * rw.len * .32,
+      z: rw.z - Math.cos(rw.hd) * rw.len * .32,
+      dx: 0, dy: 0
+    });
+    const airX = -Math.min(850, AIR * .48);
+    spots.push({ id: 'air', x: airX, z: 0, dx: -18, dy: 0 });
+    if (isBomberAircraft(dSel)) {
+      // The dedicated bomber button sits beside the normal air button; no leader line is drawn.
+      spots.push({ id: 'bomber', x: airX, z: 0, dx: 18, dy: 0 });
+    }
+
+    c._airButtons = [];
+    spots.forEach((spot) => {
+      const px = (spot.x - view.centerX + half) * k;
+      const py = (spot.z - view.centerZ + half) * k;
+      const w = 32, h = 32;
+      const bx = Math.max(3, Math.min(c.width - w - 3, px + spot.dx - w / 2));
+      const by = Math.max(3, Math.min(c.height - h - 3, py + spot.dy - h / 2));
+      const selected = dAirSpawn === spot.id;
+
+      // Each small aircraft picture is the complete button. There are no labels,
+      // connector lines or extra spawn-point dots.
+      g.fillStyle = selected ? 'rgba(25,91,58,.98)' : 'rgba(12,23,28,.94)';
+      g.fillRect(bx, by, w, h);
+      g.strokeStyle = selected ? '#fde68a' : 'rgba(235,243,238,.88)';
+      g.lineWidth = selected ? 2.2 : 1.2;
+      g.strokeRect(bx + .6, by + .6, w - 1.2, h - 1.2);
+
+      g.save();
+      g.translate(bx + w / 2, by + h / 2);
+      g.scale(.62, .62);
+      g.fillStyle = '#f3f7f4';
+      g.strokeStyle = '#f3f7f4';
+      g.lineJoin = 'round';
+      if (spot.id === 'bomber') {
+        // Broad-wing multi-engine bomber pictogram.
+        g.beginPath();
+        g.moveTo(0, -22); g.lineTo(3, -8); g.lineTo(21, -1);
+        g.lineTo(22, 4); g.lineTo(4, 2); g.lineTo(5, 11);
+        g.lineTo(12, 17); g.lineTo(12, 19); g.lineTo(0, 15);
+        g.lineTo(-12, 19); g.lineTo(-12, 17); g.lineTo(-5, 11);
+        g.lineTo(-4, 2); g.lineTo(-22, 4); g.lineTo(-21, -1);
+        g.lineTo(-3, -8); g.closePath(); g.fill();
+        g.fillStyle = '#26362f';
+        for (const x of [-14, -5, 5, 14]) {
+          g.beginPath(); g.arc(x, 0, 2.1, 0, Math.PI * 2); g.fill();
+        }
+      } else {
+        // Fighter / runway-start pictogram. The ground version adds tiny landing gear.
+        g.beginPath();
+        g.moveTo(0, -22); g.lineTo(3, -7); g.lineTo(18, 1);
+        g.lineTo(19, 5); g.lineTo(3, 3); g.lineTo(2, 12);
+        g.lineTo(7, 17); g.lineTo(7, 19); g.lineTo(0, 16);
+        g.lineTo(-7, 19); g.lineTo(-7, 17); g.lineTo(-2, 12);
+        g.lineTo(-3, 3); g.lineTo(-19, 5); g.lineTo(-18, 1);
+        g.lineTo(-3, -7); g.closePath(); g.fill();
+        if (spot.id === 'ground') {
+          g.strokeStyle = '#fde68a';
+          g.lineWidth = 2.4;
+          g.beginPath();
+          g.moveTo(-7, 11); g.lineTo(-7, 21);
+          g.moveTo(7, 11); g.lineTo(7, 21);
+          g.stroke();
+        }
+      }
+      g.restore();
+      c._airButtons.push({ id: spot.id, x: bx, y: by, w, h });
+    });
+    c.style.cursor = 'pointer';
+    c.setAttribute('aria-label', 'Choose an aircraft start using the picture buttons on the map.');
+    $('dSpawnTxt').textContent = '';
+    $('dSpawnTxt').style.display = 'none';
+    return;
+  }
+
+  c._airButtons = [];
+  c.style.cursor = 'crosshair';
+  const paint = (sp, friendly) => {
+    const x = (sp.x - view.centerX + half) * k, y = (sp.z - view.centerZ + half) * k, on = friendly && sp.id === dSpawn;
+    g.fillStyle = friendly ? (on ? '#4ade80' : 'rgba(30,110,75,.92)') : 'rgba(180,45,45,.9)';
+    g.strokeStyle = '#fff'; g.lineWidth = 2;
+    g.beginPath(); g.arc(x, y, on ? 14 : 11, 0, 6.3); g.fill(); g.stroke();
+    g.fillStyle = '#fff'; g.font = '800 12px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((friendly ? 'P' : 'E') + sp.id, x, y + 1); g.textBaseline = 'alphabetic';
+    g.fillStyle = '#fff'; g.font = '600 10px system-ui'; g.fillText(sp.name, x, y + 24);
+  };
+  SPAWNS.forEach((sp) => paint(sp, true));
+  ENEMY_SPAWNS.forEach((sp) => paint(sp, false));
+  const selected = SPAWNS.find((sp) => sp.id === dSpawn) || SPAWNS[0];
+  $('dSpawnTxt').style.display = 'block';
+  $('dSpawnTxt').textContent = MAP_NAME + (selected ? ' · Your spawn: ' + selected.name + ' · enemy spawns are on the opposite side' : '');
+}
+$('dMap').onclick = (e) => {
+  const c = $('dMap'), r = c.getBoundingClientRect();
+  const px = (e.clientX - r.left) * c.width / r.width;
+  const py = (e.clientY - r.top) * c.height / r.height;
+  if (VEH[dSel]?.plane) {
+    const button = (c._airButtons || []).find((b) => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
+    if (button) { dAirSpawn = button.id; renderDeploy(); }
+    return;
+  }
+  if (!SPAWNS.length) return;
+  const view = c._mapView || { centerX: 0, centerZ: 0, span: MAP_SPAN };
+  const k = view.span / r.width;
+  const x = (e.clientX - r.left) * k + view.centerX - view.span / 2;
+  const z = (e.clientY - r.top) * k + view.centerZ - view.span / 2;
+  let best = null, bd = 1e9;
+  for (const sp of SPAWNS) { const d = Math.hypot(sp.x - x, sp.z - z); if (d < bd) { bd = d; best = sp; } }
+  if (best && bd < 28 * Math.max(1, view.span / 340)) { dSpawn = best.id; renderDeploy(); }
+};
+$('dSlots').onclick = (e) => { const s = e.target.closest('[data-d]'); if (s && !dead.has(s.dataset.d)) { dSel = s.dataset.d; renderDeploy(); } };
+$('dLoad').onclick = (e) => {
+  const b = e.target.closest('[data-a]'); if (!b) return; const ld = S.N.load[dSel], i = +b.dataset.a, d = +b.dataset.d;
+  const V = VEH[dSel], list = V.gun.ammo.concat(V.sec ? [{ c: V.sec.c }] : []), cap = list.reduce((a, x) => a + x.c, 0), used = ld.reduce((a, x) => a + x, 0);
+  const step = list[i].c >= 100 ? 25 : list[i].c >= 30 ? 5 : 1;
+  if (d > 0) ld[i] += Math.min(step, cap - used); else ld[i] = Math.max(0, ld[i] - step);
+  S.save(); renderDeploy();
+};
+$('dBack').onclick = () => toHangar();
+$('dGo').onclick = () => { if (!dSel || dead.has(dSel)) return; startBattle(dSel, { keepWave: match && match.started, rules: match && match.rules, playerVehiclesRemaining: S.preset.slots.filter((n) => n && !dead.has(n)).length, loadout: S.N.load[dSel], spawn: dSpawn, airSpawn: dAirSpawn, map: battle.mapId }); if (match) match.started = true; };
+
+const battleMode = (n, test) => {
+  if (!VEH[n].plane) return 'ground';
+  if (test) return 'air';
+  // In Ground Realistic, aircraft are player vehicles in the ground battle,
+  // not a reason to switch the whole match into Air/Wave mode.
+  return match && match.rules === 'realistic' ? 'ground' : 'air';
+};
+function startBattle(n, o) {
+  mode = 'battle'; body.className = 'battle'; $('infoRestore').style.display = 'none'; exitInspect();
+  $('pause').style.display = 'none';
+  // Test flights use their own wave sandbox; normal battles keep the selected ruleset
+  // even when the player's selected vehicle is an aircraft.
+  const bmode = battleMode(n, o.test);
+  const rules = o.test ? 'wave' : (match && match.rules) || o.rules || 'realistic';
+  const playerVehiclesRemaining = Number.isFinite(o.playerVehiclesRemaining) ? o.playerVehiclesRemaining : S.preset.slots.filter((v) => v && !dead.has(v)).length;
+  battle.start(n, { ...o, rules, playerVehiclesRemaining, camo: curCamo(n), mode: bmode });
+  try { RN.domElement.requestPointerLock(); } catch (_) {}
+}
+battle.onDeath = () => {
+  if (battle.test) { $('over').style.display = 'none'; return toHangar(); }
+  dead.add(battle.pl.name);
+  if (S.preset.slots.some((n) => n && !dead.has(n))) { $('over').style.display = 'none'; openDeploy(); }
+  else if (battle.rules === 'realistic' && battle.mode === 'ground') {
+    battle.result = 'DEFEAT'; battle.endReason = 'Your team has run out of vehicles.'; battle.showOver(true);
+  } else battle.showOver(true); // nothing left to spawn in: final results, then back to the hangar
+};
+battle.onPause = () => { if (mode === 'battle' && !battle.over) $('pause').style.display = 'flex'; };
+$('pResume').onclick = () => { $('pause').style.display = 'none'; try { RN.domElement.requestPointerLock(); } catch (_) {} };
+$('pHangar').onclick = () => toHangar();
+$('oNext').onclick = () => battle.onDeath();
+$('oHangar').onclick = () => { if (!battle.test) dead.add(battle.pl.name); toHangar(); };
+
+function toHangar() {
+  if (mode === 'battle' || mode === 'deploy') bank();
+  battle.stop(); battle.clear(); match = null; dead.clear();
+  mode = 'hangar'; body.className = 'hangar'; $('pause').style.display = 'none'; $('over').style.display = 'none';
+  const collapsed = readInfoCollapsed();
+  setInfoCollapsed(collapsed);
+  display(sel || S.preset.slots.find(Boolean));
+}
+function bank() {
+  if (battle.test || !battle.earnSL && !battle.earnRP) return;
+  const nat = VEH[battle.pl.name].nat;
+  S.sl += battle.earnSL; S.xp += battle.earnRP; S.addRP(nat, battle.earnRP); S.save();
+  const msg = 'You earned ' + fmt(battle.earnSL) + ' SL and ' + fmt(battle.earnRP) + ' RP (' + battle.kills + ' kills, wave ' + battle.wave + ').';
+  battle.earnSL = 0; battle.earnRP = 0;
+  setTimeout(() => flash({ title: 'Battle results', text: msg }), 50);
+}
+
+// ───────────── loop ─────────────
+let last = performance.now();
+const LOW_QUALITY_FRAME_MS = 1000 / 30;
+function loop(t) {
+  // Low mode caps rendering at about 30 FPS. This reduces GPU/CPU load on
+  // Chromebook-class hardware while keeping vehicle simulation time-based.
+  if (graphicsQuality === 'low' && t - last < LOW_QUALITY_FRAME_MS) {
+    requestAnimationFrame(loop);
+    return;
+  }
+  const dt = Math.min(.05, (t - last) / 1000); last = t;
+  if (mode === 'battle') battle.frame(dt, VW, VH);
+  else if (mode === 'deploy') {
+    updateDeployCamera(dt);
+    RN.setViewport(0, 0, VW, VH);
+    RN.setScissorTest(false);
+    RN.render(battle.scene, deployCam);
+  }
+  else hangar.frame(dt, VW, VH);
+  music(mode !== 'battle' && !Sound.muted);
+  requestAnimationFrame(loop);
+}
+
+// first run
+display(S.preset.slots.find(Boolean) || S.N.owned[0]);
+setInfoCollapsed(readInfoCollapsed());
+requestAnimationFrame(loop);
+if (!S.named) setTimeout(askName, 300);
+
+// ───────────── sound settings (top-left menu and the pause screen) ─────────────
+function sndUi() {
+  const t = Sound.muted ? '🔇 Sound: off' : '🔊 Sound: on';
+  $('sndBtn').textContent = t; $('pSound').textContent = t;
+  $('sndVol').value = $('pVol').value = Math.round(Sound.volume * 100);
+}
+for (const id of ['sndVol', 'pVol']) { $(id).oninput = (e) => { Sound.setVolume(e.target.value / 100); sndUi(); }; $(id).onclick = (e) => e.stopPropagation(); }
+$('qualitySelect').value = graphicsQuality;
+$('qualitySelect').onchange = (e) => applyGraphicsQuality(e.target.value);
+$('qualitySelect').onclick = (e) => e.stopPropagation();
+$('pSound').onclick = () => { Sound.toggleMute(); sndUi(); };
+sndUi();

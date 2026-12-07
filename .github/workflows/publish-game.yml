@@ -1,0 +1,54 @@
+name: Build and publish SA Tank Battle
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'game-source/**'
+      - '.github/workflows/publish-game.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out public repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: game-source/package-lock.json
+
+      - name: Install dependencies
+        working-directory: game-source
+        run: npm ci
+
+      - name: Build website
+        working-directory: game-source
+        run: npm run build -- --base=/SA-tank-battle-Game/
+
+      - name: Publish built website to GitHub Pages root
+        shell: bash
+        run: |
+          cp game-source/dist/index.html ./index.html
+          cp game-source/dist/account-verify.html ./account-verify.html
+          cp game-source/dist/account-reset.html ./account-reset.html
+          mkdir -p assets
+          cp -R game-source/dist/assets/. assets/
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html account-verify.html account-reset.html assets/
+          if git diff --cached --quiet; then
+            echo "Published files are already up to date."
+          else
+            git commit -m "Publish updated SA Tank Battle website"
+            git push
+          fi
