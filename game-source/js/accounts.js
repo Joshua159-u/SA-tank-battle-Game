@@ -141,7 +141,7 @@ function accountGate(initialMessage = '') {
       '<button class="ag-tab" id="agCreateTab" type="button" role="tab">Create Account</button>' +
       '</div>' +
       '<form id="agForm" novalidate>' +
-      '<label id="agNameLabel">Player name or old account email<input id="agUsername" name="username" maxlength="254" autocomplete="username" autocapitalize="none" placeholder="Your player name or old email" required></label>' +
+      '<label id="agNameLabel">Player name<input id="agUsername" name="username" maxlength="254" autocomplete="username" autocapitalize="none" placeholder="Your player name" required></label>' +
       '<label id="agEmailLabel" hidden>Contact email<input id="agEmail" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com"></label>' +
       '<label>Password<input id="agPassword" name="password" type="password" maxlength="72" autocomplete="current-password" placeholder="Enter your password" required></label>' +
       '<label id="agConfirmLabel" hidden>Confirm password<input id="agConfirm" name="confirm" type="password" maxlength="72" autocomplete="new-password" placeholder="Enter the password again"></label>' +
@@ -149,7 +149,7 @@ function accountGate(initialMessage = '') {
       '<button class="ag-submit" id="agSubmit" type="submit">Log In</button>' +
       '</form>' +
       '<button class="ag-secondary" id="agForgot" type="button">Forgot password?</button>' +
-      '<p class="ag-note">Old accounts can be opened once using their existing email address and password. They will then switch to player-name login. Never share your password with anyone.</p>' +
+      '<p class="ag-note">Log in using your player name and password. Your contact email is only used for account verification and password recovery. Never share your password with anyone.</p>' +
       '</section>';
     document.head.append(style);
     document.body.append(root);
@@ -172,7 +172,7 @@ function accountGate(initialMessage = '') {
       $('agEmailLabel').hidden = mode !== 'create';
       $('agConfirmLabel').hidden = mode !== 'create';
       $('agPassword').autocomplete = mode === 'create' ? 'new-password' : 'current-password';
-      $('agUsername').placeholder = mode === 'create' ? 'Choose a unique player name' : 'Player name (or old email once)';
+      $('agUsername').placeholder = mode === 'create' ? 'Choose a unique player name' : 'Player name';
       $('agSubmit').textContent = mode === 'create' ? 'Create Account' : 'Log In';
       $('agForgot').hidden = mode !== 'login';
       setMessage('');
