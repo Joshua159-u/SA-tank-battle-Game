@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SA Tank Battle — Import Private Save</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;padding:28px 16px;background:#0b1218;color:#eaf0f2;font:15px/1.55 Arial,sans-serif}
+  main{width:min(760px,100%);margin:25px auto;padding:28px;border:1px solid #344650;border-radius:16px;background:linear-gradient(145deg,#1b2a33,#111b22);box-shadow:0 20px 65px #0007}
+  h1{margin:0 0 8px;font-size:27px}
+  h2{margin:24px 0 8px;font-size:18px}
+  p{color:#bdcbd0}
+  .muted{color:#94a7ae;font-size:13px}
+  .status{padding:12px 14px;border:1px solid #40555e;border-radius:9px;background:#0d171d;color:#cbd8db;white-space:pre-wrap}
+  .status.error{border-color:#8f4c4c;color:#ffc0b8}
+  .status.success{border-color:#397b61;color:#b8f0d3}
+  .panel{margin-top:16px;padding:17px;border:1px solid #354a54;border-radius:11px;background:#101b22}
+  .summary{margin-top:10px;padding:12px;border-radius:8px;background:#1a2a33;white-space:pre-wrap;color:#e5eef0}
+  button,.filelabel{display:inline-block;margin:10px 8px 0 0;padding:11px 16px;border:1px solid #c6a76f;border-radius:8px;background:#c9ae79;color:#142029;font-weight:700;cursor:pointer}
+  button.secondary{border-color:#526a75;background:#1a2a33;color:#e1ebee}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  input[type=file]{display:block;margin-top:12px;max-width:100%;color:#cbd8db}
+  .warning{border-left:3px solid #c6a76f;padding-left:12px;color:#e4d6b9}
+  [hidden]{display:none!important}
+  footer{margin-top:20px;color:#82969e;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+  <h1>SA Tank Battle</h1>
+  <p>Import your recovered private save into the shared account used by the public game.</p>
+  <div id="status" class="status" role="status" aria-live="polite">Checking your signed-in game account…</div>
+
+  <section id="accountPanel" class="panel" hidden>
+    <h2>1. Current shared account</h2>
+    <div id="accountSummary" class="summary"></div>
+    <p class="muted">This is the cloud save that currently belongs to the account signed in on this website.</p>
+    <button id="downloadCurrent" class="secondary" type="button">Download a backup of the current cloud save</button>
+    <span id="backupNotice" class="muted"></span>
+  </section>
+
+  <section id="importPanel" class="panel" hidden>
+    <h2>2. Select your recovered private save</h2>
+    <p>Choose the file named <b>SA-Tank-Battle-Private-Save.json</b> that you downloaded from the old private game.</p>
+    <input id="fileInput" type="file" accept=".json,application/json">
+    <div id="privateSummary" class="summary" hidden></div>
+    <p class="warning">Importing replaces the current cloud game progress for this signed-in account. Download the current cloud backup above first. This does not change the old private browser save.</p>
+    <button id="importButton" type="button" disabled>Import private save into this account</button>
+  </section>
+  <footer>Only the signed-in user's own player profile is read or updated. No passwords or password hashes are part of the save file.</footer>
+</main>
+<script>
+(() => {
+  'use strict';
+  const SUPABASE_URL = 'https://wezywnkrieghpunvloal.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_19pmpkSbQtWidqCwFX4Yyw_im2reN5Q';
+  const STORAGE_KEY = 'sa-tank-battle-cloud-auth-v1';
+  const $ = (id) => document.getElementById(id);
+  const statusEl = $('status');
+  const accountPanel = $('accountPanel');
+  const importPanel = $('importPanel');
+  const currentBackupButton = $('downloadCurrent');
+  const fileInput = $('fileInput');
+  const privateSummary = $('privateSummary');
+  const importButton = $('importButton');
+
+  let client = null;
+  let userId = null;
+  let currentProfile = null;
+  let privateState = null;
+  let privateFileName = 'SA-Tank-Battle-Private-Save.json';
+  let currentBackupDownloaded = false;
+
+  function setStatus(message, kind = '') {
+    statusEl.textContent = message;
+    statusEl.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  function countVehicles(state) {
+    const nations = state && state.nations && typeof state.nations === 'object'
+      ? Object.values(state.nations) : [];
+    return nations.reduce((sum, nation) =>
+      sum + (Array.isArray(nation?.owned) ? nation.owned.length : 0), 0);
+  }
+
+  function describe(state) {
+    const game = state && typeof state === 'object' ? state : {};
+    const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+    return [
+      'Player: ' + String(game.name || 'Commander'),
+      'Silver Lions: ' + fmt(game.sl),
+      'XP: ' + fmt(game.xp),
+      'Owned vehicles: ' + countVehicles(game),
+      'Nations: ' + (game.nations && typeof game.nations === 'object' ? Object.keys(game.nations).length : 0)
+    ].join('\n');
+  }
+
+  function downloadJson(filename, object) {
+    const blob = new Blob([JSON.stringify(object, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  async function fetchOwnProfile() {
+    const {data, error} = await client
+      .from('player_profiles')
+      .select('user_id, player_name, game_state, updated_at')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  async function init() {
+    try {
+      if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+        throw new Error('Supabase could not load. Check your internet connection and reload this page.');
+      }
+      client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+        auth: {
+          autoRefreshToken: true,
+          persistSession: true,
+          detectSessionInUrl: true,
+          storageKey: STORAGE_KEY
+        }
+      });
+      const {data, error} = await client.auth.getSession();
+      if (error) throw error;
+      if (!data.session?.user) {
+        setStatus('You are not signed in yet. Open the public SA Tank Battle game, log in to your shared email account, then open this import page in the same browser.');
+        return;
+      }
+      userId = data.session.user.id;
+      currentProfile = await fetchOwnProfile();
+      if (!currentProfile) {
+        setStatus('No cloud profile was found for this signed-in account. Open the public game once, let it finish loading, then return here and reload the page.');
+        return;
+      }
+      $('accountSummary').textContent =
+        'Signed-in player: ' + String(currentProfile.player_name || 'Commander') + '\n' +
+        describe(currentProfile.game_state);
+      accountPanel.hidden = false;
+      importPanel.hidden = false;
+      setStatus('Your shared account is connected. First download a backup of its current cloud save, then select the recovered private save.', 'success');
+    } catch (error) {
+      console.error(error);
+      setStatus('Could not read the shared account: ' + (error?.message || String(error)) + '\nNothing has been changed.', 'error');
+    }
+  }
+
+  currentBackupButton.addEventListener('click', () => {
+    if (!currentProfile) return;
+    downloadJson('SA-Tank-Battle-Current-Cloud-Backup.json', {
+      format: 'sa-tank-battle-cloud-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      gameState: currentProfile.game_state || {}
+    });
+    currentBackupDownloaded = true;
+    $('backupNotice').textContent = ' Current cloud backup downloaded.';
+    importButton.disabled = !privateState;
+  });
+
+  fileInput.addEventListener('change', async () => {
+    privateState = null;
+    importButton.disabled = true;
+    privateSummary.hidden = true;
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    try {
+      privateFileName = file.name;
+      const backup = JSON.parse(await file.text());
+      const game = backup?.gameState;
+      if (backup?.format !== 'sa-tank-battle-save' || backup?.version !== 1 ||
+          !game || typeof game !== 'object' || !game.nations || typeof game.nations !== 'object' ||
+          !Number.isFinite(Number(game.sl)) || !Number.isFinite(Number(game.xp))) {
+        throw new Error('This does not look like a valid SA Tank Battle save backup.');
+      }
+      privateState = game;
+      privateSummary.textContent = describe(privateState);
+      privateSummary.hidden = false;
+      importButton.disabled = !currentBackupDownloaded;
+      setStatus(currentBackupDownloaded
+        ? 'Private save checked. You can import it when you are ready.'
+        : 'Private save checked. Download the current cloud backup above before importing.', 'success');
+    } catch (error) {
+      setStatus((error?.message || String(error)) + '\nNo data was imported.', 'error');
+    }
+  });
+
+  importButton.addEventListener('click', async () => {
+    if (!privateState || !currentBackupDownloaded || !userId) return;
+    importButton.disabled = true;
+    try {
+      const latest = await fetchOwnProfile();
+      if (!latest) throw new Error('The cloud profile no longer exists. No data was imported.');
+      if (latest.updated_at !== currentProfile.updated_at) {
+        currentProfile = latest;
+        $('accountSummary').textContent = 'Signed-in player: ' + String(latest.player_name || 'Commander') + '\n' + describe(latest.game_state);
+        currentBackupDownloaded = false;
+        $('backupNotice').textContent = ' The cloud save changed. Download a fresh backup before importing.';
+        throw new Error('Your cloud save changed since this page opened. A fresh backup is required before import.');
+      }
+      const confirmText =
+        'Replace the current shared cloud save with the recovered private save?\n\n' +
+        describe(privateState) + '\n\nYour old private browser save will not be changed.';
+      if (!window.confirm(confirmText)) {
+        importButton.disabled = false;
+        return;
+      }
+      const payload = {
+        user_id: userId,
+        player_name: String(privateState.name || 'Commander').slice(0, 24),
+        game_state: privateState,
+        updated_at: new Date().toISOString()
+      };
+      const {error} = await client
+        .from('player_profiles')
+        .upsert(payload, {onConflict:'user_id'});
+      if (error) throw error;
+
+      const verified = await fetchOwnProfile();
+      if (!verified || Number(verified.game_state?.sl) !== Number(privateState.sl) ||
+          Number(verified.game_state?.xp) !== Number(privateState.xp) ||
+          countVehicles(verified.game_state) !== countVehicles(privateState)) {
+        throw new Error('The write request finished, but the verification did not match. Keep both backup files and do not reset either account.');
+      }
+      currentProfile = verified;
+      $('accountSummary').textContent = 'Signed-in player: ' + String(verified.player_name || 'Commander') + '\n' + describe(verified.game_state);
+      privateState = null;
+      fileInput.value = '';
+      privateSummary.hidden = true;
+      setStatus('Import successful and verified! Your shared account now has the recovered private save. Open the public game in this browser and reload it to see the restored progress.', 'success');
+    } catch (error) {
+      console.error(error);
+      setStatus('Import did not complete: ' + (error?.message || String(error)) + '\nYour original private browser save has not been changed.', 'error');
+      importButton.disabled = !privateState || !currentBackupDownloaded;
+    }
+  });
+
+  void init();
+})();
+</script>
+</body>
+</html>
