@@ -2146,3 +2146,158 @@ body.battle #mpPanel {
 body.battle #mpProfileDock {
   pointer-events: auto;
 }
+
+
+/* One continuous bottom-right toolbar: Messages, Add, players, Exit. */
+#mpRoot {
+  position: fixed;
+  right: 14px;
+  bottom: 50px;
+  z-index: 100;
+}
+#mpDock {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+}
+.mp-profile-dock {
+  position: static;
+  inset: auto;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.mp-profile-dock[hidden] {
+  display: none !important;
+}
+.mp-player-icons {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+}
+.mp-player-chip {
+  width: 34px;
+  height: 36px;
+}
+.mp-exit-btn {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 36px;
+}
+body.battle #mpRoot {
+  display: block;
+  inset: auto 14px 12px auto;
+  pointer-events: auto;
+}
+body.battle #mpDock {
+  display: flex !important;
+  pointer-events: auto;
+}
+body.battle #mpPanel {
+  display: none !important;
+}
+@media (max-width: 520px) {
+  #mpRoot {
+    right: 8px;
+    bottom: 50px;
+    max-width: calc(100vw - 16px);
+  }
+  #mpDock {
+    gap: 5px;
+  }
+  .mp-profile-dock {
+    gap: 5px;
+  }
+  .mp-player-icons {
+    gap: 4px;
+  }
+  .mp-player-chip {
+    width: 29px;
+    height: 32px;
+  }
+  .mp-player-avatar {
+    width: 27px;
+    height: 27px;
+    font-size: 10px;
+  }
+  .mp-exit-btn {
+    flex-basis: 31px;
+    width: 31px;
+    height: 32px;
+  }
+}
+
+
+/* Clear, clickable aircraft deployment choices. */
+#dAirSpawn {
+  display: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin: 0 0 11px;
+}
+#dAirSpawn > b {
+  color: #f0d18b;
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.air-spawn-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.air-spawn-buttons button {
+  flex: 1 1 125px;
+  min-width: 0;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 1px solid #637584;
+  border-radius: 4px;
+  color: #e8edf2;
+  background: linear-gradient(#344653, #1b2731);
+  text-align: left;
+}
+.air-spawn-buttons button.on {
+  border-color: #e7b04a;
+  color: #fff1c5;
+  background: linear-gradient(#465b45, #263d2c);
+  box-shadow: 0 0 0 1px #e7b04a55, 0 0 9px #e7b04a33;
+}
+.air-spawn-buttons button span {
+  font-size: 11px;
+  font-weight: 800;
+}
+.air-spawn-buttons button small {
+  color: #aebdc8;
+  font-size: 9px;
+  line-height: 1.2;
+}
+.air-spawn-buttons button:hover {
+  border-color: #e7b04a;
+  filter: brightness(1.12);
+}
+@media (max-width: 520px) {
+  .air-spawn-buttons button { flex-basis: 110px; }
+}

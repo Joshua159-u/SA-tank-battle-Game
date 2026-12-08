@@ -11,15 +11,15 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
   root.id = 'mpRoot';
   root.innerHTML = `
     <div id="mpDock">
-      <button id="mpBell" class="mp-dock-btn mp-bell" type="button" title="Notifications" aria-label="Notifications">♧<span class="mp-badge" hidden></span></button>
+      <button id="mpBell" class="mp-dock-btn mp-bell" type="button" title="Messages" aria-label="Messages">♧<span class="mp-badge" hidden></span></button>
       <button id="mpPlus" class="mp-dock-btn" type="button" title="Friends and player search" aria-label="Friends and player search">＋</button>
+      <section id="mpProfileDock" class="mp-profile-dock" hidden aria-live="polite"></section>
     </div>
     <section id="mpPanel" class="mp-panel" hidden aria-live="polite">
       <header class="mp-panel-head"><b id="mpPanelTitle">Find players</b><button type="button" data-mp-action="close-panel" aria-label="Close">×</button></header>
       <div id="mpPanelBody"></div>
     </section>
     <section id="mpToast" class="mp-toast" hidden aria-live="assertive"></section>
-    <section id="mpProfileDock" class="mp-profile-dock" hidden aria-live="polite"></section>
     <div id="mpBattleControls" class="mp-battle-controls" hidden></div>`;
   document.body.append(root);
 

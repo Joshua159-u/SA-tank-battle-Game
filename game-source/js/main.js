@@ -706,8 +706,22 @@ function renderDeploy() {
   }
   const bomberEligible = V.plane && isBomberAircraft(dSel);
   if (!bomberEligible && dAirSpawn === 'bomber') dAirSpawn = 'air';
-  // Aircraft deployment uses picture-only controls on the map.
-  $('dAirSpawn').style.display = 'none';
+  if (V.plane && !['air', 'ground', 'bomber'].includes(dAirSpawn)) dAirSpawn = 'air';
+  const aircraftSpawnOptions = V.plane ? [
+    { id: 'air', label: 'Air Start', detail: 'Begin already in flight' },
+    ...(runway() ? [{ id: 'ground', label: 'Runway Start', detail: 'Begin on the runway' }] : []),
+    ...(bomberEligible ? [{ id: 'bomber', label: 'High Bomber Start', detail: 'Begin at higher altitude' }] : [])
+  ] : [];
+  $('dAirSpawn').innerHTML = V.plane ? `
+    <b>Aircraft Spawn</b>
+    <div class="air-spawn-buttons">
+      ${aircraftSpawnOptions.map((option) => `
+        <button type="button" data-air-spawn="${option.id}" class="${dAirSpawn === option.id ? 'on' : ''}" aria-pressed="${dAirSpawn === option.id}">
+          <span>${option.label}</span><small>${option.detail}</small>
+        </button>`).join('')}
+    </div>` : '';
+  $('dAirSpawn').style.display = V.plane ? 'flex' : 'none';
+  $('dAirSpawn').setAttribute('aria-hidden', V.plane ? 'false' : 'true');
   $('dSpawnTxt').style.display = V.plane ? 'none' : 'block';
   const mapCanvas = $('dMap'), g = mapCanvas.getContext('2d');
   const planeInTankBattle = !!V.plane && match && match.rules === 'realistic';
@@ -737,6 +751,15 @@ function renderDeploy() {
 }
 let dSpawn = 1, dMap = 'auto', dAirSpawn = 'air';
 $('dMapPick').onchange = (e) => { dMap = e.target.value; renderDeploy(); };
+$('dAirSpawn').onclick = (e) => {
+  const button = e.target.closest('[data-air-spawn]');
+  if (!button || !VEH[dSel]?.plane) return;
+  const requested = button.dataset.airSpawn;
+  if (requested === 'bomber' && !isBomberAircraft(dSel)) return;
+  if (requested === 'ground' && !runway()) return;
+  dAirSpawn = requested;
+  renderDeploy();
+};
 function isBomberAircraft(name) {
   const V = VEH[name];
   if (!V || !V.plane) return false;
