@@ -969,7 +969,7 @@ function enterMultiplayerFreePlay(payload = {}) {
     ? (SPAWNS[0] || { x: -126, z: 0 })
     : (ENEMY_SPAWNS[0] || { x: 126, z: 0 });
   const vehicleName = String(sel || S.preset.slots.find(Boolean) || S.N.owned[0] || payload.vehicleName || 'Vehicle').slice(0, 40);
-  const mapName = (MAP_LIST.find((item) => item.id === mapId) || {}).name || mapId;
+  const mapName = (MAP_LIST().find((item) => item.id === mapId) || {}).name || mapId;
 
   mpDriveState = {
     x: Number(localSpawn.x) || 0,
