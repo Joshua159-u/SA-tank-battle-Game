@@ -1121,6 +1121,7 @@ function enterMultiplayerBattle(payload = {}) {
 
 function leaveMultiplayerBattle() {
   if (mode !== 'battle' || !battle.networkMode) return;
+  multiplayer.endMatch();
   battle.stop();
   battle.clear();
   match = null;
