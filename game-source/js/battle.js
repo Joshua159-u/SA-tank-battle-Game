@@ -2370,9 +2370,9 @@ export class Battle {
       this.cam.fov += (62 - this.cam.fov) * Math.min(1, dt * 10);
     }
     this.cam.aspect = vw / vh; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
-    // Trace up to 1,200 m, but use the first actual surface/vehicle hit as the aim point.
-    // The limit is only a maximum sight distance, not a fixed 1,200 m zeroing range.
-    const ah = this.rayWorld(this.cam.position.clone(), cf, 1200, p);
+    // The sight scale runs to 2,800 m. Use the first actual surface/vehicle hit
+    // as the aim point; 2,800 m is only the maximum sight distance, not a zeroing range.
+    const ah = this.rayWorld(this.cam.position.clone(), cf, 2800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
       // The player gun follows the camera centre line, not the first nearby surface hit.
