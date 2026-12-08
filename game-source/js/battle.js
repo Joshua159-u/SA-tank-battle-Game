@@ -2644,14 +2644,26 @@ export class Battle {
       o.fillStyle = '#fff'; o.fillRect(cx - 1, cy - 1, 2, 2);
     }
 
-    // The green ring shows the real bore direction. The gun now follows the
-    // centre-screen sight direction; nearby hit surfaces no longer pull it sideways.
+    // The cyan dot marks the exact in-game projectile spawn point (the muzzle).
+    // The green ring farther ahead shows the current barrel direction; the white
+    // centre reticle remains the camera's selected aim point.
     if (p.alive && p.air !== 'plane' && p.v.muzzle && p.v.tu) {
       p.g.updateMatrixWorld(true);
-      const muzzlePos = p.v.muzzle.getWorldPosition(new THREE.Vector3());
+      const muzzleWorld = p.v.muzzle.getWorldPosition(new THREE.Vector3());
+      const muzzleScreen = proj(muzzleWorld);
+      if (muzzleScreen && Number.isFinite(muzzleScreen[0]) && Number.isFinite(muzzleScreen[1])) {
+        o.fillStyle = 'rgba(70,220,255,.98)';
+        o.strokeStyle = 'rgba(0,0,0,.9)';
+        o.lineWidth = 2;
+        o.beginPath();
+        o.arc(muzzleScreen[0], muzzleScreen[1], 4, 0, 6.3);
+        o.fill();
+        o.stroke();
+      }
+
       const muzzleQ = p.v.muzzle.getWorldQuaternion(new THREE.Quaternion());
       const boreDir = new THREE.Vector3(0, 0, 1).applyQuaternion(muzzleQ).normalize();
-      const markerWorld = muzzlePos.addScaledVector(boreDir, 120);
+      const markerWorld = muzzleWorld.clone().addScaledVector(boreDir, 120);
       const marker = proj(markerWorld);
       if (marker && Number.isFinite(marker[0]) && Number.isFinite(marker[1])) {
         const markerX = marker[0], markerY = marker[1];
