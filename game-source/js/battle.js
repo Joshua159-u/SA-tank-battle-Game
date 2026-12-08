@@ -74,8 +74,6 @@ export class Battle {
     this.networkOpponentVehicle = '';
     this.remotePlayer = null;
     this.networkStateTimer = 0;
-    this.networkTagCooldown = 0;
-    this.networkScores = { host: 0, guest: 0 };
     this.networkSpawnId = 0;
     this.networkDamageSeq = 0;
     this.lastNetworkDamageSeq = 0;
@@ -110,10 +108,10 @@ export class Battle {
     this.networkSend = typeof mp?.send === 'function' ? mp.send : null;
     this.networkOpponentName = String(mp?.opponentName || 'Other player').slice(0, 30);
     this.networkOpponentVehicle = VEH[mp?.opponentVehicleName] ? mp.opponentVehicleName : name;
+    this.networkOpponentVehiclesRemaining = Number.isFinite(mp?.opponentVehiclesRemaining)
+      ? Math.max(0, Math.floor(mp.opponentVehiclesRemaining)) : 0;
     this.playerTeam = this.networkMode && this.networkRole === 'guest' ? 1 : 0;
     this.networkStateTimer = 0;
-    this.networkTagCooldown = 0;
-    if (!o.keepWave) this.networkScores = { host: 0, guest: 0 };
     this.networkSpawnId = this.networkMode ? (Number(this.networkSpawnId) || 0) + 1 : 0;
     this.networkDamageSeq = 0;
     this.lastNetworkDamageSeq = 0;
@@ -285,7 +283,12 @@ export class Battle {
     this.say(V.plane ? (airSpawn === 'ground' ? 'Runway start – W to accelerate, pull up to take off' : airSpawn === 'bomber' ? 'High bomber spawn – mouse to steer, W/S throttle' : 'Air spawn – mouse to steer, W/S throttle') : V.heli ? 'W/S fly, A/D turn, E/Q climb' : 'Battle started', 2);
   }
   deployPlayer(name, o = {}) {
-    if (!this.networkMode || !this.active || !VEH[name] || !this.pl || !Array.isArray(this.units)) return false;
+    this.lastDeployError = '';
+    if (!this.networkMode) { this.lastDeployError = 'The current Battle session is not in Multiplayer mode.'; return false; }
+    if (!this.active) { this.lastDeployError = 'The Multiplayer battlefield is not active yet.'; return false; }
+    if (!VEH[name]) { this.lastDeployError = 'The selected vehicle is not available.'; return false; }
+    if (!this.pl) { this.lastDeployError = 'The Multiplayer player slot has not been initialized.'; return false; }
+    if (!Array.isArray(this.units)) { this.lastDeployError = 'The Multiplayer battlefield has not finished loading.'; return false; }
 
     const oldPlayer = this.pl;
     const V = VEH[name];
@@ -593,7 +596,6 @@ export class Battle {
       if ('1234'.includes(k) && k.length === 1) { const r = this.pl.select(+k - 1); if (typeof r === 'string') this.say(r); else if (r) this.say('Loading ' + this.pl.ammo[+k - 1].n); }
       if (k === 'g' && this.pl.air === 'plane' && !this.pl.landed) { const pl = this.pl; pl.gearDown = !pl.gearDown; if (pl.v.gear) pl.v.gear.forEach((m) => (m.visible = pl.gearDown)); this.say(pl.gearDown ? 'Landing gear DOWN' : 'Landing gear UP'); }
       if (k === 'n') { const mu = Sound.toggleMute(); this.say(mu ? 'Sound off (N)' : 'Sound on (N)'); }
-      if (k === 'v' && this.networkMode) this.sendNetworkTag();
       if (k === 'm') { this.full = !this.full; $('fullmap').style.display = this.full ? 'flex' : 'none'; }
       if (k === 'shift' || k === 'z') this.zoom = !this.zoom;
       if (k === 'f') {
@@ -1622,6 +1624,9 @@ export class Battle {
     if (!this.networkMode || !packet || typeof packet !== 'object') return;
     if (packet.type === 'battle-player-init' || packet.type === 'battle-player-state') {
       if (packet.role === this.networkRole) return;
+      if (Number.isFinite(packet.playerVehiclesRemaining)) {
+        this.networkOpponentVehiclesRemaining = Math.max(0, Math.floor(packet.playerVehiclesRemaining));
+      }
       if (typeof packet.vehicleName === 'string' && VEH[packet.vehicleName]) {
         this.setNetworkOpponent(packet.vehicleName, packet.playerName || this.networkOpponentName, packet.spawnId);
       }
@@ -1693,19 +1698,6 @@ export class Battle {
       this.report(shot, this.pl, R, wasAlive);
       return;
     }
-    if (packet.type === 'battle-tag') {
-      if (packet.role === this.networkRole) return;
-      this.receiveNetworkTag(packet);
-      return;
-    }
-    if (packet.type === 'battle-tag-score' && packet.scores) {
-      this.networkScores = {
-        host: Math.max(0, Number(packet.scores.host) || 0),
-        guest: Math.max(0, Number(packet.scores.guest) || 0)
-      };
-      this.say('TAG SCORE · HOST ' + this.networkScores.host + ' — GUEST ' + this.networkScores.guest, 1.5);
-      return;
-    }
     if (packet.type === 'battle-end' || packet.type === 'end') {
       this.over = true;
       this.deploySelectionOpen = false;
@@ -1733,6 +1725,7 @@ export class Battle {
       pitch: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').x : 0) : p.g.rotation.x,
       roll: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').z : 0) : p.g.rotation.z,
       speed: p.spd || 0, alive: !!p.alive, spawnId: this.networkSpawnId,
+      playerVehiclesRemaining: Math.max(0, Math.floor(this.playerVehiclesRemaining || 0)),
       spawnShield: Math.max(0, this.protT || 0), airHealth: Number.isFinite(p.shp) ? p.shp : null, quaternion
     });
   }
@@ -1789,52 +1782,12 @@ export class Battle {
       paths: (result.paths || []).slice(0, 40).map((path) => ({ a: packVec(path.a), b: packVec(path.b), main: !!path.main }))
     });
   }
-  sendNetworkTag() {
-    if (!this.networkMode || !this.pl?.alive || this.networkTagCooldown > 0) return;
-    this.networkTagCooldown = .65;
-    const dir = fwdOf(this.ay, this.cpn).normalize();
-    const p = this.pl;
-    this.sendNetworkPacket({
-      type: 'battle-tag', role: this.networkRole,
-      playerName: this.networkLocalName || 'Player',
-      x: p.x, y: p.y + (p.air ? 1.5 : p.spec.m.clr + p.spec.m.H * .7), z: p.z,
-      dx: dir.x, dy: dir.y, dz: dir.z
-    });
-    this.fx.burst(new THREE.Vector3(p.x, p.y + (p.air ? 1.5 : 2), p.z).addScaledVector(dir, 3), 0x75d8ff, 5, 3, .24);
-    this.say('ARCADE TAG SENT', 1.0);
-  }
-  receiveNetworkTag(packet) {
-    if (!this.remotePlayer || !this.pl?.alive) return;
-    const values = [packet.x, packet.y, packet.z, packet.dx, packet.dy, packet.dz];
-    if (!values.every(Number.isFinite)) return;
-    const origin = new THREE.Vector3(packet.x, packet.y, packet.z);
-    const direction = new THREE.Vector3(packet.dx, packet.dy, packet.dz);
-    if (direction.lengthSq() < .5) return;
-    direction.normalize();
-    // Reject packets that do not originate near the remote player's latest position.
-    const expected = new THREE.Vector3(this.remotePlayer.x, this.remotePlayer.y + (this.remotePlayer.air ? 1.5 : 2), this.remotePlayer.z);
-    if (origin.distanceTo(expected) > 26) return;
-    const target = new THREE.Vector3(this.pl.x, this.pl.y + (this.pl.air ? 1.5 : 2), this.pl.z);
-    const toTarget = target.sub(origin);
-    const along = toTarget.dot(direction);
-    if (along < 0 || along > 300) return;
-    const nearest = origin.clone().addScaledVector(direction, along);
-    const radius = this.pl.air ? 12 : Math.max(5, (this.pl.spec.m.L || 8) * .55);
-    if (nearest.distanceTo(target) > radius) return;
-    const role = packet.role === 'guest' ? 'guest' : 'host';
-    this.networkScores[role] = (this.networkScores[role] || 0) + 1;
-    this.fx.burst(new THREE.Vector3(this.pl.x, this.pl.y + 2, this.pl.z), 0x7be0ff, 10, 5, .35);
-    this.say('TAGGED BY ' + String(packet.playerName || this.networkOpponentName).slice(0, 24), 1.4, true);
-    this.sendNetworkPacket({ type: 'battle-tag-score', scores: this.networkScores });
-  }
-
   // ───────────── main update ─────────────
   frame(dt, vw, vh) {
     // Kill cam: the battle keeps running in slow motion while the camera shows what destroyed you.
     if (this.kc) { this.kc.real += dt; dt *= .25; }
     if (this.protT > 0 && !this.deploySelectionOpen) this.protT -= dt;
     const p = this.pl, K = this.K;
-    if (this.networkTagCooldown > 0) this.networkTagCooldown = Math.max(0, this.networkTagCooldown - dt);
     this.updateRemoteNetworkPlayer(dt);
     this.sendLocalNetworkState(dt);
     this.fallTrees(dt);
@@ -2259,10 +2212,21 @@ export class Battle {
         return '<span class="cp' + (owner > 0 ? ' us' : owner < 0 ? ' them' : '') + '" title="' + c.name + '">' + c.id + (c.prog > 0 && c.prog < 1 ? '<i style="width:' + Math.round(c.prog * 100) + '%"></i>' : '') + '</span>';
       }).join('');
       if (this.networkMode) {
-        const hostBotsLeft = (this.aiBots[0] || []).filter((bot) => !bot.eliminated).length;
-        const guestBotsLeft = (this.aiBots[1] || []).filter((bot) => !bot.eliminated).length;
-        $('bscore').textContent = MAP_NAME + ' · 2 PLAYER BATTLE · HOST ' + this.networkScores.host + ' — GUEST ' + this.networkScores.guest
-          + ' · HOST BOTS ' + hostBotsLeft + ' · GUEST BOTS ' + guestBotsLeft;
+        const hostBots = this.aiBots[0] || [], guestBots = this.aiBots[1] || [];
+        const hostBotsLeft = hostBots.filter((bot) => !bot.eliminated).length;
+        const guestBotsLeft = guestBots.filter((bot) => !bot.eliminated).length;
+        const hostBotVehicles = hostBots.reduce((sum, bot) => sum + bot.lineup.length, 0);
+        const guestBotVehicles = guestBots.reduce((sum, bot) => sum + bot.lineup.length, 0);
+        const hostBotLosses = this.playerTeam === 0 ? this.friendlyBotVehiclesLost : this.enemyTanksLost;
+        const guestBotLosses = this.playerTeam === 1 ? this.friendlyBotVehiclesLost : this.enemyTanksLost;
+        const localHumanLeft = Math.max(0, this.playerVehiclesRemaining || 0);
+        const remoteHumanLeft = Math.max(0, this.networkOpponentVehiclesRemaining || 0);
+        const hostVehiclesLeft = Math.max(0, hostBotVehicles - hostBotLosses)
+          + (this.playerTeam === 0 ? localHumanLeft : remoteHumanLeft);
+        const guestVehiclesLeft = Math.max(0, guestBotVehicles - guestBotLosses)
+          + (this.playerTeam === 1 ? localHumanLeft : remoteHumanLeft);
+        $('bscore').textContent = MAP_NAME + ' · 2 PLAYER BATTLE · HOST ' + hostBotsLeft + ' bots / ' + hostVehiclesLeft
+          + ' vehicles — GUEST ' + guestBotsLeft + ' bots / ' + guestVehiclesLeft + ' vehicles';
       } else if (this.rules === 'realistic' && this.mode === 'ground') {
         const friendly = this.teamNationLabel(this.playerTeam || 0), enemy = this.teamNationLabel(1 - (this.playerTeam || 0));
         const friendlyLeft = Math.max(0, this.friendlyBotVehiclesTotal - this.friendlyBotVehiclesLost) + (this.playerVehiclesRemaining || 1), enemyLeft = Math.max(0, this.enemyTanksTotal - this.enemyTanksLost);
