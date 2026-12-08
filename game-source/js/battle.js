@@ -66,6 +66,7 @@ export class Battle {
     this.active = false;
     this.networkMode = false;
     this.deploySelectionOpen = false;
+    this.awaitingSpawn = false;
     this.networkRole = 'host';
     this.networkSend = null;
     this.networkOpponentName = 'Other player';
@@ -169,9 +170,10 @@ export class Battle {
     // when the player starts the match in an aircraft above the battlefield.
     const aiSearchSpawn = this.mode === 'ground' ? ownSpawn : { x: sx, z: sz };
     if (!o.keepWave || !this.playerSpawnPoint) this.playerSpawnPoint = { x: aiSearchSpawn.x, z: aiSearchSpawn.z };
-    // 5 s of spawn protection: enemies hold fire and shells can't hurt you.
-    this.protT = 5;
-    this.deploySelectionOpen = false;
+    // Keep the spawn shield paused until the player actually deploys.
+    this.protT = o.awaitingSpawn ? 0 : 5;
+    this.awaitingSpawn = !!o.awaitingSpawn;
+    this.deploySelectionOpen = this.awaitingSpawn;
     this.pl = new Unit(name, this.scene, { x: sx, z: sz, hd, player: true, camo: o.camo, loadout: o.loadout, team: this.playerTeam });
     if (this.networkMode) {
       const opponentRole = this.networkRole === 'host' ? 'guest' : 'host';
@@ -216,6 +218,13 @@ export class Battle {
     this.pl.onDebris = (d) => this.fx.addDebris(d);
     this.units = [this.pl, ...(this.remotePlayer ? [this.remotePlayer] : []), ...survivors];
     for (const u of survivors) if (!u.g.parent) this.scene.add(u.g);
+    if (this.awaitingSpawn) {
+      // This hidden placeholder lets the camera/HUD and AI simulation initialise,
+      // but it is not a live player vehicle and is never sent to the other client.
+      this.pl.alive = false;
+      this.pl.sAlive = false;
+      this.pl.g.visible = false;
+    }
     this.shells = []; this.enemyAANotified = false;
     if (!o.keepWave) {
       this.aiPool = this.makeGroundAIPool(name);
@@ -270,6 +279,109 @@ export class Battle {
     this.active = true; this.hc.t = 99; $('hitcam').style.display = 'none'; $('fullmap').style.display = 'none'; $('over').style.display = 'none';
     this.say(V.plane ? (airSpawn === 'ground' ? 'Runway start – W to accelerate, pull up to take off' : airSpawn === 'bomber' ? 'High bomber spawn – mouse to steer, W/S throttle' : 'Air spawn – mouse to steer, W/S throttle') : V.heli ? 'W/S fly, A/D turn, E/Q climb' : 'Battle started', 2);
   }
+  deployPlayer(name, o = {}) {
+    if (!this.networkMode || !this.active || !VEH[name] || !this.pl || !Array.isArray(this.units)) return false;
+
+    const oldPlayer = this.pl;
+    const V = VEH[name];
+    const sp = this.playerSpawn(o.spawn || 1);
+    this.enemySpawnPoint = this.enemySpawn((sp.id || 1) - 1);
+    this.friendlySpawnPoint = { x: sp.x, z: sp.z };
+    const ownSpawn = this.playerTeam === 1 ? this.enemySpawnPoint : sp;
+    const rw = this.playerTeam === 1 ? enemyRunway() : runway();
+    let sx = ownSpawn.x, sz = ownSpawn.z;
+    let hd = this.playerTeam === 1 ? -Math.PI / 2 : Math.PI / 2;
+
+    const requestedAirSpawn = o.airSpawn || 'air';
+    const airSpawn = requestedAirSpawn === 'bomber' && !isBomberAircraft(name) ? 'air' : requestedAirSpawn;
+    if (V.plane) {
+      if (airSpawn === 'ground' && rw) {
+        sx = rw.x - Math.sin(rw.hd) * rw.len * .32;
+        sz = rw.z - Math.cos(rw.hd) * rw.len * .32;
+        hd = rw.hd;
+      } else {
+        sx = (this.playerTeam === 1 ? 1 : -1) * Math.min(850, AIR * .48);
+        sz = 0;
+        hd = this.playerTeam === 1 ? -Math.PI / 2 : Math.PI / 2;
+      }
+    }
+
+    const player = new Unit(name, this.scene, {
+      x: sx, z: sz, hd, player: true, camo: o.camo, loadout: o.loadout, team: this.playerTeam
+    });
+    player.networkId = 'player-' + this.networkRole;
+    player.onDebris = (debris) => this.fx.addDebris(debris);
+    if (V.plane) {
+      if (airSpawn === 'ground' && rw) {
+        player.landed = true;
+        player.gearDown = true;
+        player.thr = 0;
+        player.spd = 0;
+        player.y = hf(sx, sz);
+        player.vel.set(0, 0, 0);
+      } else {
+        player.landed = false;
+        player.gearDown = true;
+        player.thr = .8;
+        player.y = hf(sx, sz) + (airSpawn === 'bomber' ? 760 : 300);
+      }
+      player.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hd);
+      player.hd = hd;
+      player.place();
+    }
+
+    const otherUnits = this.units.filter((unit) => unit !== oldPlayer);
+    if (oldPlayer.g) this.scene.remove(oldPlayer.g);
+    this.pl = player;
+    this.units = [player, ...otherUnits];
+
+    this.playerSpawnPoint = this.mode === 'ground'
+      ? { x: ownSpawn.x, z: ownSpawn.z }
+      : { x: sx, z: sz };
+    this.playerVehiclesRemaining = Number.isFinite(o.playerVehiclesRemaining)
+      ? Math.max(1, o.playerVehiclesRemaining)
+      : (this.playerVehiclesRemaining || 1);
+
+    this.networkSpawnId = (Number(this.networkSpawnId) || 0) + 1;
+    this.networkDamageSeq = 0;
+    this.lastNetworkDamageSeq = 0;
+    this.lastNetworkDamageSourceSpawnId = null;
+    this.networkStateTimer = 0;
+    this.protT = 5;
+    this.awaitingSpawn = false;
+    this.deploySelectionOpen = false;
+    this.over = false;
+    this.kc = null;
+    this.planeDeathT = null;
+    this.killer = null;
+    this.killR = null;
+    this.repairing = false;
+    this.repT = 0;
+    this.ext = 0;
+    this.resT = 0;
+    this.svcT = 0;
+    this.K = Object.create(null);
+    if (this.mouse) this.mouse.l = 0;
+    this.ay = player.hd;
+    this.cpn = V.plane ? 0 : .05;
+    this.zoom = false;
+    this.full = false;
+    this.prevP.set(player.x, player.y, player.z);
+    this.plVel.set(0, 0, 0);
+    this.hudT = 0;
+    this.active = true;
+    this.hc.t = 99;
+    $('kcam').style.display = 'none';
+    $('hitcam').style.display = 'none';
+    $('fullmap').style.display = 'none';
+    $('over').style.display = 'none';
+    document.body.classList.remove('killcam', 'deploy-open');
+    this.say(V.plane
+      ? (airSpawn === 'ground' ? 'Runway start – W to accelerate, pull up to take off' : airSpawn === 'bomber' ? 'High bomber spawn – mouse to steer, W/S throttle' : 'Air spawn – mouse to steer, W/S throttle')
+      : V.heli ? 'W/S fly, A/D turn, E/Q climb' : 'Battle started', 2);
+    return true;
+  }
+
   clear() {
     if (this.units) for (const u of this.units) this.scene.remove(u.g);
     this.remotePlayer = null;
@@ -443,14 +555,14 @@ export class Battle {
       else if (this.teamTickets[enemyTeam] <= 0) this.finishBattle('VICTORY', 'The enemy team ran out of tickets.');
     }
   }
-  stop() { engineOff(); this.active = false; this.deploySelectionOpen = false; this.networkMode = false; this.networkSend = null; this.remotePlayer = null; this.pendingAIBotSpawns = []; this.pendingAIBotSpawnTimer = 0; try { document.exitPointerLock(); } catch (_) {} }
+  stop() { engineOff(); this.active = false; this.deploySelectionOpen = false; this.awaitingSpawn = false; this.networkMode = false; this.networkSend = null; this.remotePlayer = null; this.pendingAIBotSpawns = []; this.pendingAIBotSpawnTimer = 0; try { document.exitPointerLock(); } catch (_) {} }
 
   // ───────────── input ─────────────
   bindInput() {
     const cvs = this.RN.domElement;
     addEventListener('keydown', (e) => {
       if (!this.active) return;
-      if (this.deploySelectionOpen) { this.K = Object.create(null); return; }
+      if (this.deploySelectionOpen || this.awaitingSpawn) { this.K = Object.create(null); return; }
       const k = e.key.toLowerCase(); this.K[k] = true; if (e.code === 'ControlLeft' || e.code === 'ControlRight') this.K.ctrl = true;
       if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault();
       if (k === ' ' && this.kc && !this.over) { this.endKillcam(); return; }
@@ -473,7 +585,7 @@ export class Battle {
     addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); this.K[k] = false; if (k === 'f') this.fHold = null; if (e.code.startsWith('Control')) this.K.ctrl = false; });
     addEventListener('blur', () => { this.K = {}; this.mouse.l = 0; });
     cvs.addEventListener('mousedown', (e) => {
-      if (!this.active || this.deploySelectionOpen) return;
+      if (!this.active || this.deploySelectionOpen || this.awaitingSpawn) return;
       if (this.over) { this.onDeath && this.onDeath(); return; }
       if (document.pointerLockElement !== cvs) { try { cvs.requestPointerLock(); } catch (_) {} return; }
       if (e.button === 0) this.mouse.l = 1; if (e.button === 2) this.zoom = !this.zoom; if (e.button === 1) this.K.ctrl = true;
@@ -487,7 +599,7 @@ export class Battle {
       this.cpn = clamp(this.cpn - e.movementY * s, pl ? -1.4 : -.45, pl ? 1.4 : .75);
     });
     addEventListener('wheel', (e) => { if (this.active && this.kc && this.kc.cp) { this.kc.dist = clamp(this.kc.dist * (1 + e.deltaY * .001), 4, 40); return; } if (this.active && !this.pl.air) this.zoom = e.deltaY < 0; });
-    document.addEventListener('pointerlockchange', () => { if (this.active && !document.pointerLockElement && !this.over && !this.deploySelectionOpen && this.onPause) this.onPause(); });
+    document.addEventListener('pointerlockchange', () => { if (this.active && !document.pointerLockElement && !this.over && !this.deploySelectionOpen && !this.awaitingSpawn && this.onPause) this.onPause(); });
   }
   extinguish() {
     const p = this.pl; if (!(p.fire > 0) || this.ext > 0) return;
@@ -757,7 +869,7 @@ export class Battle {
   }
   finishBattle(result, reason) {
     if (this.over) return;
-    this.over = true; this.deploySelectionOpen = false; document.body.classList.remove('deploy-open'); this.result = result; this.endReason = reason || '';
+    this.over = true; this.deploySelectionOpen = false; this.awaitingSpawn = false; document.body.classList.remove('deploy-open'); this.result = result; this.endReason = reason || '';
     document.body.classList.remove('killcam'); $('kcam').style.display = 'none'; $('hitcam').style.display = 'none';
     try { document.exitPointerLock(); } catch (_) {}
     this.showOver(true);
@@ -1497,6 +1609,7 @@ export class Battle {
     if (packet.type === 'battle-end' || packet.type === 'end') {
       this.over = true;
       this.deploySelectionOpen = false;
+      this.awaitingSpawn = false;
       document.body.classList.remove('deploy-open');
       this.result = 'BATTLE ENDED';
       this.endReason = String(packet.reason || 'The other player left the battle.').slice(0, 100);
@@ -1504,7 +1617,7 @@ export class Battle {
     }
   }
   sendLocalNetworkState(dt) {
-    if (!this.networkMode || !this.pl || this.over) return;
+    if (!this.networkMode || !this.pl || this.over || this.awaitingSpawn) return;
     this.networkStateTimer -= dt;
     if (this.networkStateTimer > 0) return;
     this.networkStateTimer = 0.11;
@@ -1825,10 +1938,10 @@ export class Battle {
     this.stepHitcam(dt);
 
     this.RN.setScissorTest(false); this.RN.setViewport(0, 0, vw, vh);
-    const showPlayerModel = !sniper && !p.exploded;
+    const showPlayerModel = !sniper && !p.exploded && p.alive && !this.awaitingSpawn;
     p.g.visible = showPlayerModel;
     this.RN.render(this.scene, this.cam);
-    p.g.visible = !p.exploded;
+    p.g.visible = !p.exploded && p.alive && !this.awaitingSpawn;
     if (!this.kc && $('hitcam').style.display !== 'none' && this.hc.rep) {
       const r = $('hcview').getBoundingClientRect(), cr = this.RN.domElement.getBoundingClientRect();
       const x = r.left - cr.left, y = cr.bottom - r.bottom;
