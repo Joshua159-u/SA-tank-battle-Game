@@ -58,7 +58,7 @@ export class Battle {
     this.cam = new THREE.PerspectiveCamera(60, 1, .2, 5000);
     this.fx = new FX(sc);
     this.RC = new THREE.Raycaster();
-    this.K = {}; this.mouse = { l: 0, r: 0 }; this.ay = 0; this.cpn = .05; this.zoom = false;
+    this.K = {}; this.mouse = { l: 0, r: 0 }; this.ay = 0; this.cpn = 0; this.zoom = false;
     this.hc = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(40, 1.6, .05, 100), t: 99 };
     this.hc.scene.background = new THREE.Color(0x3a4e62);
     this.hc.scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 3.2), new THREE.AmbientLight(0xffffff, 1.2)); const hl = new THREE.DirectionalLight(0xffffff, 2.6); hl.position.set(4, 8, 3); this.hc.scene.add(hl); const hl2 = new THREE.DirectionalLight(0xffffff, 1.6); hl2.position.set(-5, 4, -6); this.hc.scene.add(hl2);
@@ -329,7 +329,7 @@ export class Battle {
         }
       }
     }
-    this.ay = this.pl.hd; this.cpn = V.plane ? 0 : .05; this.zoom = false; this.full = false;
+    this.ay = this.pl.hd; this.cpn = 0; this.zoom = false; this.full = false;
     this.spawnT = 6; this.flash = null; this.flashT = 0; this.over = false; this.deadT = 0; this.result = null; this.endReason = '';
     this.kc = null; this.planeDeathT = null; this.killer = null; this.killR = null; document.body.classList.remove('killcam'); $('kcam').style.display = 'none';
     this.repairing = false; this.repT = 0; this.ext = 0; this.resT = 0; this.prevP = new THREE.Vector3(this.pl.x, this.pl.y, this.pl.z); this.plVel = new THREE.Vector3();
