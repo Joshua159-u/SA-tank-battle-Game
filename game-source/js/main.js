@@ -747,7 +747,22 @@ function beginMapIntro() {
 function openDeploy() {
   engineOff();
   dSpawn = SPAWNS[0]?.id || 1; // always start on a marked west-side spawn; never choose a random position
-  mode = 'deploy'; body.className = 'deploy'; $('infoRestore').style.display = 'none';
+  const keepBattleRunning = !!(battle.networkMode && match && match.started);
+  if (keepBattleRunning) {
+    // Keep the real multiplayer simulation and renderer running behind the vehicle selector.
+    battle.deploySelectionOpen = true;
+    battle.over = false;
+    battle.kc = null;
+    battle.K = Object.create(null);
+    if (battle.mouse) battle.mouse.l = 0;
+    try { document.exitPointerLock(); } catch (_) {}
+    mode = 'battle';
+    body.className = 'battle deploy-open';
+  } else {
+    mode = 'deploy';
+    body.className = 'deploy';
+  }
+  $('infoRestore').style.display = 'none';
   const avail = S.preset.slots.filter((n) => n && !dead.has(n));
   if (!avail.length) return toHangar();
   if (!dSel || dead.has(dSel) || !S.preset.slots.includes(dSel)) dSel = sel && avail.includes(sel) ? sel : avail[0];
@@ -760,7 +775,7 @@ function renderDeploy() {
   const ld = N.load[dSel] = N.load[dSel] && N.load[dSel].length === list.length ? N.load[dSel] : list.map((a) => a.c);
   const cap = list.reduce((a, b) => a + b.c, 0), used = ld.reduce((a, b) => a + b, 0);
   $('dLoad').innerHTML = list.map((a, i) => '<div class="ld"><span>' + a.n + '</span><button class="pb" data-a="' + i + '" data-d="-1">−</button><b>' + ld[i] + '</b><button class="pb" data-a="' + i + '" data-d="1">+</button></div>').join('') + '<div style="color:#9fb0c0">Rack space: ' + used + ' / ' + cap + '</div>';
-  const live = match && match.started;
+  const live = !!(match && match.started && match.deployed !== false);
   // Every new match already has its random map loaded during the 10-second map intro.
   // Keep the selector hidden so vehicle changes and ammo edits cannot reroll the map.
   $('dMapSel').style.display = 'none';
@@ -969,7 +984,12 @@ $('dGo').onclick = () => {
     playerVehiclesRemaining: S.preset.slots.filter((n) => n && !dead.has(n)).length,
     loadout: S.N.load[dSel], spawn: dSpawn, airSpawn: dAirSpawn, map: battle.mapId
   });
-  if (started && match) match.started = true;
+  if (started && match) {
+    match.started = true;
+    match.deployed = true;
+    battle.deploySelectionOpen = false;
+    document.body.classList.remove('deploy-open');
+  }
 };
 
 const battleMode = (n, test) => {
@@ -1085,6 +1105,7 @@ function enterMultiplayerBattle(payload = {}) {
   match = {
     preset: S.N.cur,
     started: true,
+    deployed: false,
     rules: 'realistic',
     mapId,
     multiplayer: multiplayerOptions
@@ -1115,7 +1136,8 @@ function enterMultiplayerBattle(payload = {}) {
     $('over').style.display = 'none';
     $('deploy').style.display = 'none';
     $('fullmap').style.display = 'none';
-    try { RN.domElement.requestPointerLock(); } catch (_) {}
+    // Enter the live world first, then choose the first vehicle on each client.
+    // The selection panel is an overlay; the battlefield keeps simulating behind it.
     battle.sendNetworkPacket({
       type: 'battle-player-init',
       role,
@@ -1123,6 +1145,7 @@ function enterMultiplayerBattle(payload = {}) {
       vehicleName: localVehicle,
       spawnId: battle.networkSpawnId
     });
+    openDeploy();
   } catch (error) {
     console.error('Could not start multiplayer Battle:', error);
     try { battle.stop(); battle.clear(); } catch (cleanupError) { console.warn('Battle cleanup failed:', cleanupError); }
@@ -1134,6 +1157,7 @@ function enterMultiplayerBattle(payload = {}) {
 
 function leaveMultiplayerBattle() {
   if (!battle.networkMode || (mode !== 'battle' && mode !== 'deploy')) return;
+  bank();
   multiplayer.endMatch();
   battle.stop();
   battle.clear();
@@ -1234,7 +1258,7 @@ battle.onDeath = () => {
     battle.result = 'DEFEAT'; battle.endReason = 'Your team has run out of vehicles.'; battle.showOver(true);
   } else battle.showOver(true); // nothing left to spawn in: final results, then back to the hangar
 };
-battle.onPause = () => { if (mode === 'battle' && !battle.over) $('pause').style.display = 'flex'; };
+battle.onPause = () => { if (mode === 'battle' && !battle.over && !battle.deploySelectionOpen) $('pause').style.display = 'flex'; };
 $('pResume').onclick = () => { $('pause').style.display = 'none'; try { RN.domElement.requestPointerLock(); } catch (_) {} };
 $('pHangar').onclick = () => toHangar();
 $('oNext').onclick = () => battle.onDeath();
@@ -1258,10 +1282,12 @@ function toHangar() {
   display(sel || S.preset.slots.find(Boolean));
 }
 function bank() {
-  if (battle.networkMode || battle.test || !battle.earnSL && !battle.earnRP) return;
+  if (battle.test || !battle.earnSL && !battle.earnRP) return;
   const nat = VEH[battle.pl.name].nat;
   S.sl += battle.earnSL; S.xp += battle.earnRP; S.addRP(nat, battle.earnRP); S.save();
-  const msg = 'You earned ' + fmt(battle.earnSL) + ' SL and ' + fmt(battle.earnRP) + ' RP (' + battle.kills + ' kills, wave ' + battle.wave + ').';
+  const msg = battle.networkMode
+    ? 'You earned ' + fmt(battle.earnSL) + ' SL and ' + fmt(battle.earnRP) + ' RP (' + battle.kills + ' multiplayer kills).'
+    : 'You earned ' + fmt(battle.earnSL) + ' SL and ' + fmt(battle.earnRP) + ' RP (' + battle.kills + ' kills, wave ' + battle.wave + ').';
   battle.earnSL = 0; battle.earnRP = 0;
   setTimeout(() => flash({ title: 'Battle results', text: msg }), 50);
 }
