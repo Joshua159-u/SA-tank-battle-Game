@@ -2301,3 +2301,137 @@ body.battle #mpPanel {
 @media (max-width: 520px) {
   .air-spawn-buttons button { flex-basis: 110px; }
 }
+
+
+/* Shared multiplayer free-drive screen */
+#mpFreePlayScreen {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  overflow: hidden;
+  color: #eef3f6;
+  background: #101820;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+#mpFreePlayScreen[hidden] { display: none !important; }
+body.mp-freeplay #mpFreePlayScreen { display: block; }
+body.mp-freeplay > #gl,
+body.mp-freeplay > .hg,
+body.mp-freeplay #deploy,
+body.mp-freeplay #tree,
+body.mp-freeplay #presetMenu,
+body.mp-freeplay #menu,
+body.mp-freeplay #insp,
+body.mp-freeplay #tip,
+body.mp-freeplay #xh,
+body.mp-freeplay #infoRestore,
+body.mp-freeplay #pause,
+body.mp-freeplay #over { display: none !important; }
+body.mp-freeplay #mpRoot {
+  display: block !important;
+  position: fixed;
+  right: 14px;
+  bottom: 18px;
+  z-index: 120;
+}
+body.mp-freeplay #mpDock {
+  position: static;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+body.mp-freeplay #mpBattleControls,
+body.mp-freeplay .mp-panel { display: none !important; }
+#mpFreePlayCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mp-freeplay-head {
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  pointer-events: none;
+  text-shadow: 0 2px 8px #000;
+}
+.mp-freeplay-head > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.mp-freeplay-head span {
+  color: #e0bb71;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .18em;
+}
+.mp-freeplay-head b {
+  font-size: clamp(18px, 3vw, 27px);
+  letter-spacing: .06em;
+}
+.mp-freeplay-head small {
+  color: #c4d0d9;
+  font-size: 10px;
+}
+.mp-freeplay-live {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid #607b68;
+  border-radius: 20px;
+  color: #d8f4df;
+  background: #17251dcc;
+  font-size: 10px;
+}
+.mp-freeplay-live i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #78d58a;
+  box-shadow: 0 0 8px #78d58a;
+}
+.mp-freeplay-footer {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  max-width: calc(100vw - 250px);
+  padding: 8px 14px;
+  border: 1px solid #50606b;
+  border-radius: 6px;
+  color: #f2f5f7;
+  background: #101820dd;
+  box-shadow: 0 4px 18px #0008;
+  text-align: center;
+  font-size: 11px;
+  pointer-events: none;
+}
+.mp-freeplay-footer kbd {
+  display: inline-block;
+  min-width: 19px;
+  padding: 2px 4px;
+  border: 1px solid #82909a;
+  border-radius: 3px;
+  color: #fff;
+  background: #344450;
+  font-weight: 800;
+}
+.mp-freeplay-footer small { color: #b8c4cd; font-size: 9px; }
+@media (max-width: 520px) {
+  body.mp-freeplay #mpRoot { right: 8px; bottom: 8px; }
+  .mp-freeplay-head { top: 10px; left: 10px; right: 10px; }
+  .mp-freeplay-footer { bottom: 58px; max-width: calc(100vw - 20px); font-size: 10px; }
+}
