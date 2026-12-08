@@ -310,7 +310,12 @@ export class Unit {
         const want = off > .04 ? Math.atan2(-t.x, Math.max(.05, t.y)) * Math.min(1, off / .25) : 0;
         const lUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q), lRight = new THREE.Vector3(-1, 0, 0).applyQuaternion(this.q);
         const curBank = Math.atan2(-lRight.y, lUp.y);
-        roll = clamp((want * (off > .04 ? 1 : 0) - (off < .25 ? curBank * .5 : 0)) * 3, -2.4, 2.4) + (inp.roll || 0) * 2.2;
+        const manualRoll = clamp(Number(inp.roll) || 0, -1, 1);
+        // Manual A/D input takes full control of the roll axis, so the mouse-flight
+        // instructor cannot level the wings halfway through a deliberate roll.
+        roll = Math.abs(manualRoll) > .01
+          ? manualRoll * 3.4
+          : clamp((want * (off > .04 ? 1 : 0) - (off < .25 ? curBank * .5 : 0)) * 3, -2.4, 2.4);
         pitch = -clamp(Math.atan2(t.y, t.z) * 2.2, -1, 1) * Math.min(1, sp / (stall * 1.4));
         yaw = clamp(Math.atan2(t.x, t.z) * 1.2, -.35, .35) + (inp.yaw || 0) * .4;
       } else { roll = 1.6; pitch = .4; }
