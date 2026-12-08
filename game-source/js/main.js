@@ -891,6 +891,7 @@ function renderDeploy() {
       const context = mapCanvas.getContext('2d');
       context.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
       context.drawImage(overview, 0, 0, mapCanvas.width, mapCanvas.height);
+      $('dSpawnTxt').style.display = 'none';
       mapCanvas.style.cursor = 'pointer';
       drawSpawns();
     }).catch((error) => {
@@ -900,6 +901,7 @@ function renderDeploy() {
       deployCameraView = { centerX: 0, centerZ: 0, span: MAP_SPAN };
       deployCameraWide = false;
       drawFull(g, battle.mapImg, { x: -35 + 12, z: -30 + 12, hd: .78 }, live ? battle.units.filter((u) => u.team && u.alive) : [], live ? battle.wave : 0, battle.caps);
+      $('dSpawnTxt').style.display = 'none';
       mapCanvas.style.cursor = 'pointer';
       drawSpawns();
     });
