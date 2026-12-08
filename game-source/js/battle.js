@@ -2164,7 +2164,7 @@ export class Battle {
       }
     }
     // death
-    if (!p.alive && !this.over && !this.deploySelectionOpen) {
+    if (!p.alive && !this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
       if (p.air === 'plane') {
         if (this.planeDeathT == null) this.startKillcam();
         else {
