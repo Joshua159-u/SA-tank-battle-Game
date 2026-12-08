@@ -566,13 +566,28 @@ export class Battle {
   bindInput() {
     const cvs = this.RN.domElement;
     cvs.tabIndex = 0;
+    cvs.style.touchAction = 'none';
+    const codeKeys = {
+      KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd',
+      ArrowUp: 'arrowup', ArrowDown: 'arrowdown',
+      ArrowLeft: 'arrowleft', ArrowRight: 'arrowright',
+      Space: ' '
+    };
+    const keyName = (e) => codeKeys[e.code] || String(e.key || '').toLowerCase();
+
+    // Capture controls at the window level so focus on a hidden deploy button
+    // cannot prevent the battle from receiving keyboard input.
     addEventListener('keydown', (e) => {
       if (!this.active) return;
-      if (this.deploySelectionOpen || this.awaitingSpawn) { this.K = Object.create(null); return; }
-      const codeKeys = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
-      const k = codeKeys[e.code] || String(e.key || '').toLowerCase();
-      this.K[k] = true; if (e.code === 'ControlLeft' || e.code === 'ControlRight') this.K.ctrl = true;
-      if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault();
+      if (this.deploySelectionOpen || this.awaitingSpawn) {
+        this.K = Object.create(null);
+        return;
+      }
+      const k = keyName(e);
+      if (!k) return;
+      this.K[k] = true;
+      if (e.code === 'ControlLeft' || e.code === 'ControlRight' || k === 'control') this.K.ctrl = true;
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
       if (k === ' ' && this.kc && !this.over) { this.endKillcam(); return; }
       if (e.repeat) return;
       if ('1234'.includes(k) && k.length === 1) { const r = this.pl.select(+k - 1); if (typeof r === 'string') this.say(r); else if (r) this.say('Loading ' + this.pl.ammo[+k - 1].n); }
@@ -581,7 +596,6 @@ export class Battle {
       if (k === 'v' && this.networkMode) this.sendNetworkTag();
       if (k === 'm') { this.full = !this.full; $('fullmap').style.display = this.full ? 'flex' : 'none'; }
       if (k === 'shift' || k === 'z') this.zoom = !this.zoom;
-      // F starts a repair. While repairing, hold F for 3 seconds to stop it.
       if (k === 'f') {
         if (this.pl.air && !airService(this.pl)) this.say('Return to your own airfield and land to repair');
         else if (!this.repairing) { if (this.pl.needsRepair() && this.pl.alive) { this.repairing = true; this.repT = 0; this.fHold = null; } else this.say('Nothing to repair'); }
@@ -589,29 +603,75 @@ export class Battle {
       }
       if (k === '6' || k === 'x') this.extinguish();
       if (k === 'enter' && this.over) this.onDeath && this.onDeath();
-    });
+    }, true);
     addEventListener('keyup', (e) => {
-      const codeKeys = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
-      const k = codeKeys[e.code] || String(e.key || '').toLowerCase();
-      this.K[k] = false; if (k === 'f') this.fHold = null; if (e.code.startsWith('Control')) this.K.ctrl = false;
+      const k = keyName(e);
+      this.K[k] = false;
+      if (k === 'f') this.fHold = null;
+      if (e.code && e.code.startsWith('Control')) this.K.ctrl = false;
+    }, true);
+    addEventListener('blur', () => {
+      this.K = Object.create(null);
+      this.mouse.l = 0;
+      this.lastPointerPosition = null;
     });
-    addEventListener('blur', () => { this.K = {}; this.mouse.l = 0; });
-    cvs.addEventListener('mousedown', (e) => {
+
+    const requestLock = () => {
+      try {
+        const request = cvs.requestPointerLock();
+        if (request && typeof request.catch === 'function') request.catch(() => {});
+      } catch (_) {}
+    };
+
+    // Pointer-lock is preferred, but never required: aiming and firing also work
+    // with the normal cursor on browsers that refuse pointer-lock.
+    cvs.addEventListener('pointerdown', (e) => {
       if (!this.active || this.deploySelectionOpen || this.awaitingSpawn) return;
       if (this.over) { this.onDeath && this.onDeath(); return; }
-      if (document.pointerLockElement !== cvs) { try { cvs.requestPointerLock(); } catch (_) {} return; }
-      if (e.button === 0) this.mouse.l = 1; if (e.button === 2) this.zoom = !this.zoom; if (e.button === 1) this.K.ctrl = true;
+      try { cvs.focus({ preventScroll: true }); } catch (_) { try { cvs.focus(); } catch (_) {} }
+      if (e.button === 0) this.mouse.l = 1;
+      if (e.button === 2) this.zoom = !this.zoom;
+      if (e.button === 1) this.K.ctrl = true;
+      if (document.pointerLockElement !== cvs) requestLock();
     });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.l = 0; if (e.button === 1) this.K.ctrl = false; });
-    addEventListener('mousemove', (e) => {
-      if (this.active && this.kc && this.kc.cp && (document.pointerLockElement === cvs || e.buttons)) { const K0 = this.kc; K0.yaw -= e.movementX * .005; K0.pit = clamp(K0.pit + e.movementY * .004, .08, 1.45); return; }
-      if (!this.active || document.pointerLockElement !== cvs) return;
-      const s = this.zoom ? .0009 : .0028; this.ay -= e.movementX * s;
-      const pl = this.pl && this.pl.air === 'plane';
-      this.cpn = clamp(this.cpn - e.movementY * s, pl ? -1.4 : -.45, pl ? 1.4 : .75);
+    addEventListener('pointerup', (e) => {
+      if (e.button === 0) this.mouse.l = 0;
+      if (e.button === 1) this.K.ctrl = false;
     });
-    addEventListener('wheel', (e) => { if (this.active && this.kc && this.kc.cp) { this.kc.dist = clamp(this.kc.dist * (1 + e.deltaY * .001), 4, 40); return; } if (this.active && !this.pl.air) this.zoom = e.deltaY < 0; });
-    document.addEventListener('pointerlockchange', () => { if (this.active && !document.pointerLockElement && !this.over && !this.deploySelectionOpen && !this.awaitingSpawn && this.onPause) this.onPause(); });
+    cvs.addEventListener('pointermove', (e) => {
+      if (!this.active || this.deploySelectionOpen || this.awaitingSpawn) return;
+      if (this.kc && this.kc.cp) {
+        if (document.pointerLockElement === cvs || e.buttons) {
+          const K0 = this.kc;
+          K0.yaw -= (e.movementX || 0) * .005;
+          K0.pit = clamp(K0.pit + (e.movementY || 0) * .004, .08, 1.45);
+        }
+        return;
+      }
+      let dx = e.movementX || 0, dy = e.movementY || 0;
+      if (document.pointerLockElement !== cvs) {
+        const previous = this.lastPointerPosition;
+        this.lastPointerPosition = { x: e.clientX, y: e.clientY };
+        if (!previous) return;
+        dx = e.clientX - previous.x;
+        dy = e.clientY - previous.y;
+      } else {
+        this.lastPointerPosition = null;
+      }
+      const scale = this.zoom ? .0009 : .0028;
+      this.ay -= dx * scale;
+      const plane = this.pl && this.pl.air === 'plane';
+      this.cpn = clamp(this.cpn - dy * scale, plane ? -1.4 : -.45, plane ? 1.4 : .75);
+    });
+    addEventListener('wheel', (e) => {
+      if (!this.active) return;
+      if (this.kc && this.kc.cp) { this.kc.dist = clamp(this.kc.dist * (1 + e.deltaY * .001), 4, 40); return; }
+      if (this.pl && !this.pl.air) this.zoom = e.deltaY < 0;
+    }, { passive: true });
+    document.addEventListener('pointerlockchange', () => {
+      this.lastPointerPosition = null;
+      if (this.active && !document.pointerLockElement && !this.over && !this.deploySelectionOpen && !this.awaitingSpawn && this.onPause) this.onPause();
+    });
   }
   extinguish() {
     const p = this.pl; if (!(p.fire > 0) || this.ext > 0) return;
@@ -1082,8 +1142,20 @@ export class Battle {
     if (e.ai.air) return this.aiAir(e, dt);
     const A = e.ai;
     const targets = this.units.filter((u) => u !== e && !u.networkPlayer && u.alive && (u.team || 0) !== (e.team || 0) && !u.air);
-    if (!targets.length) return inp;
     targets.sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z));
+    if (!targets.length) {
+      // Keep opening bots active while the opposite side's queued vehicles are
+      // still being built. They advance toward the opposing deployment lane.
+      const point = A.spawnTarget || (e.team === this.playerTeam ? this.enemySpawnPoint : this.friendlySpawnPoint) || this.playerSpawnPoint;
+      if (!point) return inp;
+      const dx = point.x - e.x, dz = point.z - e.z;
+      const distance = Math.hypot(dx, dz);
+      const heading = this.groundRouteHeading(e, point.x, point.z);
+      const error = wrapA(heading - e.hd);
+      let throttle = distance > 12 ? 1 : 0;
+      if (throttle > 0 && Math.abs(error) > 1.2) throttle = .35;
+      return { thr: throttle, steer: clamp(error * 2, -1, 1), brake: false };
+    }
     const p = targets[0];
     const eyeE = new THREE.Vector3(e.x, e.y + (e.spec.m.clr + e.spec.m.H) * .72, e.z);
     const eyeP = new THREE.Vector3(p.x, p.y + (p.spec.m.clr + p.spec.m.H) * .72, p.z);
