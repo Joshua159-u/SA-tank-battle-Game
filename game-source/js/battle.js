@@ -84,6 +84,7 @@ export class Battle {
     this.networkAISentCount = 0;
     this.networkAIReceivedCount = 0;
     this.networkAIReceivedAt = 0;
+    this.networkAIMirrorRepairs = 0;
     this.networkAISendFailed = false;
     this.networkAIDamageSequence = 0;
     this.networkAIDamageSequences = Object.create(null);
@@ -141,6 +142,7 @@ export class Battle {
     this.networkAISentCount = 0;
     this.networkAIReceivedCount = 0;
     this.networkAIReceivedAt = 0;
+    this.networkAIMirrorRepairs = 0;
     this.networkAISendFailed = false;
     this.networkAIDamageSequence = 0;
     this.networkAIDamageSequences = Object.create(null);
@@ -1844,13 +1846,30 @@ export class Battle {
     for (const state of packet.bots.slice(0, 40)) {
       if (!state || typeof state.id !== 'string' || !VEH[state.name] || ![state.x,state.y,state.z,state.heading].every(Number.isFinite)) continue;
       seen.add(state.id);
+      const targetTeam = state.team === 1 ? 1 : 0;
+      const targetCamo = Math.max(0, Math.floor(Number(state.camo) || 0));
       let unit = this.networkAIMirrors.get(state.id);
+      // A bot ID can reappear after a rematch or a delayed old snapshot.
+      // Never keep showing an older vehicle model for a newer authoritative state.
+      const needsRebuild = !!unit && (
+        unit.name !== state.name ||
+        unit.team !== targetTeam ||
+        Math.max(0, Math.floor(Number(unit.camo) || 0)) !== targetCamo ||
+        !this.units.includes(unit)
+      );
+      if (needsRebuild) {
+        this.scene.remove(unit.g);
+        this.units = this.units.filter((item) => item !== unit);
+        this.networkAIMirrors.delete(state.id);
+        this.networkAIMirrorRepairs = (this.networkAIMirrorRepairs || 0) + 1;
+        unit = null;
+      }
       if (!unit) {
-        unit = new Unit(state.name, this.scene, { x: state.x, z: state.z, hd: state.heading, team: state.team === 1 ? 1 : 0, camo: state.camo || 0 });
+        unit = new Unit(state.name, this.scene, { x: state.x, z: state.z, hd: state.heading, team: targetTeam, camo: targetCamo });
         unit.networkPlayer = true; unit.networkAI = true; unit.networkAIId = state.id; unit.y = state.y;
         this.networkAIMirrors.set(state.id, unit); this.units.push(unit);
       }
-      unit.team = state.team === 1 ? 1 : 0;
+      unit.team = targetTeam;
       unit.networkTarget = state;
     }
     for (const [id, unit] of this.networkAIMirrors) {
@@ -2464,7 +2483,7 @@ export class Battle {
         const aiSyncLabel = this.networkRole === 'host'
           ? (this.networkAISendFailed ? ' · AI SEND FAILED' : ' · AI SHARING ' + this.networkAISentCount)
           : (this.networkAIReceivedAt && performance.now() - this.networkAIReceivedAt < 1800
-            ? ' · AI SYNC ' + this.networkAIMirrors.size
+            ? ' · AI SYNC ' + this.networkAIMirrors.size + (this.networkAIMirrorRepairs ? ' · MODEL FIXED ' + this.networkAIMirrorRepairs : '')
             : ' · AI SYNC WAITING');
         $('bscore').textContent = MAP_NAME + ' · 2 PLAYER BATTLE · HOST ' + hostBotsLeft + ' bots / ' + hostVehiclesLeft
           + ' vehicles — GUEST ' + guestBotsLeft + ' bots / ' + guestVehiclesLeft + ' vehicles' + aiSyncLabel;
