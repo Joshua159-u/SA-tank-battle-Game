@@ -1011,7 +1011,7 @@ $('dGo').onclick = () => {
     $('over').style.display = 'none';
     $('deploy').style.display = 'none';
     $('fullmap').style.display = 'none';
-    try { RN.domElement.requestPointerLock(); } catch (_) {}
+    try { RN.domElement.focus({ preventScroll: true }); RN.domElement.requestPointerLock(); } catch (_) {}
 
     const p = battle.pl;
     let quaternion = null;
@@ -1072,7 +1072,7 @@ function startBattle(n, o = {}) {
     body.className = 'battle';
     $('infoRestore').style.display = 'none';
     $('pause').style.display = 'none';
-    try { RN.domElement.requestPointerLock(); } catch (_) {}
+    try { RN.domElement.focus({ preventScroll: true }); RN.domElement.requestPointerLock(); } catch (_) {}
     return true;
   } catch (error) {
     console.error('Could not start Single Player Battle:', error);
@@ -1309,7 +1309,7 @@ battle.onDeath = () => {
   } else battle.showOver(true); // nothing left to spawn in: final results, then back to the hangar
 };
 battle.onPause = () => { if (mode === 'battle' && !battle.over && !battle.deploySelectionOpen) $('pause').style.display = 'flex'; };
-$('pResume').onclick = () => { $('pause').style.display = 'none'; try { RN.domElement.requestPointerLock(); } catch (_) {} };
+$('pResume').onclick = () => { $('pause').style.display = 'none'; try { RN.domElement.focus({ preventScroll: true }); RN.domElement.requestPointerLock(); } catch (_) {} };
 $('pHangar').onclick = () => toHangar();
 $('oNext').onclick = () => battle.onDeath();
 $('oHangar').onclick = () => {
