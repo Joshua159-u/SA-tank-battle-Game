@@ -1096,7 +1096,7 @@ function enterMultiplayerBattle(payload = {}) {
       }
     });
     battle.networkLocalName = ACTIVE_ACCOUNT.displayName;
-    battle.say('2 PLAYER BATTLE · PRESS V TO TAG THE OPPONENT', 2, true);
+    battle.say('2 PLAYER BATTLE · HIT THE OTHER PLAYER TO DEAL DAMAGE · V TO TAG', 2, true);
     mode = 'battle';
     body.className = 'battle';
     $('pause').style.display = 'none';
