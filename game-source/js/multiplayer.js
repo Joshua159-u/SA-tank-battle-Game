@@ -318,11 +318,12 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
   async function loadLobby() {
     const data = await call('get_lobby');
     const previousId = lobby?.id;
+    const previousOpponentRole = lobby?.host_user_id === userId ? 'guest' : 'host';
     lobby = data.lobby || null;
     await ensureMatchChannel();
     renderLobby();
     if (previousId && !lobby) {
-      onMatchMessage?.({ type: 'battle-player-left', reason: 'The other player left the lobby.' });
+      onMatchMessage?.({ type: 'battle-player-left', role: previousOpponentRole, reason: 'The other player left the lobby.' });
       notify('The lobby has been closed.', 'info');
     }
   }
@@ -419,7 +420,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
       }
       if (action === 'leave-lobby') {
         if (matchStarted && matchChannelReady) {
-          await sendMatchMessage({ type: 'battle-player-left', role: userId, reason: 'The other player left the lobby.' }).catch(() => {});
+          await sendMatchMessage({ type: 'battle-player-left', role: lobby.host_user_id === userId ? 'host' : 'guest', reason: 'The other player left the lobby.' }).catch(() => {});
         }
         await call('leave_lobby', { lobby_id: lobby.id });
         lobby = null;
