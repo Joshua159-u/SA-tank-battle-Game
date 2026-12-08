@@ -1983,7 +1983,7 @@ export class Battle {
             index: Math.max(0, Math.floor(Number(raw.index) || 0)),
             lineup,
             nextIndex: clamp(Math.floor(Number(raw.nextIndex) || 0), 0, lineup.length),
-            active: active && active.alive ? active : (current && current.active && current.active.alive ? current.active : null),
+            active: active && active.alive ? active : null,
             respawnAt: Math.max(0, Number(raw.respawnAt) || 0),
             eliminated: !!raw.eliminated,
             initialPending: !!raw.initialPending,
@@ -2066,6 +2066,7 @@ export class Battle {
       unit.sAlive = !!unit.alive;
       const baseId = String(id).split(':')[0];
       let bot = botsById.get(baseId);
+      if (bot && bot.active === unit && !unit.alive) bot.active = null;
       if (!bot && unit.alive) {
         const parts = baseId.split('-');
         const team = parts[0] === '1' ? 1 : 0;
