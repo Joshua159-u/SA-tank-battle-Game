@@ -372,7 +372,7 @@ export class Unit {
     if (!this.alive || this.air === 'plane' || !this.v.muzzle) return;
     const S = this.spec, G = S.gun, tu = this.v.tu;
     this.g.updateMatrixWorld(true);
-    const pivot = new THREE.Vector3(); tu.getWorldPosition(pivot);
+    const pivot = this.v.muzzle.getWorldPosition(new THREE.Vector3());
     const want = Math.atan2(pt.x - pivot.x, pt.z - pivot.z);
     const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
     this.ty += clamp(wrapA(want - this.ty), -rate * dt, rate * dt);
