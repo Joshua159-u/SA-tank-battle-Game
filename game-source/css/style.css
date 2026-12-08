@@ -18,6 +18,7 @@ body.hangar.tree-open #rpanel { display: none; }
 body.inspect #insp { display: block; }
 body.deploy #deploy { display: flex; }
 body.battle #bhud { display: block; }
+body.battle.deploy-open #deploy { display: flex; z-index: 50; }
 
 /* ── top bar ── */
 #top { position: fixed; left: 0; right: 0; top: 0; height: 36px; align-items: center; gap: 4px; padding: 0 8px; background: linear-gradient(#26313bf0, #182029f0); border-bottom: 1px solid rgba(255,255,255,.08); z-index: 5; }
