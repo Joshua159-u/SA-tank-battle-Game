@@ -233,8 +233,10 @@ export class Battle {
           // Multiplayer runs a smaller local AI roster on each device. The same
           // Unit, driving, capture, camera and respawn systems remain in use, but
           // loading fewer detailed models keeps lower-powered computers responsive.
-          const team0Count = this.playerTeam === 0 ? 7 : 8;
-          const team1Count = this.playerTeam === 0 ? 8 : 7;
+          // In multiplayer, each human has seven AI teammates (eight units total per team).
+          // The roster size is identical on host and guest so both clients build matching team counts.
+          const team0Count = this.networkMode ? 7 : (this.playerTeam === 0 ? 7 : 8);
+          const team1Count = this.networkMode ? 7 : (this.playerTeam === 0 ? 8 : 7);
           this.aiBots = {
             0: this.makeAIBotRoster(0, team0Count, this.aiTeamPools[0], this.aiTeamAirPools[0]),
             1: this.makeAIBotRoster(1, team1Count, this.aiTeamPools[1], this.aiTeamAirPools[1])
@@ -2044,7 +2046,10 @@ export class Battle {
         return '<span class="cp' + (owner > 0 ? ' us' : owner < 0 ? ' them' : '') + '" title="' + c.name + '">' + c.id + (c.prog > 0 && c.prog < 1 ? '<i style="width:' + Math.round(c.prog * 100) + '%"></i>' : '') + '</span>';
       }).join('');
       if (this.networkMode) {
-        $('bscore').textContent = MAP_NAME + ' · 2 PLAYER BATTLE · HOST ' + this.networkScores.host + ' — GUEST ' + this.networkScores.guest;
+        const hostBotsLeft = (this.aiBots[0] || []).filter((bot) => !bot.eliminated).length;
+        const guestBotsLeft = (this.aiBots[1] || []).filter((bot) => !bot.eliminated).length;
+        $('bscore').textContent = MAP_NAME + ' · 2 PLAYER BATTLE · HOST ' + this.networkScores.host + ' — GUEST ' + this.networkScores.guest
+          + ' · HOST BOTS ' + hostBotsLeft + ' · GUEST BOTS ' + guestBotsLeft;
       } else if (this.rules === 'realistic' && this.mode === 'ground') {
         const friendly = this.teamNationLabel(this.playerTeam || 0), enemy = this.teamNationLabel(1 - (this.playerTeam || 0));
         const friendlyLeft = Math.max(0, this.friendlyBotVehiclesTotal - this.friendlyBotVehiclesLost) + (this.playerVehiclesRemaining || 1), enemyLeft = Math.max(0, this.enemyTanksTotal - this.enemyTanksLost);
