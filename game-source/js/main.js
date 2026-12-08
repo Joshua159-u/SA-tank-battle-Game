@@ -63,7 +63,7 @@ const multiplayer = initMultiplayer({
   playerName: ACTIVE_ACCOUNT.displayName,
   createStartPayload: () => ({
     mapId: battle.mapId || 'bushveld',
-    vehicleName: sel || S.preset.slots.find(Boolean) || S.N.owned[0] || 'Vehicle'
+    vehicleName: sel || firstMultiplayerVehicle() || 'Vehicle'
   }),
   onStartMatch: enterMultiplayerFreePlay,
   onMatchMessage: handleMultiplayerMessage,
@@ -126,6 +126,18 @@ let mpDriveState = null;
 let mpRemoteState = null;
 let mpDriveKeys = Object.create(null);
 let mpDriveLastBroadcast = 0;
+
+function firstMultiplayerVehicle() {
+  const slots = S.preset && S.preset.slots;
+  if (Array.isArray(slots)) {
+    for (const name of slots) if (name) return name;
+  }
+  const owned = S.N && S.N.owned;
+  if (Array.isArray(owned) && owned.length) return owned[0];
+  return null;
+}
+
+
 
 // ───────────── thumbnails (rendered from the real models) ─────────────
 const thumbs = {};
@@ -968,8 +980,18 @@ function enterMultiplayerFreePlay(payload = {}) {
   const remoteSpawn = role === 'guest'
     ? (SPAWNS[0] || { x: -126, z: 0 })
     : (ENEMY_SPAWNS[0] || { x: 126, z: 0 });
-  const vehicleName = String(sel || S.preset.slots.find(Boolean) || S.N.owned[0] || payload.vehicleName || 'Vehicle').slice(0, 40);
-  const mapName = (MAP_LIST().find((item) => item.id === mapId) || {}).name || mapId;
+  const vehicleName = String(sel || firstMultiplayerVehicle() || payload.vehicleName || 'Vehicle').slice(0, 40);
+  let mapName = mapId;
+  try {
+    const mapCatalog = typeof MAP_LIST === 'function' ? MAP_LIST() : MAP_LIST;
+    if (Array.isArray(mapCatalog)) {
+      for (const item of mapCatalog) {
+        if (item && item.id === mapId) { mapName = item.name || mapId; break; }
+      }
+    }
+  } catch (error) {
+    console.warn('Could not read multiplayer map names:', error);
+  }
 
   mpDriveState = {
     x: Number(localSpawn.x) || 0,
