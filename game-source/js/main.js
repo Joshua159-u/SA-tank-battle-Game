@@ -10,6 +10,7 @@ import { buildVehicle } from './models.js';
 import { Multiplayer3D } from './multiplayer3d.js';
 import { Hangar } from './hangar.js';
 import { Battle } from './battle.js';
+import { createModeSessions } from './mode-sessions.js';
 import { drawFull } from './hud.js';
 
 const $ = (id) => document.getElementById(id);
@@ -121,7 +122,7 @@ function applyGraphicsQuality(level, persist = true) {
 applyGraphicsQuality(graphicsQuality, false);
  if (location.hash === '#debug') { window.__battle = battle; window.__start = (n) => startBattle(n, { test: true }); window.__match = (n) => { match = { preset: S.N.cur, started: true }; dead.clear(); startBattle(n, {}); }; }
 let mode = 'hangar', sel = null, assign = false, catView = null, treeCat = 'army', treeOpen = false;
-const dead = new Set(); let match = null;
+let dead = new Set(); let match = null;
 let mpFreePlayRoot = null;
 let mp3d = null;
 let mpDriveKeys = Object.create(null);
@@ -685,6 +686,7 @@ $('modePicker').onclick = () => {
 };
 $('toBattle').onclick = () => {
   closeBattleModeMenu();
+  activateModeSession('singlePlayer');
   match = { preset: S.N.cur, started: false, rules: selectedBattleRules };
   dead.clear();
   beginMapIntro();
@@ -842,6 +844,30 @@ function renderDeploy() {
   $('dBack').textContent = match && match.started ? 'Leave battle' : 'Back to hangar';
 }
 let dSpawn = 1, dMap = 'auto', dAirSpawn = 'air';
+
+const modeSessions = createModeSessions();
+// The game keeps one shared vehicle/battle engine and one shared deploy UI.
+// Only the active match's session data is swapped when changing modes.
+function saveActiveModeSession() {
+  const session = modeSessions.current();
+  session.match = match;
+  session.dead = dead;
+  session.deploy.selectedVehicle = dSel;
+  session.deploy.spawn = dSpawn;
+  session.deploy.map = dMap;
+  session.deploy.airSpawn = dAirSpawn;
+}
+function activateModeSession(name) {
+  saveActiveModeSession();
+  const session = modeSessions.activate(name);
+  match = session.match;
+  dead = session.dead;
+  dSel = session.deploy.selectedVehicle;
+  dSpawn = session.deploy.spawn;
+  dMap = session.deploy.map;
+  dAirSpawn = session.deploy.airSpawn;
+  return session;
+}
 $('dMapPick').onchange = (e) => { dMap = e.target.value; renderDeploy(); };
 $('dAirSpawn').onclick = (e) => {
   const button = e.target.closest('[data-air-spawn]');
@@ -1127,6 +1153,7 @@ function ensureMultiplayerFreePlayUI() {
 
 function enterMultiplayerFreePlay(payload = {}) {
   if (mode === 'mp-freeplay') return;
+  activateModeSession('multiplayerFreePlay');
   const mapId = typeof payload.mapId === 'string' && payload.mapId ? payload.mapId : (battle.mapId || 'bushveld');
   battle.stop();
   battle.clear();
@@ -1160,6 +1187,7 @@ function enterMultiplayerFreePlay(payload = {}) {
 
 function enterMultiplayerBattle(payload = {}) {
   if (mode === 'battle' && battle.networkMode) return;
+  activateModeSession('multiplayerBattle');
   const role = payload.role === 'guest' ? 'guest' : 'host';
   const localVehicle = multiplayerVehicleForActivePreset() || firstMultiplayerVehicle() || payload.vehicleName || '';
   if (!VEH[localVehicle]) {
@@ -1216,6 +1244,9 @@ function enterMultiplayerBattle(payload = {}) {
   } catch (error) {
     console.error('Could not start multiplayer Battle:', error);
     try { battle.stop(); battle.clear(); } catch (cleanupError) { console.warn('Battle cleanup failed:', cleanupError); }
+    match = null;
+    dead.clear();
+    activateModeSession('singlePlayer');
     mode = 'hangar';
     body.className = 'hangar';
     throw new Error('Battle could not start: ' + (error?.message || String(error)));
@@ -1230,6 +1261,7 @@ function leaveMultiplayerBattle() {
   battle.clear();
   match = null;
   dead.clear();
+  activateModeSession('singlePlayer');
   mode = 'hangar';
   body.className = 'hangar';
   $('deploy').style.display = '';
@@ -1272,6 +1304,7 @@ function leaveMultiplayerFreePlay() {
   }
   battle.stop();
   battle.clear();
+  activateModeSession('singlePlayer');
   mode = 'hangar';
   body.className = 'hangar';
   $('deploy').style.display = '';
