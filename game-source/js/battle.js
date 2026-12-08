@@ -2370,12 +2370,22 @@ export class Battle {
       this.cam.fov += (62 - this.cam.fov) * Math.min(1, dt * 10);
     }
     this.cam.aspect = vw / vh; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
-    // The sight ray is extended to 800 m to match the on-screen range scale (not a projectile trajectory).
-    const ah = this.rayWorld(this.cam.position.clone(), cf, 800, p);
+    // Extend the centre sight ray to 1,200 m so the reticle and ballistic solver share the same range.
+    const ah = this.rayWorld(this.cam.position.clone(), cf, 1200, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
       // The player gun follows the camera centre line, not the first nearby surface hit.
-      if (!p.air || p.air === 'heli') p.aim(this.aimPt, dt, cf);
+      if (!p.air || p.air === 'heli') {
+        const aimAmmo = p.curAmmo ? p.curAmmo() : p.ammo[p.loaded];
+        const aimShell = aimAmmo && SHELL[aimAmmo.t];
+        const aimGravity = !aimShell || aimShell.guided || aimShell.mortar
+          ? 0
+          : aimShell.rocket ? 9.81 * .3 : 9.81;
+        const ballistic = aimShell && aimGravity > 0
+          ? { target: this.aimPt, speed: aimShell.v, gravity: aimGravity }
+          : null;
+        p.aim(this.aimPt, dt, cf, ballistic);
+      }
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
       if (K.ctrl) { const s = p.tryFireSec(); if (s) { this.addShell(s); this.say(s.a.n + ' away'); } }
