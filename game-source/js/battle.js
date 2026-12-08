@@ -2644,15 +2644,15 @@ export class Battle {
       o.fillStyle = '#fff'; o.fillRect(cx - 1, cy - 1, 2, 2);
     }
 
-    // The green ring follows the barrel's CURRENT physical pointing direction.
-    // The white reticle remains fixed at screen centre as the 0x0 reference.
-    // This is a direction marker, not a prediction of the projectile's impact point.
+    // Show the barrel's angular direction in camera space. Projecting from the
+    // camera origin removes the camera-to-muzzle parallax that made the ring
+    // drift vertically as the selected surface moved nearer or farther away.
+    // The white reticle remains the fixed 0x0 screen-centre reference.
     if (p.alive && p.air !== 'plane' && p.v.muzzle && p.v.tu) {
       p.g.updateMatrixWorld(true);
-      const muzzleWorld = p.v.muzzle.getWorldPosition(new THREE.Vector3());
       const muzzleQ = p.v.muzzle.getWorldQuaternion(new THREE.Quaternion());
       const boreDir = new THREE.Vector3(0, 0, 1).applyQuaternion(muzzleQ).normalize();
-      const markerWorld = muzzleWorld.clone().addScaledVector(boreDir, 120);
+      const markerWorld = this.cam.position.clone().addScaledVector(boreDir, 120);
       const marker = proj(markerWorld);
       if (marker && Number.isFinite(marker[0]) && Number.isFinite(marker[1])) {
         const markerX = marker[0], markerY = marker[1];
