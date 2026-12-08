@@ -989,7 +989,8 @@ function startBattle(n, o = {}) {
     const playerVehiclesRemaining = Number.isFinite(o.playerVehiclesRemaining)
       ? o.playerVehiclesRemaining
       : S.preset.slots.filter((v) => v && !dead.has(v)).length;
-    battle.start(n, { ...o, rules, playerVehiclesRemaining, camo: curCamo(n), mode: bmode });
+    const multiplayerOptions = o.multiplayer || (match && match.multiplayer) || undefined;
+    battle.start(n, { ...o, multiplayer: multiplayerOptions, rules, playerVehiclesRemaining, camo: curCamo(n), mode: bmode });
 
     mode = 'battle';
     body.className = 'battle';
@@ -1074,6 +1075,23 @@ function enterMultiplayerBattle(payload = {}) {
   }
   const mapId = typeof payload.mapId === 'string' ? payload.mapId : (battle.mapId || 'bushveld');
   const opponentVehicleName = VEH[payload.vehicleName] ? payload.vehicleName : localVehicle;
+  const multiplayerOptions = {
+    role,
+    playerName: ACTIVE_ACCOUNT.displayName,
+    opponentName: payload.opponentName || 'Other player',
+    opponentVehicleName,
+    send: (packet) => multiplayer.sendMatchMessage(packet)
+  };
+  match = {
+    preset: S.N.cur,
+    started: true,
+    rules: 'realistic',
+    mapId,
+    multiplayer: multiplayerOptions
+  };
+  dead.clear();
+  dSel = localVehicle;
+  dMap = mapId;
   exitInspect();
   $('infoRestore').style.display = 'none';
   $('pause').style.display = 'none';
@@ -1087,13 +1105,7 @@ function enterMultiplayerBattle(payload = {}) {
       mode: 'ground',
       camo: curCamo(localVehicle),
       loadout: S.N.load[localVehicle],
-      multiplayer: {
-        role,
-        playerName: ACTIVE_ACCOUNT.displayName,
-        opponentName: payload.opponentName || 'Other player',
-        opponentVehicleName,
-        send: (packet) => multiplayer.sendMatchMessage(packet)
-      }
+      multiplayer: multiplayerOptions
     });
     battle.networkLocalName = ACTIVE_ACCOUNT.displayName;
     battle.say('2 PLAYER BATTLE · HIT THE OTHER PLAYER TO DEAL DAMAGE · V TO TAG', 2, true);
@@ -1120,7 +1132,7 @@ function enterMultiplayerBattle(payload = {}) {
 }
 
 function leaveMultiplayerBattle() {
-  if (mode !== 'battle' || !battle.networkMode) return;
+  if (!battle.networkMode || (mode !== 'battle' && mode !== 'deploy')) return;
   multiplayer.endMatch();
   battle.stop();
   battle.clear();
@@ -1198,8 +1210,20 @@ addEventListener('blur', () => { mpDriveKeys = Object.create(null); });
 
 battle.onDeath = () => {
   if (battle.networkMode) {
-    battle.sendNetworkPacket({ type: 'battle-end', reason: 'The other player was knocked out of the match.' });
-    leaveMultiplayerBattle();
+    // Multiplayer now follows the same vehicle-lineup flow as Single Player.
+    // A lost vehicle is marked destroyed locally; deploy stays in the current match.
+    dead.add(battle.pl.name);
+    const remainingVehicles = S.preset.slots.filter((name) => name && !dead.has(name));
+    if (remainingVehicles.length) {
+      $('over').style.display = 'none';
+      openDeploy();
+      return;
+    }
+    battle.sendNetworkPacket({ type: 'battle-end', reason: ACTIVE_ACCOUNT.displayName + ' has run out of vehicles.' });
+    multiplayer.endMatch();
+    battle.result = 'DEFEAT';
+    battle.endReason = 'You have run out of vehicles.';
+    battle.showOver(true);
     return;
   }
   if (battle.test) { $('over').style.display = 'none'; return toHangar(); }
