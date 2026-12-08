@@ -827,7 +827,8 @@ function renderDeploy() {
     : 'Wave ' + battle.wave + ' · ' + battle.kills + ' kills · +' + battle.earnSL.toLocaleString() + ' SL · +' + battle.earnRP.toLocaleString() + ' RP';
   $('dInfo').innerHTML = live ? '<b>DESTROYED</b>' + (battle.killer ? ' by ' + battle.killer.name : '') + '<div>' + (battle.pl && battle.pl.deathReason || '') + '</div><div class="ds">' + battleSummary + '</div><div class="ds">Vehicles left: ' + left + ' / ' + total + '</div>' : '';
   $('dInfo').style.display = live ? 'block' : 'none';
-  $('dGo').textContent = live ? '▶ To Battle!' : '▶ Deploy'; $('dBack').textContent = live ? 'Leave battle' : 'Back to hangar';
+  $('dGo').textContent = live ? '▶ To Battle!' : '▶ Deploy';
+  $('dBack').textContent = match && match.started ? 'Leave battle' : 'Back to hangar';
 }
 let dSpawn = 1, dMap = 'auto', dAirSpawn = 'air';
 $('dMapPick').onchange = (e) => { dMap = e.target.value; renderDeploy(); };
@@ -978,10 +979,58 @@ $('dLoad').onclick = (e) => {
 $('dBack').onclick = () => toHangar();
 $('dGo').onclick = () => {
   if (!dSel || dead.has(dSel)) return;
+
+  const playerVehiclesRemaining = S.preset.slots.filter((n) => n && !dead.has(n)).length;
+  if (battle.networkMode && match && match.started) {
+    // Multiplayer already has a live world. Spawn the selected vehicle into that
+    // existing Battle instance instead of rebuilding the simulation a second time.
+    const spawned = battle.deployPlayer(dSel, {
+      camo: curCamo(dSel),
+      loadout: S.N.load[dSel],
+      spawn: dSpawn,
+      airSpawn: dAirSpawn,
+      playerVehiclesRemaining
+    });
+    if (!spawned) {
+      flash({ title: 'Spawn kon nie voltooi nie', text: 'Die gekose voertuig kon nie in die huidige multiplayer-geveg geplaas word nie. Kies weer en probeer.' });
+      return;
+    }
+
+    match.deployed = true;
+    battle.deploySelectionOpen = false;
+    battle.awaitingSpawn = false;
+    mode = 'battle';
+    body.className = 'battle';
+    $('over').style.display = 'none';
+    $('deploy').style.display = 'none';
+    $('fullmap').style.display = 'none';
+    try { RN.domElement.requestPointerLock(); } catch (_) {}
+
+    const p = battle.pl;
+    let quaternion = null;
+    if (p.air && p.q) quaternion = { x: p.q.x, y: p.q.y, z: p.q.z, w: p.q.w };
+    battle.sendNetworkPacket({
+      type: 'battle-player-init',
+      role: battle.networkRole,
+      playerName: ACTIVE_ACCOUNT.displayName,
+      vehicleName: p.name,
+      x: p.x, y: p.y, z: p.z, heading: p.hd,
+      pitch: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').x : 0) : p.g.rotation.x,
+      roll: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').z : 0) : p.g.rotation.z,
+      speed: p.spd || 0,
+      alive: true,
+      spawnId: battle.networkSpawnId,
+      spawnShield: Math.max(0, battle.protT || 0),
+      airHealth: Number.isFinite(p.shp) ? p.shp : null,
+      quaternion
+    });
+    return;
+  }
+
   const started = startBattle(dSel, {
     keepWave: match && match.started,
     rules: match && match.rules,
-    playerVehiclesRemaining: S.preset.slots.filter((n) => n && !dead.has(n)).length,
+    playerVehiclesRemaining,
     loadout: S.N.load[dSel], spawn: dSpawn, airSpawn: dAirSpawn, map: battle.mapId
   });
   if (started && match) {
@@ -1126,7 +1175,8 @@ function enterMultiplayerBattle(payload = {}) {
       mode: 'ground',
       camo: curCamo(localVehicle),
       loadout: S.N.load[localVehicle],
-      multiplayer: multiplayerOptions
+      multiplayer: multiplayerOptions,
+      awaitingSpawn: true
     });
     battle.networkLocalName = ACTIVE_ACCOUNT.displayName;
     battle.say('2 PLAYER BATTLE · HIT THE OTHER PLAYER TO DEAL DAMAGE · V TO TAG', 2, true);
@@ -1136,15 +1186,8 @@ function enterMultiplayerBattle(payload = {}) {
     $('over').style.display = 'none';
     $('deploy').style.display = 'none';
     $('fullmap').style.display = 'none';
-    // Enter the live world first, then choose the first vehicle on each client.
-    // The selection panel is an overlay; the battlefield keeps simulating behind it.
-    battle.sendNetworkPacket({
-      type: 'battle-player-init',
-      role,
-      playerName: ACTIVE_ACCOUNT.displayName,
-      vehicleName: localVehicle,
-      spawnId: battle.networkSpawnId
-    });
+    // Enter the active battlefield without spawning a player vehicle yet.
+    // The normal Single Player deployment panel is then shown over the live world.
     openDeploy();
   } catch (error) {
     console.error('Could not start multiplayer Battle:', error);
