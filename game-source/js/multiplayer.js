@@ -429,9 +429,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
         const packet = { type: 'start', mode: 'battle', ...details };
         if (typeof onStartMatch !== 'function') throw new Error('The multiplayer battle screen is not available.');
         try {
-          // Tell the guest first. The host enters the Battle only after the lobby
-          // channel accepts the start packet, preventing a false launch/rollback.
-          await sendMatchMessage(packet);
+          // Start the host locally without waiting for a Realtime acknowledgement.
+          // A delayed/lost broadcast ACK must never keep the host stranded in the hangar.
+          // The broadcast is initiated first, then the local Battle opens immediately.
+          const startDelivery = sendMatchMessage(packet);
           onStartMatch({
             ...packet,
             role: 'host',
@@ -439,6 +440,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
           });
           matchStarted = true;
           renderLobby();
+          void startDelivery.catch((error) => {
+            console.warn('Battle opened, but the start notice was not acknowledged:', error);
+            notify('Battle started on this computer, but the other player may not have received the start notice. Check the connection and try again.', 'error');
+          });
         } catch (error) {
           matchStarted = false;
           try { onLeaveMatch?.(); } catch (leaveError) { console.warn('Could not reset multiplayer Battle:', leaveError); }
