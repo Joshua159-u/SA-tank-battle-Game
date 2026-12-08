@@ -368,9 +368,10 @@ export class Unit {
   }
 
   // ── weapons ──
-  aim(pt, dt, centreDirection = null, ballistic = null) {
+  aim(pt, dt, centreDirection = null, ballistic = null, aimMuzzle = null) {
     if (!this.alive || this.air === 'plane' || !this.v.muzzle) return;
     const S = this.spec, G = S.gun, tu = this.v.tu;
+    const muzzleObject = aimMuzzle || this.v.muzzle;
     this.g.updateMatrixWorld(true);
 
     // The camera-centre direction is only a fallback; normal player aiming
@@ -387,7 +388,7 @@ export class Unit {
       // Aim from the actual muzzle to the selected world point. Using only the
       // camera direction ignores the offset between the camera and the barrel,
       // which is why close ground targets drifted away from the green marker.
-      const muzzle = this.v.muzzle.getWorldPosition(new THREE.Vector3());
+      const muzzle = muzzleObject.getWorldPosition(new THREE.Vector3());
       const targetPoint = ballistic && ballistic.target ? ballistic.target : pt;
       const muzzleToTarget = targetPoint.clone().sub(muzzle);
       const horizontal = new THREE.Vector3(muzzleToTarget.x, 0, muzzleToTarget.z);
@@ -455,7 +456,7 @@ export class Unit {
       this.ty = this.hd + tu.rotation.y;
 
       this.g.updateMatrixWorld(true);
-      const boreWorldQ = this.v.muzzle.getWorldQuaternion(new THREE.Quaternion());
+      const boreWorldQ = muzzleObject.getWorldQuaternion(new THREE.Quaternion());
       const boreDirection = new THREE.Vector3(0, 0, 1).applyQuaternion(boreWorldQ).normalize();
       this.aimErr = Math.acos(clamp(boreDirection.dot(barrelAimDir), -1, 1));
       return;
