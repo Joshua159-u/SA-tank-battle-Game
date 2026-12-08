@@ -1495,7 +1495,15 @@ export class Battle {
       // (penetrations and kills always replace what is on screen).
       const small = SHELL[s.a.t].small, now = performance.now(), quiet = !this.hcLast || now - this.hcLast > 1200;
       const same = this.hc.rep && this.hc.u === u && this.hc.t < this.hc.end - .5;
-      if (R.kind !== 'blast' && (!small || R.kind === 'pen' || R.killed || quiet || same)) { this.showHitcam(u, R, small ? 'Burst on ' + (R.zone || 'target') : txt + (ev ? ': ' + ev : ''), false, small); this.hcLast = now; }
+      const blastDamage = R.kind === 'blast' && R.hits && R.hits.size > 0;
+      const showDamageXray = R.kind !== 'blast' || blastDamage;
+      if (showDamageXray && (blastDamage || !small || R.kind === 'pen' || R.killed || quiet || same)) {
+        const label = blastDamage
+          ? 'Blast damage · ' + R.hits.size + ' parts'
+          : small ? 'Burst on ' + (R.zone || 'target') : txt + (ev ? ': ' + ev : '');
+        this.showHitcam(u, R, label, false, small && !blastDamage);
+        this.hcLast = now;
+      }
       if (wasAlive && !u.alive) { this.kills++; const sl = Math.round(900 + VEH[u.name].br * 260), rp = Math.round(500 + VEH[u.name].br * 160); this.earnSL += sl; this.earnRP += rp; this.feed('✖ ' + u.name + ' destroyed (+' + sl + ' SL, +' + rp + ' RP)', '#fca5a5'); this.say('TARGET DESTROYED', 2, true); sUi('kill'); this.fx.burst(new THREE.Vector3(u.x, u.y + 1.5, u.z), 0xff7a1a, 30, 12, 1); }
       else if (R.kind !== 'blast' && (!small || R.kind === 'pen' || quiet || this.msgT <= 0)) this.say(txt + (ev ? ' – ' + ev : ''), 1.8);
     } else if (onMe) {
@@ -1551,11 +1559,13 @@ export class Battle {
       if (t < (many ? .15 : .4)) continue;
       const p = Math.min(1, (t - (many ? .15 : .4)) / (many ? .4 : .8)), at = R.at || e;
       if (R.kind === 'pen') for (const pt of R.paths) addLine(L, pt.a, pt.a.clone().lerp(pt.b, p), pt.main ? 0xff3b1a : 0xffa53a, pt.main ? 1 : .85);
+      // Explosive splash damage also gets visible internal X-ray traces.
+      if (R.kind === 'blast') for (const pt of R.paths) addLine(L, pt.a, pt.a.clone().lerp(pt.b, p), 0xffa53a, .9);
       // how the shell bounced: a ricochet glances off along the reflected path, a non-penetration breaks up into fragments
       if (R.kind === 'ricochet' && R.refl) addLine(L, at, at.clone().addScaledVector(R.refl, (many ? 3 : 7) * p), 0xfde047, 1);
       if (R.kind === 'nopen') { if (R.refl) addLine(L, at, at.clone().addScaledVector(R.refl, 1.6 * p), 0xfde047, .9); if (R.frags && !many) for (const f of R.frags) addLine(L, at, at.clone().addScaledVector(f, 1.1 * p), 0xd1d5db, .8); }
       // impact marker for every round: white = stopped by the armor, red = went through
-      const mk = new THREE.Mesh(HC_MK, R.kind === 'pen' ? HC_MK_PEN : HC_MK_HIT); mk.renderOrder = 10; mk.position.copy(at); if (R.kind === 'pen') mk.position.copy(e); L.add(mk);
+      const mk = new THREE.Mesh(HC_MK, R.kind === 'pen' || R.kind === 'blast' ? HC_MK_PEN : HC_MK_HIT); mk.renderOrder = 10; mk.position.copy(at); if (R.kind === 'pen') mk.position.copy(e); L.add(mk);
     }
     H.rep.modules.forEach((m) => { if (H.hits.has(m.id)) m.mat.emissiveIntensity = blink ? 1.3 : .6; });
     if (!H.still) H.rep.root.rotation.y = Math.sin(H.t * .4) * .25;

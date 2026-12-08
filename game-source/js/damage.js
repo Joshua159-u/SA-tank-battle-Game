@@ -107,10 +107,29 @@ export function resolveHit(unit, h, dir, ammo, dist) {
 // HE landing near a vehicle: only the outside parts (tracks, wheels, barrel) can be hurt.
 export function blast(unit, p, ammo) {
   const T = SHELL[ammo.t]; if (!T.splash) return null;
-  const R = { unit, ammo, paths: [], hits: new Set(), events: [], kind: 'blast', zone: 'near miss' };
   unit.v.root.updateMatrixWorld(true);
+  const origin = toLocal(unit, p);
+  const centre = unit.v.root.getWorldPosition(new THREE.Vector3());
+  const incoming = centre.sub(p).normalize();
+  const inverse = new THREE.Matrix4().copy(unit.v.root.matrixWorld).invert();
+  const R = {
+    unit, ammo,
+    entry: origin.clone(), entryW: p.clone(),
+    dirL: incoming.clone().transformDirection(inverse),
+    at: origin.clone(),
+    paths: [], hits: new Set(), events: [],
+    kind: 'blast', zone: 'Splash damage'
+  };
   splash(unit, p, T, R);
-  if (R.hits.size) unit.afterHit(R);
+  if (R.hits.size) {
+    // Record a short X-ray trace from the blast point to each damaged component.
+    for (const md of unit.v.modules) {
+      if (!R.hits.has(md.id)) continue;
+      const end = md.hb.getWorldPosition(new THREE.Vector3());
+      R.paths.push({ a: origin.clone(), b: toLocal(unit, end), main: false });
+    }
+    unit.afterHit(R);
+  }
   return R.hits.size ? R : null;
 }
 
