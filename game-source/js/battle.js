@@ -79,10 +79,17 @@ export class Battle {
     this.networkOpponentOut = false;
     this.networkOpponentLeft = false;
     this.networkAISendTimer = 0;
+    this.networkAIStateSequence = 0;
+    this.networkAILastSequence = 0;
+    this.networkAISentCount = 0;
+    this.networkAIReceivedCount = 0;
+    this.networkAIReceivedAt = 0;
+    this.networkAISendFailed = false;
     this.networkAIDamageSequence = 0;
     this.networkAIDamageSequences = Object.create(null);
     this.networkAIMirrors = new Map();
     this.networkTeamSummary = null;
+    this.networkTeamNations = null;
     this.networkDamageSeq = 0;
     this.lastNetworkDamageSeq = 0;
     this.lastNetworkDamageSourceSpawnId = null;
@@ -129,10 +136,17 @@ export class Battle {
     this.networkOpponentOut = false;
     this.networkOpponentLeft = false;
     this.networkAISendTimer = 0;
+    this.networkAIStateSequence = 0;
+    this.networkAILastSequence = 0;
+    this.networkAISentCount = 0;
+    this.networkAIReceivedCount = 0;
+    this.networkAIReceivedAt = 0;
+    this.networkAISendFailed = false;
     this.networkAIDamageSequence = 0;
     this.networkAIDamageSequences = Object.create(null);
     this.networkAIMirrors = new Map();
     this.networkTeamSummary = null;
+    this.networkTeamNations = null;
     // Rebuild the remote player from the latest network state on respawn;
     // keep the existing AI units, but never retain a duplicate remote player.
     const survivors = o.keepWave && this.units
@@ -1619,11 +1633,17 @@ export class Battle {
 
   // ───────────── multiplayer ─────────────
   sendNetworkPacket(packet) {
-    if (typeof this.networkSend !== 'function') return;
+    if (typeof this.networkSend !== 'function') return Promise.resolve(false);
     try {
-      Promise.resolve(this.networkSend(packet)).catch((error) => console.warn('Battle network update failed:', error));
+      return Promise.resolve(this.networkSend(packet)).then(() => true).catch((error) => {
+        if (packet && packet.type === 'battle-ai-state') this.networkAISendFailed = true;
+        console.warn('Battle network update failed:', error);
+        return false;
+      });
     } catch (error) {
+      if (packet && packet.type === 'battle-ai-state') this.networkAISendFailed = true;
       console.warn('Battle network update could not be queued:', error);
+      return Promise.resolve(false);
     }
   }
   setNetworkOpponent(name, displayName = '', spawnId = 0, camo = 0) {
@@ -1806,8 +1826,20 @@ export class Battle {
     }
   }
   receiveNetworkAIState(packet) {
-    if (!Array.isArray(packet.bots)) return;
+    if (this.networkRole !== 'guest' || packet.role !== 'host' || !Array.isArray(packet.bots)) return;
+    const sequence = Number(packet.sequence) || 0;
+    if (sequence && sequence <= this.networkAILastSequence) return;
+    if (sequence) this.networkAILastSequence = sequence;
+    this.networkAIReceivedAt = performance.now();
+    this.networkAIReceivedCount = packet.bots.length;
     this.networkTeamSummary = packet.summary || this.networkTeamSummary;
+    if (packet.teamNations && typeof packet.teamNations === 'object') {
+      this.networkTeamNations = {
+        0: new Set(Array.isArray(packet.teamNations[0]) ? packet.teamNations[0] : []),
+        1: new Set(Array.isArray(packet.teamNations[1]) ? packet.teamNations[1] : [])
+      };
+      this.teamNations = this.networkTeamNations;
+    }
     const seen = new Set();
     for (const state of packet.bots.slice(0, 40)) {
       if (!state || typeof state.id !== 'string' || !VEH[state.name] || ![state.x,state.y,state.z,state.heading].every(Number.isFinite)) continue;
@@ -1818,6 +1850,7 @@ export class Battle {
         unit.networkPlayer = true; unit.networkAI = true; unit.networkAIId = state.id; unit.y = state.y;
         this.networkAIMirrors.set(state.id, unit); this.units.push(unit);
       }
+      unit.team = state.team === 1 ? 1 : 0;
       unit.networkTarget = state;
     }
     for (const [id, unit] of this.networkAIMirrors) {
@@ -1868,7 +1901,7 @@ export class Battle {
     if (!this.networkMode || this.networkRole !== 'host' || this.over) return;
     this.networkAISendTimer = Math.max(0,(this.networkAISendTimer||0)-dt);
     if (this.networkAISendTimer > 0) return;
-    this.networkAISendTimer = .14;
+    this.networkAISendTimer = .18;
     const bots = this.units.filter((unit)=>unit.networkAIId && unit.ai && unit.ai.bot).slice(0,40).map((unit)=>({
       id:unit.networkAIId, name:unit.name, team:unit.team===1?1:0,
       x:unit.x,y:unit.y,z:unit.z,heading:unit.hd,
@@ -1886,7 +1919,16 @@ export class Battle {
       const losses=team===this.playerTeam?this.friendlyBotVehiclesLost:this.enemyTanksLost;
       summary[team]={botsLeft:roster.filter((bot)=>!bot.eliminated).length,vehiclesLeft:Math.max(0,total-losses)};
     }
-    this.sendNetworkPacket({type:'battle-ai-state',role:this.networkRole,bots,summary});
+    this.networkAIStateSequence = (this.networkAIStateSequence || 0) + 1;
+    this.networkAISentCount = bots.length;
+    const teamNations = {
+      0: [...(this.teamNations && this.teamNations[0] ? this.teamNations[0] : [])],
+      1: [...(this.teamNations && this.teamNations[1] ? this.teamNations[1] : [])]
+    };
+    void this.sendNetworkPacket({
+      type: 'battle-ai-state', role: this.networkRole,
+      sequence: this.networkAIStateSequence, bots, summary, teamNations
+    }).then((ok) => { if (ok) this.networkAISendFailed = false; });
   }
   updateRemoteNetworkAI(dt) {
     if (!this.networkAIMirrors || !this.networkAIMirrors.size) return;
@@ -2417,8 +2459,13 @@ export class Battle {
         const remoteHumanLeft = Math.max(0, this.networkOpponentVehiclesRemaining || 0);
         const hostVehiclesLeft = hostBotVehicles + (this.playerTeam === 0 ? localHumanLeft : remoteHumanLeft);
         const guestVehiclesLeft = guestBotVehicles + (this.playerTeam === 1 ? localHumanLeft : remoteHumanLeft);
+        const aiSyncLabel = this.networkRole === 'host'
+          ? (this.networkAISendFailed ? ' · AI SEND FAILED' : ' · AI SHARING ' + this.networkAISentCount)
+          : (this.networkAIReceivedAt && performance.now() - this.networkAIReceivedAt < 1800
+            ? ' · AI SYNC ' + this.networkAIMirrors.size
+            : ' · AI SYNC WAITING');
         $('bscore').textContent = MAP_NAME + ' · 2 PLAYER BATTLE · HOST ' + hostBotsLeft + ' bots / ' + hostVehiclesLeft
-          + ' vehicles — GUEST ' + guestBotsLeft + ' bots / ' + guestVehiclesLeft + ' vehicles';
+          + ' vehicles — GUEST ' + guestBotsLeft + ' bots / ' + guestVehiclesLeft + ' vehicles' + aiSyncLabel;
       } else if (this.rules === 'realistic' && this.mode === 'ground') {
         const friendly = this.teamNationLabel(this.playerTeam || 0), enemy = this.teamNationLabel(1 - (this.playerTeam || 0));
         const friendlyLeft = Math.max(0, this.friendlyBotVehiclesTotal - this.friendlyBotVehiclesLost) + (this.playerVehiclesRemaining || 1), enemyLeft = Math.max(0, this.enemyTanksTotal - this.enemyTanksLost);
