@@ -11,6 +11,14 @@ import { sGun, sHit, sGround, sExplosion, sReloaded, sUi, engine, engineOff, Sou
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const stepManualAimAxis = (error, velocity, dt, maxSpeed, maxAccel) => {
+  const acceleration = clamp(error * 25 - velocity * 10, -maxAccel, maxAccel);
+  const nextVelocity = clamp(velocity + acceleration * dt, -maxSpeed, maxSpeed);
+  const delta = nextVelocity * dt;
+  return Math.abs(delta) >= Math.abs(error)
+    ? { delta: error, velocity: 0 }
+    : { delta, velocity: nextVelocity };
+};
 const fmtInt = (value) => Math.round(Number(value) || 0).toLocaleString('en-US');
 const isBomberAircraft = (name) => {
   const V = VEH[name];
@@ -330,6 +338,8 @@ export class Battle {
       }
     }
     this.ay = this.pl.hd; this.cpn = 0; this.zoom = false; this.full = false;
+    this.manualTurretHoldYaw = this.pl.v.tu.rotation.y;
+    this.manualGunHoldPitch = this.pl.gpit;
     this.spawnT = 6; this.flash = null; this.flashT = 0; this.over = false; this.deadT = 0; this.result = null; this.endReason = '';
     this.kc = null; this.planeDeathT = null; this.killer = null; this.killR = null; document.body.classList.remove('killcam'); $('kcam').style.display = 'none';
     this.repairing = false; this.repT = 0; this.ext = 0; this.resT = 0; this.prevP = new THREE.Vector3(this.pl.x, this.pl.y, this.pl.z); this.plVel = new THREE.Vector3();
@@ -395,6 +405,8 @@ export class Battle {
     const otherUnits = this.units.filter((unit) => unit !== oldPlayer);
     if (oldPlayer.g) this.scene.remove(oldPlayer.g);
     this.pl = player;
+    this.manualTurretHoldYaw = player.v.tu.rotation.y;
+    this.manualGunHoldPitch = player.gpit;
     this.units = [player, ...otherUnits];
 
     this.playerSpawnPoint = this.mode === 'ground'
@@ -636,8 +648,14 @@ export class Battle {
       this.aimHullHeading = p.hd;
       this.manualTurretYawTarget = p.v.tu.rotation.y;
       this.manualGunPitchTarget = p.gpit;
+      this.manualTurretHoldYaw = p.v.tu.rotation.y;
+      this.manualGunHoldPitch = p.gpit;
       this.manualTurretYawVelocity = 0;
       this.manualGunPitchVelocity = 0;
+    }
+    if (!next && this.zoom && p && !p.air && p.v && p.v.tu && p.v.gp) {
+      this.manualTurretHoldYaw = p.v.tu.rotation.y;
+      this.manualGunHoldPitch = p.gpit;
     }
     this.zoom = next;
     if (!next) {
@@ -2488,30 +2506,29 @@ export class Battle {
       for (const u of this.units) if (u !== p && !u.networkPlayer) { const ai = this.aiStep(u, dt); u.drive(dt, ai, world); u.tick(dt); }
     }
 
-    // Player-controlled turret mechanics: follow only the manually selected
-    // mouse angles. A damped, speed-limited response prevents instant snapping.
+    // Player-controlled turret mechanics. Horizontal and vertical movement use
+    // the exact same acceleration, damping, speed limit and stopping behaviour.
+    // This controller runs only while the player is aiming.
     if (this.zoom && p.alive && !p.air && p.v && p.v.tu && p.v.gp) {
       const G = p.spec.gun;
       if (!Number.isFinite(this.manualTurretYawTarget)) this.manualTurretYawTarget = p.v.tu.rotation.y;
       if (!Number.isFinite(this.manualGunPitchTarget)) this.manualGunPitchTarget = p.gpit;
 
       const crewFactor = p.station('Gunner') ? 1 : .5;
-      const maxYawSpeed = Math.max(5, Number(p.spec.trav) || 18)
+      const maxAimSpeed = Math.max(5, Number(p.spec.trav) || 18)
         * Math.PI / 180 * p.travMul() * crewFactor;
-      const maxYawAccel = Math.max(25 * Math.PI / 180, maxYawSpeed * 7);
+      const maxAimAccel = Math.max(25 * Math.PI / 180, maxAimSpeed * 7);
+
       const yawError = wrapA(this.manualTurretYawTarget - p.v.tu.rotation.y);
-      const yawVelocity = Number(this.manualTurretYawVelocity) || 0;
-      const yawAccel = clamp(yawError * 25 - yawVelocity * 10, -maxYawAccel, maxYawAccel);
-      this.manualTurretYawVelocity = clamp(
-        yawVelocity + yawAccel * dt, -maxYawSpeed, maxYawSpeed
+      const yawMotion = stepManualAimAxis(
+        yawError,
+        Number(this.manualTurretYawVelocity) || 0,
+        dt,
+        maxAimSpeed,
+        maxAimAccel
       );
-      const yawStep = this.manualTurretYawVelocity * dt;
-      if (Math.abs(yawStep) >= Math.abs(yawError)) {
-        p.v.tu.rotation.y = this.manualTurretYawTarget;
-        this.manualTurretYawVelocity = 0;
-      } else {
-        p.v.tu.rotation.y += yawStep;
-      }
+      this.manualTurretYawVelocity = yawMotion.velocity;
+      p.v.tu.rotation.y += yawMotion.delta;
 
       p.g.updateMatrixWorld(true);
       const minPitch = Math.max(
@@ -2520,23 +2537,28 @@ export class Battle {
       );
       const maxPitch = G.dep[1] * Math.PI / 180;
       this.manualGunPitchTarget = clamp(this.manualGunPitchTarget, minPitch, maxPitch);
-      const pitchError = this.manualGunPitchTarget - p.gpit;
-      const maxPitchSpeed = Math.max(4, Math.min(10, (Number(p.spec.trav) || 18) * .32))
-        * Math.PI / 180 * crewFactor;
-      const maxPitchAccel = Math.max(18 * Math.PI / 180, maxPitchSpeed * 7);
-      const pitchVelocity = Number(this.manualGunPitchVelocity) || 0;
-      const pitchAccel = clamp(pitchError * 25 - pitchVelocity * 10, -maxPitchAccel, maxPitchAccel);
-      this.manualGunPitchVelocity = clamp(
-        pitchVelocity + pitchAccel * dt, -maxPitchSpeed, maxPitchSpeed
-      );
-      const pitchStep = this.manualGunPitchVelocity * dt;
-      if (Math.abs(pitchStep) >= Math.abs(pitchError)) {
-        p.gpit = this.manualGunPitchTarget;
-        this.manualGunPitchVelocity = 0;
-      } else {
-        p.gpit += pitchStep;
-      }
 
+      const pitchError = this.manualGunPitchTarget - p.gpit;
+      const pitchMotion = stepManualAimAxis(
+        pitchError,
+        Number(this.manualGunPitchVelocity) || 0,
+        dt,
+        maxAimSpeed,
+        maxAimAccel
+      );
+      this.manualGunPitchVelocity = pitchMotion.velocity;
+      p.gpit += pitchMotion.delta;
+
+      p.v.gp.rotation.x = -p.gpit;
+      p.ty = p.hd + p.v.tu.rotation.y;
+      p.g.updateMatrixWorld(true);
+    } else if (!this.zoom && p.alive && !p.air && p.v && p.v.tu && p.v.gp) {
+      // Keep the last manual turret position fixed outside aim mode. Camera
+      // movement alone must never turn or elevate the player's turret.
+      if (!Number.isFinite(this.manualTurretHoldYaw)) this.manualTurretHoldYaw = p.v.tu.rotation.y;
+      if (!Number.isFinite(this.manualGunHoldPitch)) this.manualGunHoldPitch = p.gpit;
+      p.v.tu.rotation.y = this.manualTurretHoldYaw;
+      p.gpit = this.manualGunHoldPitch;
       p.v.gp.rotation.x = -p.gpit;
       p.ty = p.hd + p.v.tu.rotation.y;
       p.g.updateMatrixWorld(true);
