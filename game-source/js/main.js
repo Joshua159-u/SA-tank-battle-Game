@@ -954,7 +954,7 @@ function ensureMultiplayerFreePlayUI() {
       '<div class="mp-freeplay-live"><i></i><span id="mpFreeplayStatus">Connecting to player…</span></div>' +
     '</div>' +
     '<div class="mp-freeplay-footer">' +
-      '<div><kbd>W</kbd>/<kbd>S</kbd> Move · <kbd>A</kbd>/<kbd>D</kbd> Turn · Aircraft: <kbd>Q</kbd>/<kbd>E</kbd> Altitude</div>' +
+      '<div><kbd>W</kbd>/<kbd>S</kbd> Drive · <kbd>A</kbd>/<kbd>D</kbd> Steer · Helicopter: <kbd>Q</kbd>/<kbd>E</kbd> Lift · Plane: <kbd>Q</kbd>/<kbd>E</kbd> Yaw</div>' +
       '<small id="mpFreeplayLoad">Shared 3D world · both players are visible</small>' +
     '</div>';
   document.body.append(mpFreePlayRoot);

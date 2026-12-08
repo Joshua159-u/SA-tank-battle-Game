@@ -3,7 +3,7 @@ import {
   MAP_FOG, MAP_NAME, MAP_SKY, MAP_SPAN, SPAWNS, ENEMY_SPAWNS,
   buildWorld, hf, setMap, sky
 } from './terrain.js';
-import { buildVehicle } from './models.js';
+import { Unit } from './vehicle.js';
 import { VEH } from './data.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -81,6 +81,11 @@ export class Multiplayer3D {
     this.oldPixelRatio = null;
     this.oldShadowEnabled = null;
     this.localAir = false;
+    this.worldObjects = [];
+    this.worldUnits = [];
+    this.movementObstacles = [];
+    this.moveWorld = null;
+    this.oldShadowType = null;
   }
 
   start(options = {}) {
@@ -97,24 +102,26 @@ export class Multiplayer3D {
 
     this.oldPixelRatio = this.renderer.getPixelRatio();
     this.oldShadowEnabled = this.renderer.shadowMap.enabled;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.lowPower ? 0.72 : 1.2));
+    this.oldShadowType = this.renderer.shadowMap.type;
+    if (this.lowPower) this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 0.85));
     this.renderer.shadowMap.enabled = !this.lowPower;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     setMap(this.mapId);
     this.scene = new THREE.Scene();
     sky(this.scene, MAP_SKY[0], MAP_SKY[1]);
-    this.scene.fog = new THREE.Fog(MAP_FOG, 150, this.mapId === 'drakensberg' ? 3200 : 1000);
-    this.scene.add(new THREE.HemisphereLight(0xdfe9f5, 0x625642, 1.4));
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.25));
-    const sun = new THREE.DirectionalLight(0xfff1dc, 2.1);
-    sun.position.set(-180, 260, 110);
+    this.scene.fog = new THREE.Fog(MAP_FOG, 140, this.mapId === 'drakensberg' ? 3200 : 900);
+    this.scene.add(new THREE.HemisphereLight(0xdfe9f5, 0x5d5140, 1.15));
+    const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
     sun.castShadow = !this.lowPower;
-    if (!this.lowPower) {
-      sun.shadow.mapSize.set(768, 768);
-      Object.assign(sun.shadow.camera, { left: -180, right: 180, top: 180, bottom: -180, near: 1, far: 650 });
-    }
-    this.scene.add(sun);
-    buildWorld(this.scene);
+    sun.shadow.mapSize.set(this.lowPower ? 512 : 2048, this.lowPower ? 512 : 2048);
+    Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 });
+    sun.shadow.bias = -0.0006;
+    this.scene.add(sun, sun.target);
+    this.worldObjects = buildWorld(this.scene);
+    this.movementObstacles = this.worldObjects.filter((object) => object && object.k !== 'tree');
+    this.worldUnits = [];
+    this.moveWorld = { units: this.worldUnits, obs: this.movementObstacles, knock: () => {} };
 
     this.camera = new THREE.PerspectiveCamera(66, 1, 0.2, 6000);
     const localSpawn = this.role === 'guest'
@@ -124,26 +131,29 @@ export class Multiplayer3D {
       ? (SPAWNS[0] || { x: -126, z: 0 })
       : (ENEMY_SPAWNS[0] || { x: 126, z: 0 });
 
-    this.localAir = !!(VEH[this.vehicleName] && (VEH[this.vehicleName].plane || VEH[this.vehicleName].heli));
     const localHeading = this.role === 'guest' ? -Math.PI / 2 : Math.PI / 2;
+    const localX = Number(localSpawn.x) || 0;
+    const localZ = Number(localSpawn.z) || 0;
+    const remoteX = Number(remoteSpawn.x) || 0;
+    const remoteZ = Number(remoteSpawn.z) || 0;
     this.local = {
-      x: Number(localSpawn.x) || 0,
-      z: Number(localSpawn.z) || 0,
-      y: hf(Number(localSpawn.x) || 0, Number(localSpawn.z) || 0) + (this.localAir ? 65 : 0),
-      heading: localHeading,
-      speed: this.localAir ? 34 : 0,
-      pitch: 0
+      x: localX, z: localZ,
+      y: hf(localX, localZ),
+      heading: localHeading, speed: 0, pitch: 0, roll: 0
     };
     this.remote = {
-      x: Number(remoteSpawn.x) || 0,
-      z: Number(remoteSpawn.z) || 0,
-      y: hf(Number(remoteSpawn.x) || 0, Number(remoteSpawn.z) || 0),
-      heading: -localHeading,
-      pitch: 0
+      x: remoteX, z: remoteZ,
+      y: hf(remoteX, remoteZ),
+      heading: -localHeading, speed: 0, pitch: 0, roll: 0
     };
 
-    this.localModel = this.makePlayerModel(this.vehicleName);
-    this.remoteModel = this.makePlayerModel(this.vehicleName);
+    this.localModel = this.makePlayerModel(this.vehicleName, this.local, this.role === 'guest' ? 1 : 0);
+    this.remoteModel = this.makePlayerModel(this.vehicleName, this.remote, this.role === 'guest' ? 0 : 1);
+    this.localAir = !!this.localModel.unit.air;
+    this.local.y = this.localModel.unit.y;
+    this.remote.y = this.remoteModel.unit.y;
+    this.worldUnits = [this.localModel.unit, this.remoteModel.unit];
+    this.moveWorld.units = this.worldUnits;
     this.positionModel(this.localModel, this.local);
     this.positionModel(this.remoteModel, this.remote);
 
@@ -159,27 +169,53 @@ export class Multiplayer3D {
     return { mapName: MAP_NAME, lowPower: this.lowPower, powerScore: this.powerScore };
   }
 
-  makePlayerModel(name) {
+  makePlayerModel(name, state, team = 0) {
     const validName = VEH[name] ? name : this.vehicleName;
-    const model = buildVehicle(validName, 0);
-    this.scene.add(model.root);
-    return { name: validName, model, root: model.root };
+    const unit = new Unit(validName, this.scene, {
+      x: Number(state && state.x) || 0,
+      z: Number(state && state.z) || 0,
+      hd: Number(state && state.heading) || 0,
+      team,
+      camo: 0
+    });
+    return { name: validName, model: unit.v, root: unit.g, unit, team };
   }
 
   positionModel(entry, state) {
-    if (!entry || !state) return;
-    const groundY = hf(state.x, state.z);
-    const y = Number.isFinite(state.y) ? state.y : groundY;
-    entry.root.position.set(state.x, y, state.z);
-    entry.root.rotation.order = 'YXZ';
-    entry.root.rotation.set(Number(state.pitch) || 0, state.heading, 0);
+    if (!entry || !state || !entry.unit) return;
+    const unit = entry.unit;
+    unit.x = state.x;
+    unit.z = state.z;
+    unit.y = Number.isFinite(state.y) ? state.y : hf(state.x, state.z);
+    unit.hd = state.heading;
+    if (unit.air) {
+      if (Number.isFinite(state.yawQuaternionX) && unit.q) {
+        unit.q.set(
+          state.yawQuaternionX,
+          state.yawQuaternionY,
+          state.yawQuaternionZ,
+          state.yawQuaternionW
+        ).normalize();
+      } else if (unit.q) {
+        unit.q.setFromEuler(new THREE.Euler(state.pitch || 0, state.heading, state.roll || 0, 'YXZ'));
+      }
+      unit.place();
+    } else {
+      unit.g.position.set(unit.x, unit.y, unit.z);
+      unit.g.rotation.order = 'YXZ';
+      unit.g.rotation.set(Number(state.pitch) || 0, unit.hd, Number(state.roll) || 0);
+    }
   }
 
   ensureRemoteModel(name) {
     const safeName = VEH[name] ? name : this.vehicleName;
     if (this.remoteModel && this.remoteModel.name === safeName) return;
     if (this.remoteModel) this.scene.remove(this.remoteModel.root);
-    this.remoteModel = this.makePlayerModel(safeName);
+    const team = this.role === 'guest' ? 0 : 1;
+    this.remoteModel = this.makePlayerModel(safeName, this.remote, team);
+    this.worldUnits = [this.localModel.unit, this.remoteModel.unit];
+    if (this.moveWorld) this.moveWorld.units = this.worldUnits;
+    this.positionModel(this.remoteModel, this.remote);
   }
 
   createTraffic() {
@@ -229,10 +265,15 @@ export class Multiplayer3D {
       const x = clamp(packet.x, -limit, limit);
       const z = clamp(packet.z, -limit, limit);
       const y = Number.isFinite(packet.y) ? packet.y : hf(x, z);
+      const q = packet.quaternion && [packet.quaternion.x, packet.quaternion.y, packet.quaternion.z, packet.quaternion.w].every(Number.isFinite)
+        ? packet.quaternion : null;
       this.remoteTarget = {
         x, y: clamp(y, hf(x, z) - 1, hf(x, z) + 340),
         z, heading: packet.heading,
+        speed: Number.isFinite(packet.speed) ? clamp(packet.speed, -150, 250) : 0,
         pitch: Number(packet.pitch) || 0,
+        roll: Number(packet.roll) || 0,
+        quaternion: q,
         vehicleName: String(packet.vehicleName || this.vehicleName).slice(0, 40),
         seen: performance.now()
       };
@@ -262,54 +303,74 @@ export class Multiplayer3D {
   }
 
   updateLocal(dt, keys) {
+    const unit = this.localModel && this.localModel.unit;
+    if (!unit) return;
     const throttle = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0);
     const turn = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
-    if (this.localAir) {
-      this.local.speed = clamp(this.local.speed + throttle * 18 * dt, 26, 74);
-      this.local.heading += turn * 0.85 * dt;
-      const climb = (keys.q ? 1 : 0) - (keys.e ? 1 : 0);
-      this.local.y += climb * 24 * dt;
-      this.local.x += Math.sin(this.local.heading) * this.local.speed * dt;
-      this.local.z += Math.cos(this.local.heading) * this.local.speed * dt;
-      this.local.pitch = clamp(climb * 0.2, -0.22, 0.22);
-      const floor = hf(this.local.x, this.local.z) + 18;
-      this.local.y = clamp(this.local.y, floor, floor + 260);
-    } else {
-      this.local.speed = clamp(this.local.speed + throttle * 13 * dt, -8, 28);
-      if (!throttle) this.local.speed *= Math.pow(0.035, dt);
-      this.local.heading += turn * (0.45 + Math.min(1, Math.abs(this.local.speed) / 22)) *
-        (this.local.speed < 0 ? -1 : 1) * dt;
-      this.local.x += Math.sin(this.local.heading) * this.local.speed * dt;
-      this.local.z += Math.cos(this.local.heading) * this.local.speed * dt;
-      this.local.y = hf(this.local.x, this.local.z);
-      this.local.pitch = 0;
-    }
-    const limit = Math.max(50, MAP_SPAN / 2 - 15);
-    this.local.x = clamp(this.local.x, -limit, limit);
-    this.local.z = clamp(this.local.z, -limit, limit);
-    this.positionModel(this.localModel, this.local);
+    const input = { thr: throttle, steer: turn, brake: false };
 
-    const model = this.localModel && this.localModel.model;
-    if (model && Array.isArray(model.wheels)) {
-      for (const wheel of model.wheels) {
-        if (wheel && wheel.spin && wheel.spin.rotation) {
-          wheel.spin.rotation.x += this.local.speed * dt / Math.max(0.2, wheel.r || 0.4);
-        }
-      }
+    if (unit.air === 'heli') {
+      input.lift = (keys.e ? 1 : 0) - (keys.q ? 1 : 0);
+    } else if (unit.air === 'plane') {
+      input.aimDir = new THREE.Vector3(0, 0, 1).applyQuaternion(unit.q);
+      input.roll = turn;
+      input.yaw = (keys.q ? 1 : 0) - (keys.e ? 1 : 0);
     }
-    if (model && model.rotor && model.rotor.rotation) model.rotor.rotation.y += dt * 22;
-    if (model && model.prop && model.prop.rotation) model.prop.rotation.z += dt * 38;
+
+    unit.drive(dt, input, this.moveWorld || { units: this.worldUnits, obs: this.movementObstacles, knock: () => {} });
+
+    this.local.x = unit.x;
+    this.local.y = unit.y;
+    this.local.z = unit.z;
+    this.local.heading = unit.hd;
+    this.local.speed = unit.spd;
+    this.local.pitch = unit.g.rotation.x || 0;
+    this.local.roll = unit.g.rotation.z || 0;
   }
 
   updateRemote(dt) {
-    if (!this.remoteTarget || !this.remoteModel) return;
+    if (!this.remoteTarget || !this.remoteModel || !this.remoteModel.unit) return;
     const alpha = Math.min(1, dt * 8);
     this.remote.x += (this.remoteTarget.x - this.remote.x) * alpha;
     this.remote.y += (this.remoteTarget.y - this.remote.y) * alpha;
     this.remote.z += (this.remoteTarget.z - this.remote.z) * alpha;
     this.remote.heading += wrapAngle(this.remoteTarget.heading - this.remote.heading) * alpha;
-    this.remote.pitch += ((this.remoteTarget.pitch || 0) - (this.remote.pitch || 0)) * alpha;
-    this.positionModel(this.remoteModel, this.remote);
+    this.remote.pitch += (this.remoteTarget.pitch - this.remote.pitch) * alpha;
+    this.remote.roll += (this.remoteTarget.roll - this.remote.roll) * alpha;
+    this.remote.speed += (this.remoteTarget.speed - this.remote.speed) * alpha;
+
+    const entry = this.remoteModel;
+    const unit = entry.unit;
+    unit.x = this.remote.x;
+    unit.y = this.remote.y;
+    unit.z = this.remote.z;
+    unit.hd = this.remote.heading;
+    if (unit.air && this.remoteTarget.quaternion) {
+      const targetQ = new THREE.Quaternion(
+        this.remoteTarget.quaternion.x,
+        this.remoteTarget.quaternion.y,
+        this.remoteTarget.quaternion.z,
+        this.remoteTarget.quaternion.w
+      );
+      unit.q.slerp(targetQ, alpha);
+      unit.place();
+    } else {
+      unit.g.position.set(unit.x, unit.y, unit.z);
+      unit.g.rotation.order = 'YXZ';
+      unit.g.rotation.set(this.remote.pitch, this.remote.heading, this.remote.roll);
+    }
+
+    for (const wheel of unit.v.wheels || []) {
+      if (wheel && wheel.spin && wheel.spin.rotation) {
+        wheel.spin.rotation.x += this.remote.speed * dt / Math.max(0.2, wheel.r || 0.4);
+      }
+    }
+    for (const track of unit.v.tracks || []) {
+      if (track && track.tex) track.tex.offset.x -= this.remote.speed * dt * 5.5;
+    }
+    if (unit.v.rotor && unit.v.rotor.rotation) unit.v.rotor.rotation.y += dt * 22;
+    if (unit.v.tailRotor && unit.v.tailRotor.rotation) unit.v.tailRotor.rotation.x += dt * 40;
+    if (unit.v.prop && unit.v.prop.rotation) unit.v.prop.rotation.z += dt * 38;
   }
 
   updateTrafficAuthority(dt) {
@@ -345,22 +406,22 @@ export class Multiplayer3D {
   }
 
   updateCamera(dt, width, height) {
-    if (!this.local || !this.camera) return;
+    const unit = this.localModel && this.localModel.unit;
+    if (!unit || !this.camera) return;
     this.camera.aspect = width / Math.max(1, height);
+    const direction = unit.air === 'plane'
+      ? new THREE.Vector3(0, 0, 1).applyQuaternion(unit.q).normalize()
+      : new THREE.Vector3(Math.sin(unit.hd), 0, Math.cos(unit.hd));
+    const focusHeight = unit.air ? 2 : unit.spec.m.clr + unit.spec.m.H + 0.9;
+    const focus = new THREE.Vector3(unit.x, unit.y + focusHeight, unit.z);
+    const distance = unit.air === 'plane' ? 17 : unit.air === 'heli' ? 19 : 8 + unit.spec.m.L * 0.9;
+    const cameraPosition = focus.clone().addScaledVector(direction, -distance);
+    cameraPosition.y += unit.air === 'plane' ? 3.5 : 1.4;
+    cameraPosition.y = Math.max(cameraPosition.y, hf(cameraPosition.x, cameraPosition.z) + 1.2);
+    this.camera.position.lerp(cameraPosition, unit.air === 'plane' ? Math.min(1, dt * 12) : 1);
+    this.camera.lookAt(this.camera.position.clone().add(direction));
+    this.camera.fov += (62 - this.camera.fov) * Math.min(1, dt * 10);
     this.camera.updateProjectionMatrix();
-    const back = this.localAir ? 34 : 24;
-    const up = this.localAir ? 15 : 12;
-    const desired = new THREE.Vector3(
-      this.local.x - Math.sin(this.local.heading) * back,
-      this.local.y + up,
-      this.local.z - Math.cos(this.local.heading) * back
-    );
-    this.camera.position.lerp(desired, Math.min(1, dt * 4));
-    this.camera.lookAt(
-      this.local.x + Math.sin(this.local.heading) * 7,
-      this.local.y + 2,
-      this.local.z + Math.cos(this.local.heading) * 7
-    );
   }
 
   update(dt, now, keys = {}) {
@@ -394,6 +455,16 @@ export class Multiplayer3D {
         z: this.local.z,
         heading: this.local.heading,
         pitch: this.local.pitch,
+        roll: this.local.roll,
+        speed: this.local.speed,
+        quaternion: this.localModel && this.localModel.unit && this.localModel.unit.air
+          ? {
+              x: this.localModel.unit.q.x,
+              y: this.localModel.unit.q.y,
+              z: this.localModel.unit.q.z,
+              w: this.localModel.unit.q.w
+            }
+          : null,
         vehicleName: this.vehicleName,
         playerName: this.playerName
       });
@@ -410,6 +481,7 @@ export class Multiplayer3D {
     this.active = false;
     if (this.oldPixelRatio !== null) this.renderer.setPixelRatio(this.oldPixelRatio);
     if (this.oldShadowEnabled !== null) this.renderer.shadowMap.enabled = this.oldShadowEnabled;
+    if (this.oldShadowType !== null) this.renderer.shadowMap.type = this.oldShadowType;
     this.scene = null;
     this.camera = null;
     this.localModel = null;
@@ -418,5 +490,9 @@ export class Multiplayer3D {
     this.local = null;
     this.remote = null;
     this.remoteTarget = null;
+    this.worldObjects = [];
+    this.worldUnits = [];
+    this.movementObstacles = [];
+    this.moveWorld = null;
   }
 }
