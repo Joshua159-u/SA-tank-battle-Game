@@ -73,6 +73,7 @@ export class Battle {
     this.networkStateTimer = 0;
     this.networkTagCooldown = 0;
     this.networkScores = { host: 0, guest: 0 };
+    this.networkOpponentHealth = 100;
     this.bindInput();
   }
 
@@ -107,6 +108,7 @@ export class Battle {
     this.networkStateTimer = 0;
     this.networkTagCooldown = 0;
     this.networkScores = { host: 0, guest: 0 };
+    this.networkOpponentHealth = 100;
     this.remotePlayer = null;
     const survivors = o.keepWave && this.units ? this.units.filter((u) => u !== this.pl && u.alive) : [];
     if (!o.keepWave) this.loadMap(o.map || mapFor(name, o.mode || 'ground', VEH));
@@ -159,6 +161,7 @@ export class Battle {
     // 5 s of spawn protection: enemies hold fire and shells can't hurt you.
     this.protT = 5;
     this.pl = new Unit(name, this.scene, { x: sx, z: sz, hd, player: true, camo: o.camo, loadout: o.loadout, team: this.playerTeam });
+    if (this.networkMode) this.pl.networkHealth = 100;
     if (this.networkMode) {
       const opponentRole = this.networkRole === 'host' ? 'guest' : 'host';
       const opponentName = VEH[this.networkOpponentVehicle] ? this.networkOpponentVehicle : name;
@@ -172,6 +175,7 @@ export class Battle {
         x: remoteX, z: remoteZ, hd: otherHeading, team: 1 - this.playerTeam, camo: 0
       });
       this.remotePlayer.networkPlayer = true;
+      this.remotePlayer.networkHealth = 100;
       this.remotePlayer.networkId = 'player-' + opponentRole;
       this.remotePlayer.displayName = this.networkOpponentName;
       if (this.remotePlayer.air === 'plane') {
@@ -1162,7 +1166,7 @@ export class Battle {
         const from = s.m.position.clone(), step = s.vel.clone().multiplyScalar(h), len = step.length(), dir = step.clone().normalize();
         let best = null;
         for (const u of this.units) {
-          if (u === s.from || u.networkPlayer || (u.team || 0) === ((s.from && s.from.team) || 0)) continue;
+          if (u === s.from || (u.networkPlayer && s.from !== this.pl) || (u.team || 0) === ((s.from && s.from.team) || 0)) continue;
           const c = new THREE.Vector3(u.x, u.y + 1.2, u.z), rad = u.air ? 11 : u.spec.m.L * .75 + 1;
           const t = clamp(c.clone().sub(from).dot(dir), 0, len); if (from.clone().addScaledVector(dir, t).distanceTo(c) > rad) continue;
           const hh = traceArmor(u, from, dir, len); if (hh && (!best || hh.distance < best.h.distance)) best = { u, h: hh };
@@ -1226,12 +1230,25 @@ export class Battle {
     sGround(this.dl(p), !!T.splash && !T.small, { ammo: s.a.t, source: s.from && s.from.name });
     this.fx.burst(p, 0x6b5a3a, T.splash ? 16 : 6, T.splash ? 9 : 5, .8);
     if (T.splash && !T.small) { this.fx.puff(p, 0x4a4036, 4, 1.6, 2); this.fx.burst(p, 0xff9a2a, 10, 8, .35); }
-    if (T.splash) for (const u of this.units) if (u !== s.from && !u.networkPlayer && (u.team || 0) !== ((s.from && s.from.team) || 0) && Math.hypot(u.x - p.x, u.z - p.z) < T.splash + u.spec.m.L * .5 && Math.abs(u.y - p.y) < 6) {
+    if (T.splash) for (const u of this.units) if (u !== s.from && (!u.networkPlayer || s.from === this.pl) && (u.team || 0) !== ((s.from && s.from.team) || 0) && Math.hypot(u.x - p.x, u.z - p.z) < T.splash + u.spec.m.L * .5 && Math.abs(u.y - p.y) < 6) {
       if (u === this.pl && this.protT > 0) continue;
+      if (u.networkPlayer && s.from === this.pl) {
+        this.sendNetworkPlayerDamage(u, s.a);
+        this.fx.burst(new THREE.Vector3(u.x, u.y + 1.5, u.z), 0xffa14a, 8, 4, .3);
+        continue;
+      }
       const wasAlive = u.alive, R = blast(u, p, s.a); if (R) this.report(s, u, R, wasAlive);
     }
   }
   impact(s, u, h, dir) {
+    if (u.networkPlayer && s.from === this.pl) {
+      this.sendNetworkPlayerDamage(u, s.a);
+      const T = SHELL[s.a.t];
+      sHit('pen', this.dl(h.point), !T.small, false, { ammo: s.a.t, source: s.from && s.from.name, weapon: s.a.n });
+      this.fx.burst(h.point, 0xffa14a, 10, 5, .35);
+      this.say('PLAYER HIT · OPPONENT ' + Math.ceil(u.networkHealth) + '%', 1.2, true);
+      return;
+    }
     const wasAlive = u.alive, R = resolveHit(u, h, dir, s.a, s.dist);
     const T = SHELL[s.a.t];
     sHit(R.kind, this.dl(h.point), !T.small, u === this.pl, { ammo: s.a.t, source: s.from && s.from.name, weapon: s.a.n });
@@ -1372,6 +1389,10 @@ export class Battle {
         this.setNetworkOpponent(packet.vehicleName, packet.playerName || this.networkOpponentName);
       }
       if (!this.remotePlayer || ![packet.x, packet.y, packet.z, packet.heading].every(Number.isFinite)) return;
+      if (Number.isFinite(packet.health)) {
+        this.remotePlayer.networkHealth = clamp(packet.health, 0, 100);
+        this.networkOpponentHealth = this.remotePlayer.networkHealth;
+      }
       this.remotePlayer.networkTarget = {
         x: packet.x, y: packet.y, z: packet.z,
         heading: packet.heading,
@@ -1382,6 +1403,20 @@ export class Battle {
           ? packet.quaternion : null,
         alive: packet.alive !== false
       };
+      return;
+    }
+    if (packet.type === 'battle-player-damage') {
+      if (packet.role === this.networkRole || !this.pl?.alive) return;
+      const amount = clamp(Number(packet.damage) || 0, 0, 35);
+      if (!amount) return;
+      this.pl.networkHealth = Math.max(0, (Number.isFinite(this.pl.networkHealth) ? this.pl.networkHealth : 100) - amount);
+      this.say('HIT · VEHICLE HEALTH ' + Math.ceil(this.pl.networkHealth) + '%', 1.4, true);
+      this.fx.burst(new THREE.Vector3(this.pl.x, this.pl.y + 2, this.pl.z), 0xffa14a, 10, 5, .35);
+      if (this.pl.networkHealth <= 0) {
+        const attacker = String(packet.playerName || this.networkOpponentName).slice(0, 30);
+        this.pl.kill('Vehicle disabled by ' + attacker);
+        this.killer = this.remotePlayer;
+      }
       return;
     }
     if (packet.type === 'battle-tag') {
@@ -1420,7 +1455,7 @@ export class Battle {
       x: p.x, y: p.y, z: p.z, heading: p.hd,
       pitch: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').x : 0) : p.g.rotation.x,
       roll: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').z : 0) : p.g.rotation.z,
-      speed: p.spd || 0, alive: !!p.alive, quaternion
+      speed: p.spd || 0, alive: !!p.alive, health: Number.isFinite(p.networkHealth) ? p.networkHealth : 100, quaternion
     });
   }
   updateRemoteNetworkPlayer(dt) {
@@ -1449,6 +1484,21 @@ export class Battle {
       u.g.rotation.order = 'YXZ';
       u.g.rotation.set(target.pitch * k + u.g.rotation.x * (1 - k), u.hd, target.roll * k + u.g.rotation.z * (1 - k));
     }
+  }
+  sendNetworkPlayerDamage(target, ammo) {
+    if (!this.networkMode || target !== this.remotePlayer || !target?.networkPlayer) return;
+    const shell = SHELL[ammo?.t] || SHELL.MG;
+    // Arcade-only hit points: each normal projectile collision costs a fixed amount.
+    // This is deliberately separate from the single-player module/penetration simulation.
+    const damage = shell.small ? 8 : shell.splash ? 18 : 25;
+    target.networkHealth = Math.max(0, (Number.isFinite(target.networkHealth) ? target.networkHealth : 100) - damage);
+    this.networkOpponentHealth = target.networkHealth;
+    this.sendNetworkPacket({
+      type: 'battle-player-damage',
+      role: this.networkRole,
+      playerName: String(this.networkLocalName || 'Player').slice(0, 30),
+      damage
+    });
   }
   sendNetworkTag() {
     if (!this.networkMode || !this.pl?.alive || this.networkTagCooldown > 0) return;
@@ -1916,7 +1966,11 @@ export class Battle {
         return '<span class="cp' + (owner > 0 ? ' us' : owner < 0 ? ' them' : '') + '" title="' + c.name + '">' + c.id + (c.prog > 0 && c.prog < 1 ? '<i style="width:' + Math.round(c.prog * 100) + '%"></i>' : '') + '</span>';
       }).join('');
       if (this.networkMode) {
-        $('bscore').textContent = MAP_NAME + ' · 2 PLAYER BATTLE · HOST ' + this.networkScores.host + ' — GUEST ' + this.networkScores.guest;
+        const ownHealth = Math.ceil(clamp(Number.isFinite(p.networkHealth) ? p.networkHealth : 100, 0, 100));
+        const otherHealth = Math.ceil(clamp(Number.isFinite(this.remotePlayer?.networkHealth) ? this.remotePlayer.networkHealth : 100, 0, 100));
+        const hostHealth = this.networkRole === 'host' ? ownHealth : otherHealth;
+        const guestHealth = this.networkRole === 'guest' ? ownHealth : otherHealth;
+        $('bscore').textContent = MAP_NAME + ' · 2 PLAYER BATTLE · HOST ' + hostHealth + '% HP — GUEST ' + guestHealth + '% HP · TAGS ' + this.networkScores.host + ' — ' + this.networkScores.guest;
       } else if (this.rules === 'realistic' && this.mode === 'ground') {
         const friendly = this.teamNationLabel(this.playerTeam || 0), enemy = this.teamNationLabel(1 - (this.playerTeam || 0));
         const friendlyLeft = Math.max(0, this.friendlyBotVehiclesTotal - this.friendlyBotVehiclesLost) + (this.playerVehiclesRemaining || 1), enemyLeft = Math.max(0, this.enemyTanksTotal - this.enemyTanksLost);
