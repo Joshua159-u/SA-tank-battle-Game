@@ -188,7 +188,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
         }
         return;
       }
-      if (payload.type === 'end') matchStarted = false;
+      if (payload.type === 'end' || payload.type === 'battle-end') {
+        matchStarted = false;
+        renderLobby();
+      }
       onMatchMessage?.(payload);
     }).subscribe((status) => {
       if (status === 'SUBSCRIBED') {
@@ -495,5 +498,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     if (matchChannel) void supabase.removeChannel(matchChannel);
   });
 
-  return { sendMatchMessage };
+  function endMatch() {
+    matchStarted = false;
+    renderLobby();
+  }
+
+  return { sendMatchMessage, endMatch };
 }
