@@ -368,7 +368,7 @@ export class Unit {
   }
 
   // ── weapons ──
-  aim(pt, dt, centreDirection = null) {
+  aim(pt, dt, centreDirection = null, ballistic = null) {
     if (!this.alive || this.air === 'plane' || !this.v.muzzle) return;
     const S = this.spec, G = S.gun, tu = this.v.tu;
     this.g.updateMatrixWorld(true);
@@ -388,7 +388,8 @@ export class Unit {
       // camera direction ignores the offset between the camera and the barrel,
       // which is why close ground targets drifted away from the green marker.
       const muzzle = this.v.muzzle.getWorldPosition(new THREE.Vector3());
-      const muzzleToTarget = pt.clone().sub(muzzle);
+      const targetPoint = ballistic && ballistic.target ? ballistic.target : pt;
+      const muzzleToTarget = targetPoint.clone().sub(muzzle);
       const horizontal = new THREE.Vector3(muzzleToTarget.x, 0, muzzleToTarget.z);
 
       // Keep a safe fallback for a target exactly at the muzzle.
@@ -398,12 +399,36 @@ export class Unit {
       if (horizontal.lengthSq() < 1e-8) horizontal.set(0, 0, 1);
       horizontal.normalize();
 
-      const barrelAimDir = muzzleToTarget.lengthSq() > 1e-8
+      let barrelAimDir = muzzleToTarget.lengthSq() > 1e-8
         ? muzzleToTarget.clone().normalize()
         : worldAimDir.clone();
 
-      // No range-based pitch compensation: the barrel points directly at
-      // the point selected by the player's mouse.
+      // Compensate for gravity so the predicted impact point converges on the
+      // player's selected white sight marker. This does not select or track enemies.
+      if (ballistic && ballistic.target && Number.isFinite(ballistic.speed)
+          && ballistic.speed > 1 && Number.isFinite(ballistic.gravity)
+          && ballistic.gravity > 0) {
+        const dx = ballistic.target.x - muzzle.x;
+        const dz = ballistic.target.z - muzzle.z;
+        const horizontalRange = Math.hypot(dx, dz);
+        const height = ballistic.target.y - muzzle.y;
+        const speed2 = ballistic.speed * ballistic.speed;
+        if (horizontalRange > 1) {
+          const discriminant = speed2 * speed2
+            - ballistic.gravity * (ballistic.gravity * horizontalRange * horizontalRange
+              + 2 * height * speed2);
+          if (discriminant >= 0) {
+            const tanPitch = (speed2 - Math.sqrt(discriminant))
+              / (ballistic.gravity * horizontalRange);
+            const pitch = Math.atan(tanPitch);
+            barrelAimDir.set(
+              horizontal.x * Math.cos(pitch),
+              Math.sin(pitch),
+              horizontal.z * Math.cos(pitch)
+            ).normalize();
+          }
+        }
+      }
       const turretParent = tu.parent;
       turretParent.updateMatrixWorld(true);
       const parentWorldQ = turretParent.getWorldQuaternion(new THREE.Quaternion());
