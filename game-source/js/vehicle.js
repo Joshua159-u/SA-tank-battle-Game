@@ -369,37 +369,58 @@ export class Unit {
 
   // ── weapons ──
   aim(pt, dt, hiOverride) {
-    if (!this.alive || this.air === 'plane') return;
-    const S = this.spec, G = S.gun;
+    if (!this.alive || this.air === 'plane' || !this.v.muzzle) return;
+    const S = this.spec, G = S.gun, tu = this.v.tu;
     this.g.updateMatrixWorld(true);
-    const mz = new THREE.Vector3(); this.v.tu.getWorldPosition(mz);
-    const dx = pt.x - mz.x, dz = pt.z - mz.z, dd = Math.hypot(dx, dz), dh = pt.y - mz.y;
-    const want = Math.atan2(dx, dz);
+    const pivot = new THREE.Vector3(); tu.getWorldPosition(pivot);
+    const want = Math.atan2(pt.x - pivot.x, pt.z - pivot.z);
     const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
     this.ty += clamp(wrapA(want - this.ty), -rate * dt, rate * dt);
     const am = this.curAmmo() || { t: 'MG' }, vel = SHELL[am.t].v;
+
+    // Set traverse first, then solve elevation from the real muzzle. The shell
+    // is created from this same muzzle transform, not from the turret pivot.
+    tu.rotation.y = this.ty - this.hd;
+    this.g.updateMatrixWorld(true);
+    let muzzlePos = this.v.muzzle.getWorldPosition(new THREE.Vector3());
+    let dx = pt.x - muzzlePos.x, dz = pt.z - muzzlePos.z;
+    let dd = Math.max(.05, Math.hypot(dx, dz)), dh = pt.y - muzzlePos.y;
+
     if (this.air === 'heli') {
-      // Helicopter guns aim in the airframe's own frame, so body pitch and roll are taken into account.
-      const tu = this.v.tu, par = tu.parent; par.updateMatrixWorld(true);
-      const lp = par.worldToLocal(pt.clone()).sub(tu.position);
-      const yaw = Math.atan2(lp.x, lp.z), pit = Math.atan2(lp.y, Math.hypot(lp.x, lp.z));
-      const sp = solvePitch(dd, dh, vel, false), drop = SHELL[am.t].guided || !isFinite(sp) ? 0 : sp - Math.atan2(dh, dd);
+      // Solve in the helicopter's local frame, but use the actual muzzle origin.
+      const par = tu.parent;
+      par.updateMatrixWorld(true);
+      const muzzleLocal = par.worldToLocal(muzzlePos.clone());
+      const targetLocal = par.worldToLocal(pt.clone());
+      const localAim = targetLocal.sub(muzzleLocal);
+      const yaw = Math.atan2(localAim.x, localAim.z);
       const hr = Math.max(60, S.trav) * Math.PI / 180 * this.travMul();
       tu.rotation.y += clamp(wrapA(yaw - tu.rotation.y), -hr * dt, hr * dt);
+      this.g.updateMatrixWorld(true);
+      muzzlePos = this.v.muzzle.getWorldPosition(new THREE.Vector3());
+      const muzzleLocal2 = par.worldToLocal(muzzlePos.clone());
+      const targetLocal2 = par.worldToLocal(pt.clone());
+      const aimLocal = targetLocal2.sub(muzzleLocal2);
+      dx = pt.x - muzzlePos.x; dz = pt.z - muzzlePos.z;
+      dd = Math.max(.05, Math.hypot(dx, dz)); dh = pt.y - muzzlePos.y;
+      const pit = Math.atan2(aimLocal.y, Math.hypot(aimLocal.x, aimLocal.z));
+      const sp = solvePitch(dd, dh, vel, false);
+      const drop = SHELL[am.t].guided || !Number.isFinite(sp) ? 0 : sp - Math.atan2(dh, dd);
       const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
-      this.gpit += clamp(clamp(pit + drop, lo, hi) - this.gpit, -dt * 2.5, dt * 2.5);
+      const desired = clamp(pit + drop, lo, hi);
+      this.gpit += clamp(desired - this.gpit, -dt * 2.5, dt * 2.5);
       this.v.gp.rotation.x = -this.gpit;
       this.ty = this.hd + tu.rotation.y;
-      this.aimErr = Math.abs(wrapA(yaw - tu.rotation.y)) + Math.abs(clamp(pit + drop, lo, hi) - this.gpit);
+      this.aimErr = Math.abs(wrapA(yaw - tu.rotation.y)) + Math.abs(desired - this.gpit);
       return;
     }
-    let p = SHELL[am.t].guided ? Math.atan2(dh, dd) : solvePitch(dd, dh, vel, G.hi || hiOverride);
+
+    const pitch = SHELL[am.t].guided ? Math.atan2(dh, dd) : solvePitch(dd, dh, vel, G.hi || hiOverride);
     const rel = this.ty - this.hd;
-    const hp = this.air ? 0 : (-this.g.rotation.x) * Math.cos(rel) + this.g.rotation.z * Math.sin(rel);
+    const hullPitch = this.air ? 0 : (-this.g.rotation.x) * Math.cos(rel) + this.g.rotation.z * Math.sin(rel);
     const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
-    const local = clamp(p - hp, G.hi ? .5 : Math.max(lo, this.minPitch(rel)), hi);
+    const local = clamp(pitch - hullPitch, G.hi ? .5 : Math.max(lo, this.minPitch(rel)), hi);
     this.gpit += clamp(local - this.gpit, -dt * 1.6, dt * 1.6);
-    this.v.tu.rotation.y = this.air === 'heli' ? this.ty - this.hd : rel;
     this.v.gp.rotation.x = -this.gpit;
     this.aimErr = Math.abs(wrapA(want - this.ty));
   }
