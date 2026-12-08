@@ -75,6 +75,14 @@ export class Battle {
     this.remotePlayer = null;
     this.networkStateTimer = 0;
     this.networkSpawnId = 0;
+    this.localPlayerOut = false;
+    this.networkOpponentOut = false;
+    this.networkOpponentLeft = false;
+    this.networkAISendTimer = 0;
+    this.networkAIDamageSequence = 0;
+    this.networkAIDamageSequences = Object.create(null);
+    this.networkAIMirrors = new Map();
+    this.networkTeamSummary = null;
     this.networkDamageSeq = 0;
     this.lastNetworkDamageSeq = 0;
     this.lastNetworkDamageSourceSpawnId = null;
@@ -117,6 +125,14 @@ export class Battle {
     this.lastNetworkDamageSeq = 0;
     this.lastNetworkDamageSourceSpawnId = null;
     this.remotePlayer = null;
+    this.localPlayerOut = false;
+    this.networkOpponentOut = false;
+    this.networkOpponentLeft = false;
+    this.networkAISendTimer = 0;
+    this.networkAIDamageSequence = 0;
+    this.networkAIDamageSequences = Object.create(null);
+    this.networkAIMirrors = new Map();
+    this.networkTeamSummary = null;
     // Rebuild the remote player from the latest network state on respawn;
     // keep the existing AI units, but never retain a duplicate remote player.
     const survivors = o.keepWave && this.units
@@ -247,26 +263,33 @@ export class Battle {
           // loading fewer detailed models keeps lower-powered computers responsive.
           // In multiplayer, each human has seven AI teammates (eight units total per team).
           // The roster size is identical on host and guest so both clients build matching team counts.
-          const team0Count = this.networkMode ? 7 : (this.playerTeam === 0 ? 7 : 8);
-          const team1Count = this.networkMode ? 7 : (this.playerTeam === 0 ? 8 : 7);
-          this.aiBots = {
-            0: this.makeAIBotRoster(0, team0Count, this.aiTeamPools[0], this.aiTeamAirPools[0]),
-            1: this.makeAIBotRoster(1, team1Count, this.aiTeamPools[1], this.aiTeamAirPools[1])
-          };
-          this.friendlyBotsTotal = this.aiBots[this.playerTeam].length;
-          this.friendlyBotsLost = 0;
-          this.friendlyBotVehiclesTotal = this.aiBots[this.playerTeam].reduce((sum, bot) => sum + bot.lineup.length, 0);
-          this.friendlyBotVehiclesLost = 0;
-          this.enemyTanksTotal = this.aiBots[1 - this.playerTeam].reduce((sum, bot) => sum + bot.lineup.length, 0);
-          this.enemyTanksSpawned = this.aiBots[1 - this.playerTeam].length;
-          // Queue opening AI vehicles instead of constructing every detailed model
-          // in the same click/frame. This keeps Single Player responsive on Chromebooks.
-          this.pendingAIBotSpawns = [
-            ...(this.aiBots[0] || []),
-            ...(this.aiBots[1] || [])
-          ];
-          this.pendingAIBotSpawnTimer = 0;
-          for (const bot of this.pendingAIBotSpawns) bot.initialPending = true;
+          if (this.networkMode && this.networkRole === 'guest') {
+            // The Host creates and controls the shared AI roster; the Guest only mirrors it.
+            this.aiBots = { 0: [], 1: [] };
+            this.friendlyBotsTotal = 0; this.friendlyBotsLost = 0;
+            this.friendlyBotVehiclesTotal = 0; this.friendlyBotVehiclesLost = 0;
+            this.enemyTanksTotal = 0; this.enemyTanksSpawned = 0;
+            this.pendingAIBotSpawns = []; this.pendingAIBotSpawnTimer = 0;
+          } else {
+            const team0Count = this.networkMode ? 7 : (this.playerTeam === 0 ? 7 : 8);
+            const team1Count = this.networkMode ? 7 : (this.playerTeam === 0 ? 8 : 7);
+            this.aiBots = {
+              0: this.makeAIBotRoster(0, team0Count, this.aiTeamPools[0], this.aiTeamAirPools[0]),
+              1: this.makeAIBotRoster(1, team1Count, this.aiTeamPools[1], this.aiTeamAirPools[1])
+            };
+            this.friendlyBotsTotal = this.aiBots[this.playerTeam].length;
+            this.friendlyBotsLost = 0;
+            this.friendlyBotVehiclesTotal = this.aiBots[this.playerTeam].reduce((sum, bot) => sum + bot.lineup.length, 0);
+            this.friendlyBotVehiclesLost = 0;
+            this.enemyTanksTotal = this.aiBots[1 - this.playerTeam].reduce((sum, bot) => sum + bot.lineup.length, 0);
+            this.enemyTanksSpawned = this.aiBots[1 - this.playerTeam].length;
+            this.pendingAIBotSpawns = [
+              ...(this.aiBots[0] || []),
+              ...(this.aiBots[1] || [])
+            ];
+            this.pendingAIBotSpawnTimer = 0;
+            for (const bot of this.pendingAIBotSpawns) bot.initialPending = true;
+          }
         } else {
           this.friendlyBotsTotal = 7;
           this.friendlyBotsLost = 0;
@@ -943,9 +966,11 @@ export class Battle {
   }
   finishBattle(result, reason) {
     if (this.over) return;
+    if (this.networkMode && !(this.localPlayerOut && (this.networkOpponentOut || this.networkOpponentLeft))) return;
     this.over = true; this.deploySelectionOpen = false; this.awaitingSpawn = false; document.body.classList.remove('deploy-open'); this.result = result; this.endReason = reason || '';
     document.body.classList.remove('killcam'); $('kcam').style.display = 'none'; $('hitcam').style.display = 'none';
     try { document.exitPointerLock(); } catch (_) {}
+    if (this.networkMode) this.sendNetworkPacket({ type: 'battle-end', role: this.networkRole, result: this.result, reason: this.endReason });
     this.showOver(true);
   }
   spawnWave() {
@@ -1013,7 +1038,12 @@ export class Battle {
         navT: 0, navHeading: Math.atan2(spawnPoint.x - x, spawnPoint.z - z),
         fireDelay: 4 + Math.random() * 3
       };
-      if (bot) { e.ai.bot = bot; bot.active = e; }
+      if (bot) {
+        e.ai.bot = bot;
+        bot.spawnSerial = (Number(bot.spawnSerial) || 0) + 1;
+        e.networkAIId = bot.id + ':' + bot.spawnSerial;
+        bot.active = e;
+      }
       if (this.teamNations && this.teamNations[team]) this.teamNations[team].add(VEH[name].nat);
       this.units.push(e); spawned++;
     }
@@ -1050,7 +1080,11 @@ export class Battle {
       e.place();
       e.onDebris = (dd) => this.fx.addDebris(dd);
       e.ai = { air: 1, bot: bot || null, fireDelay: 5 + Math.random() * 3, jink: 0, off: new THREE.Vector3(), patrolPhase: Math.random() * Math.PI * 2 };
-      if (bot) bot.active = e;
+      if (bot) {
+        bot.spawnSerial = (Number(bot.spawnSerial) || 0) + 1;
+        e.networkAIId = bot.id + ':' + bot.spawnSerial;
+        bot.active = e;
+      }
       this.units.push(e);
     }
     if (!quiet && team === 1) {
@@ -1064,7 +1098,7 @@ export class Battle {
     const A = e.ai, me = new THREE.Vector3(e.x, e.y, e.z);
     const home = e.team ? enemyRunway() : runway();
     const ammoLeft = e.totalAmmo(), ammoMax = e.ammo.reduce((sum, a) => sum + a.max, 0) + (e.mg ? e.mg.max : 0);
-    const targets = this.units.filter((u) => u !== e && !u.networkPlayer && u.alive && (u.team || 0) !== (e.team || 0));
+    const targets = this.units.filter((u) => u !== e && !u.networkAI && u.alive && (u.team || 0) !== (e.team || 0));
     targets.sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y, a.z - e.z) - Math.hypot(b.x - e.x, b.y - e.y, b.z - e.z));
     const targetUnit = targets[0] || null;
     const tp = targetUnit ? new THREE.Vector3(targetUnit.x, targetUnit.y + (targetUnit.air ? 1 : 1.5), targetUnit.z) : null;
@@ -1143,7 +1177,7 @@ export class Battle {
     if (!e.alive) return inp;
     if (e.ai.air) return this.aiAir(e, dt);
     const A = e.ai;
-    const targets = this.units.filter((u) => u !== e && !u.networkPlayer && u.alive && (u.team || 0) !== (e.team || 0) && !u.air);
+    const targets = this.units.filter((u) => u !== e && !u.networkAI && u.alive && (u.team || 0) !== (e.team || 0) && !u.air);
     targets.sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z));
     if (!targets.length) {
       // Keep opening bots active while the opposite side's queued vehicles are
@@ -1347,6 +1381,11 @@ export class Battle {
     const T = SHELL[s.a.t];
     const fallbackMat = trMat[s.from.team ? 1 : 0];
     const projectileMat = ammoBulletMats[s.a.t] || fallbackMat;
+    if (this.networkMode && this.networkRole === 'host' && s.from && s.from.networkAIId && !T.guided && !T.rocket) {
+      this.sendNetworkPacket({type:'battle-ai-shot',role:this.networkRole,aiId:s.from.networkAIId,
+        ammo:{t:s.a.t,n:String(s.a.n||s.a.t).slice(0,60),pen:clamp(Number(s.a.pen)||0,0,5000)},
+        pos:s.pos.toArray(),dir:s.dir.toArray(),speed:Number(s.v)||T.v});
+    }
     const m = new THREE.Mesh(T.guided || T.rocket ? misGeo : geoT, projectileMat);
     if (T.small) {
       // The Impala Mk I's in-game 7.62 mm MG round is deliberately easier to see than its fine tracer streak.
@@ -1384,7 +1423,8 @@ export class Battle {
         const from = s.m.position.clone(), step = s.vel.clone().multiplyScalar(h), len = step.length(), dir = step.clone().normalize();
         let best = null;
         for (const u of this.units) {
-          if (u === s.from || (u.networkPlayer && s.from !== this.pl) || (u.team || 0) === ((s.from && s.from.team) || 0)) continue;
+          const networkAIFire = !!(s.from && s.from.networkAIId);
+          if (u === s.from || (u.networkPlayer && s.from !== this.pl && !networkAIFire) || (u.team || 0) === ((s.from && s.from.team) || 0)) continue;
           const c = new THREE.Vector3(u.x, u.y + 1.2, u.z), rad = u.air ? 11 : u.spec.m.L * .75 + 1;
           const t = clamp(c.clone().sub(from).dot(dir), 0, len); if (from.clone().addScaledVector(dir, t).distanceTo(c) > rad) continue;
           const hh = traceArmor(u, from, dir, len); if (hh && (!best || hh.distance < best.h.distance)) best = { u, h: hh };
@@ -1448,9 +1488,9 @@ export class Battle {
     sGround(this.dl(p), !!T.splash && !T.small, { ammo: s.a.t, source: s.from && s.from.name });
     this.fx.burst(p, 0x6b5a3a, T.splash ? 16 : 6, T.splash ? 9 : 5, .8);
     if (T.splash && !T.small) { this.fx.puff(p, 0x4a4036, 4, 1.6, 2); this.fx.burst(p, 0xff9a2a, 10, 8, .35); }
-    if (T.splash) for (const u of this.units) if (u !== s.from && (!u.networkPlayer || s.from === this.pl) && (u.team || 0) !== ((s.from && s.from.team) || 0) && Math.hypot(u.x - p.x, u.z - p.z) < T.splash + u.spec.m.L * .5 && Math.abs(u.y - p.y) < 6) {
+    if (T.splash) for (const u of this.units) if (u !== s.from && (!u.networkPlayer || s.from === this.pl || (this.networkMode && s.from && s.from.networkAIId)) && (u.team || 0) !== ((s.from && s.from.team) || 0) && Math.hypot(u.x - p.x, u.z - p.z) < T.splash + u.spec.m.L * .5 && Math.abs(u.y - p.y) < 6) {
       if (u === this.pl && this.protT > 0) continue;
-      if (u.networkPlayer && s.from === this.pl) {
+      if (u.networkPlayer && (s.from === this.pl || (this.networkMode && this.networkRole === 'host' && s.from && s.from.networkAIId))) {
         if (Number(u.networkSpawnShield) > 0) {
           this.fx.burst(new THREE.Vector3(u.x, u.y + 1.5, u.z), 0x9be7ff, 8, 4, .3);
           this.say('OPPONENT SPAWN SHIELD ACTIVE', 1.0);
@@ -1458,12 +1498,13 @@ export class Battle {
         }
         const wasAlive = u.alive, R = blast(u, p, s.a);
         if (R) {
-          this.sendNetworkPlayerDamage(u, s.a, R);
+          if (s.from === this.pl) this.sendNetworkPlayerDamage(u, s.a, R);
           this.report(s, u, R, wasAlive);
         }
         continue;
       }
-      const wasAlive = u.alive, R = blast(u, p, s.a); if (R) this.report(s, u, R, wasAlive);
+      const wasAlive = u.alive, R = blast(u, p, s.a);
+      if (R) { if (u.networkAI) this.sendNetworkAIDamage(u, R); this.report(s, u, R, wasAlive); }
     }
   }
   impact(s, u, h, dir) {
@@ -1482,6 +1523,7 @@ export class Battle {
       if (u.shp <= 0) u.kill(u.air === 'plane' ? 'Airframe destroyed' : 'Helicopter destroyed', R);
     }
     if (networkTarget) this.sendNetworkPlayerDamage(u, s.a, R);
+    if (u.networkAI) this.sendNetworkAIDamage(u, R);
     this.fx.burst(h.point, R.kind === 'ricochet' ? 0xfff2a0 : R.kind === 'pen' ? 0xffa030 : 0xcfcfcf, R.kind === 'pen' ? 12 : 7, 7, .45);
     if (T.splash && !T.small) this.fx.puff(h.point, 0x3a342e, 3, 1.4, 1.5);
     if (R.kind === 'ricochet' && R.refl) { const rd = R.refl.clone().transformDirection(u.g.matrixWorld); this.fx.burst(h.point.clone().addScaledVector(rd, 1.5), 0xfde047, 3, 3, .3); }
@@ -1624,6 +1666,18 @@ export class Battle {
   }
   receiveMultiplayerPacket(packet) {
     if (!this.networkMode || !packet || typeof packet !== 'object') return;
+    if (packet.type === 'battle-ai-state') { if (this.networkRole === 'guest') this.receiveNetworkAIState(packet); return; }
+    if (packet.type === 'battle-ai-damage') { if (this.networkRole === 'host' && packet.role !== this.networkRole) this.receiveNetworkAIDamage(packet); return; }
+    if (packet.type === 'battle-ai-shot') { if (this.networkRole === 'guest' && packet.role !== this.networkRole) this.receiveNetworkAIShot(packet); return; }
+    if (packet.type === 'battle-player-out' || packet.type === 'battle-player-left') {
+      if (packet.role === this.networkRole) return;
+      if (packet.type === 'battle-player-out') this.networkOpponentOut = true;
+      else this.networkOpponentLeft = true;
+      if (this.remotePlayer) { this.remotePlayer.alive = false; this.remotePlayer.sAlive = false; this.remotePlayer.g.visible = false; }
+      if (this.localPlayerOut) this.finishBattle('BATTLE COMPLETE', this.networkOpponentLeft ? 'The other player left. The battle is complete.' : 'Both players have run out of vehicles.');
+      else this.say(this.networkOpponentLeft ? 'THE OTHER PLAYER LEFT · CONTINUE THE BATTLE' : 'THE OTHER PLAYER IS OUT OF VEHICLES', 3, true);
+      return;
+    }
     if (packet.type === 'battle-player-init' || packet.type === 'battle-player-state') {
       if (packet.role === this.networkRole) return;
       if (Number.isFinite(packet.playerVehiclesRemaining)) {
@@ -1637,6 +1691,7 @@ export class Battle {
       if (Number.isFinite(packet.airHealth) && Number.isFinite(this.remotePlayer.shpMax)) {
         this.remotePlayer.shp = clamp(packet.airHealth, 0, this.remotePlayer.shpMax);
       }
+      if (Array.isArray(packet.modules)) this.applyNetworkModuleState(this.remotePlayer, packet.modules);
       this.remotePlayer.networkTarget = {
         x: packet.x, y: packet.y, z: packet.z,
         heading: packet.heading,
@@ -1702,13 +1757,13 @@ export class Battle {
       this.report(shot, this.pl, R, wasAlive);
       return;
     }
-    if (packet.type === 'battle-end' || packet.type === 'end') {
+    if (packet.type === 'battle-end') {
       this.over = true;
       this.deploySelectionOpen = false;
       this.awaitingSpawn = false;
       document.body.classList.remove('deploy-open');
-      this.result = 'BATTLE ENDED';
-      this.endReason = String(packet.reason || 'The other player left the battle.').slice(0, 100);
+      this.result = String(packet.result || 'BATTLE COMPLETE').slice(0, 40);
+      this.endReason = String(packet.reason || 'The multiplayer battle is complete.').slice(0, 100);
       this.showOver(true);
     }
   }
@@ -1733,8 +1788,126 @@ export class Battle {
       roll: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').z : 0) : p.g.rotation.z,
       speed: p.spd || 0, alive: !!p.alive, spawnId: this.networkSpawnId,
       playerVehiclesRemaining: Math.max(0, Math.floor(this.playerVehiclesRemaining || 0)),
-      spawnShield: Math.max(0, this.protT || 0), airHealth: Number.isFinite(p.shp) ? p.shp : null, quaternion
+      spawnShield: Math.max(0, this.protT || 0), airHealth: Number.isFinite(p.shp) ? p.shp : null, quaternion,
+      modules: p.v && Array.isArray(p.v.modules) ? p.v.modules.map((module) => [module.id, module.hp]) : []
     });
+  }
+  applyNetworkModuleState(unit, modules) {
+    if (!unit || !Array.isArray(modules)) return;
+    for (const entry of modules.slice(0, 100)) {
+      const id = Array.isArray(entry) ? entry[0] : entry && entry.id;
+      const hp = Array.isArray(entry) ? entry[1] : entry && entry.hp;
+      if (!Number.isInteger(id) || !Number.isFinite(hp)) continue;
+      const module = unit.v.modules.find((item) => item.id === id);
+      if (!module) continue;
+      const desired = clamp(hp, 0, module.max);
+      if (desired < module.hp) unit.damageModule(module, module.hp - desired);
+      else module.hp = desired;
+    }
+  }
+  receiveNetworkAIState(packet) {
+    if (!Array.isArray(packet.bots)) return;
+    this.networkTeamSummary = packet.summary || this.networkTeamSummary;
+    const seen = new Set();
+    for (const state of packet.bots.slice(0, 40)) {
+      if (!state || typeof state.id !== 'string' || !VEH[state.name] || ![state.x,state.y,state.z,state.heading].every(Number.isFinite)) continue;
+      seen.add(state.id);
+      let unit = this.networkAIMirrors.get(state.id);
+      if (!unit) {
+        unit = new Unit(state.name, this.scene, { x: state.x, z: state.z, hd: state.heading, team: state.team === 1 ? 1 : 0, camo: state.camo || 0 });
+        unit.networkPlayer = true; unit.networkAI = true; unit.networkAIId = state.id; unit.y = state.y;
+        this.networkAIMirrors.set(state.id, unit); this.units.push(unit);
+      }
+      unit.networkTarget = state;
+    }
+    for (const [id, unit] of this.networkAIMirrors) {
+      if (seen.has(id)) continue;
+      this.scene.remove(unit.g); this.units = this.units.filter((item) => item !== unit); this.networkAIMirrors.delete(id);
+    }
+  }
+  receiveNetworkAIDamage(packet) {
+    const unit = this.units.find((item) => item.networkAIId === packet.aiId && !item.networkAI);
+    if (!unit || !Array.isArray(packet.modules)) return;
+    const sequence = Number(packet.sequence) || 0;
+    if (sequence <= (this.networkAIDamageSequences[packet.aiId] || 0)) return;
+    this.networkAIDamageSequences[packet.aiId] = sequence;
+    const R = { unit, hits: new Set(), events: [], kind: 'pen', killed: false };
+    for (const entry of packet.modules.slice(0, 100)) {
+      const id = Array.isArray(entry) ? entry[0] : entry && entry.id;
+      const hp = Array.isArray(entry) ? entry[1] : entry && entry.hp;
+      if (!Number.isInteger(id) || !Number.isFinite(hp)) continue;
+      const module = unit.v.modules.find((item) => item.id === id);
+      if (!module) continue;
+      const desired = clamp(hp, 0, module.max);
+      if (desired < module.hp) unit.damageModule(module, module.hp - desired, R);
+      else module.hp = desired;
+    }
+    if (Number.isFinite(packet.fire)) unit.fire = clamp(packet.fire, 0, 60);
+    if (Number.isFinite(packet.airHealth) && Number.isFinite(unit.shpMax)) unit.shp = clamp(packet.airHealth, 0, unit.shpMax);
+    if (packet.alive === false && unit.alive) unit.kill(String(packet.deathReason || 'Vehicle destroyed').slice(0,100), R);
+  }
+  receiveNetworkAIShot(packet) {
+    const unit = this.networkAIMirrors.get(String(packet.aiId || ''));
+    const type = String(packet.ammo && packet.ammo.t || '');
+    const vec = (value) => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite) ? new THREE.Vector3(value[0],value[1],value[2]) : null;
+    const pos = vec(packet.pos), dir = vec(packet.dir);
+    if (!unit || !SHELL[type] || !pos || !dir || !Number.isFinite(packet.speed)) return;
+    const ammo = { ...SHELL[type], t: type, n: String(packet.ammo.n || type).slice(0,60), pen: clamp(Number(packet.ammo.pen)||0,0,5000) };
+    this.addShell({ pos, dir, v: clamp(packet.speed,1,3000), a: ammo, from: unit, flak: !!packet.flak });
+  }
+  sendNetworkAIDamage(unit, result) {
+    if (!this.networkMode || this.networkRole !== 'guest' || !unit?.networkAI || !unit.networkAIId || !result) return;
+    this.networkAIDamageSequence = (this.networkAIDamageSequence || 0) + 1;
+    this.sendNetworkPacket({ type:'battle-ai-damage', role:this.networkRole, aiId:unit.networkAIId,
+      sequence:this.networkAIDamageSequence,
+      modules:unit.v.modules.filter((module) => result.hits?.has(module.id)).map((module) => [module.id,module.hp]),
+      fire:Number(unit.fire)||0, airHealth:Number.isFinite(unit.shp)?unit.shp:null,
+      alive:!!unit.alive, deathReason:String(unit.deathReason||'').slice(0,100) });
+  }
+  sendNetworkAIState(dt = 0) {
+    if (!this.networkMode || this.networkRole !== 'host' || this.over) return;
+    this.networkAISendTimer = Math.max(0,(this.networkAISendTimer||0)-dt);
+    if (this.networkAISendTimer > 0) return;
+    this.networkAISendTimer = .14;
+    const bots = this.units.filter((unit)=>unit.networkAIId && unit.ai && unit.ai.bot).slice(0,40).map((unit)=>({
+      id:unit.networkAIId, name:unit.name, team:unit.team===1?1:0,
+      x:unit.x,y:unit.y,z:unit.z,heading:unit.hd,
+      pitch:unit.air?(unit.q?new THREE.Euler().setFromQuaternion(unit.q,'YXZ').x:0):unit.g.rotation.x,
+      roll:unit.air?(unit.q?new THREE.Euler().setFromQuaternion(unit.q,'YXZ').z:0):unit.g.rotation.z,
+      speed:unit.spd||0,alive:!!unit.alive,exploded:!!unit.exploded,camo:Number(unit.camo)||0,
+      turretYaw:unit.v&&unit.v.tu?unit.v.tu.rotation.y:null,barrelPitch:unit.v&&unit.v.gp?unit.v.gp.rotation.x:null,
+      fire:Number(unit.fire)||0,airHealth:Number.isFinite(unit.shp)?unit.shp:null,
+      quaternion:unit.air&&unit.q?{x:unit.q.x,y:unit.q.y,z:unit.q.z,w:unit.q.w}:null,
+      modules:unit.v.modules.map((module)=>[module.id,module.hp])
+    }));
+    const summary={};
+    for(const team of [0,1]){
+      const roster=this.aiBots[team]||[],total=roster.reduce((sum,bot)=>sum+bot.lineup.length,0);
+      const losses=team===this.playerTeam?this.friendlyBotVehiclesLost:this.enemyTanksLost;
+      summary[team]={botsLeft:roster.filter((bot)=>!bot.eliminated).length,vehiclesLeft:Math.max(0,total-losses)};
+    }
+    this.sendNetworkPacket({type:'battle-ai-state',role:this.networkRole,bots,summary});
+  }
+  updateRemoteNetworkAI(dt) {
+    if (!this.networkAIMirrors || !this.networkAIMirrors.size) return;
+    const k=Math.min(1,dt*14);
+    for(const unit of this.networkAIMirrors.values()){
+      const target=unit.networkTarget;if(!target)continue;
+      unit.x+=(target.x-unit.x)*k;unit.y+=(target.y-unit.y)*k;unit.z+=(target.z-unit.z)*k;
+      unit.hd+=wrapA(target.heading-unit.hd)*k;unit.spd=Number(target.speed)||0;
+      unit.alive=target.alive!==false;unit.fire=Number(target.fire)||0;
+      if(Number.isFinite(target.airHealth)&&Number.isFinite(unit.shpMax))unit.shp=clamp(target.airHealth,0,unit.shpMax);
+      if(unit.air&&target.quaternion&&unit.q){
+        const q=new THREE.Quaternion(target.quaternion.x,target.quaternion.y,target.quaternion.z,target.quaternion.w).normalize();unit.q.slerp(q,k);unit.place();
+      }else{
+        unit.g.position.set(unit.x,unit.y,unit.z);unit.g.rotation.order='YXZ';
+        unit.g.rotation.set((Number(target.pitch)||0)*k+unit.g.rotation.x*(1-k),unit.hd,(Number(target.roll)||0)*k+unit.g.rotation.z*(1-k));
+      }
+      if(unit.v&&unit.v.tu&&Number.isFinite(target.turretYaw)){const current=unit.v.tu.rotation.y;unit.v.tu.rotation.y=current+wrapA(target.turretYaw-current)*k;}
+      if(unit.v&&unit.v.gp&&Number.isFinite(target.barrelPitch))unit.v.gp.rotation.x+=(target.barrelPitch-unit.v.gp.rotation.x)*k;
+      if(target.modules)this.applyNetworkModuleState(unit,target.modules);
+      unit.exploded=!!target.exploded;unit.g.visible=!unit.exploded;
+    }
   }
   updateRemoteNetworkPlayer(dt) {
     const u = this.remotePlayer, target = u && u.networkTarget;
@@ -1804,7 +1977,9 @@ export class Battle {
     if (this.protT > 0 && !this.deploySelectionOpen) this.protT -= dt;
     const p = this.pl, K = this.K;
     this.updateRemoteNetworkPlayer(dt);
+    this.updateRemoteNetworkAI(dt);
     this.sendLocalNetworkState(dt);
+    this.sendNetworkAIState(dt);
     this.fallTrees(dt);
     const world = { units: this.units, obs: this.obs, knock: (o, x, z) => this.knock(o, x, z) };
     // camera direction & aim point
@@ -1821,7 +1996,7 @@ export class Battle {
     if (p.air === 'plane') { inp.aimDir = cf; inp.roll = (K.d ? 1 : 0) - (K.a ? 1 : 0); inp.steer = 0; inp.yaw = (K.q ? 1 : 0) - (K.e ? 1 : 0); }
     if (!this.over) {
       // The player's temporary vehicle stays parked while selecting; AI units still fight.
-      if (!this.deploySelectionOpen) {
+      if (!this.deploySelectionOpen && !this.localPlayerOut) {
         p.drive(dt, inp, world);
         p.tick(dt);
       }
@@ -1831,8 +2006,11 @@ export class Battle {
     this.plVel.set(p.x - this.prevP.x, p.y - this.prevP.y, p.z - this.prevP.z).multiplyScalar(1 / Math.max(dt, 1e-3)); this.prevP.set(p.x, p.y, p.z);
 
     // camera
-    const H0 = p.air ? 2 : p.spec.m.clr + p.spec.m.H + .9;
-    const focus = new THREE.Vector3(p.x, p.y + H0, p.z);
+    const spectator = this.localPlayerOut
+      ? (this.units.find((unit) => unit !== p && unit.alive && unit.team === this.playerTeam && (unit.networkAI || !unit.networkPlayer)) || this.units.find((unit) => unit !== p && unit.alive) || p)
+      : p;
+    const H0 = spectator.air ? 2 : spectator.spec.m.clr + spectator.spec.m.H + .9;
+    const focus = new THREE.Vector3(spectator.x, spectator.y + H0, spectator.z);
     const sniper = this.zoom && !p.air && !this.kc;
     if (this.kc) {
       const K0 = this.kc;
@@ -1847,18 +2025,19 @@ export class Battle {
       this.cam.position.copy(tp); this.cam.lookAt(tp.clone().add(cf));
       this.cam.fov += (14 - this.cam.fov) * Math.min(1, dt * 10);
     } else {
-      const dist = p.air === 'plane' ? 17 : p.air === 'heli' ? 19 : 8 + p.spec.m.L * .9;
-      const cp = focus.clone().addScaledVector(cf, -dist); cp.y += p.air === 'plane' ? 3.5 : 1.4;
+      const spectatorDirection = spectator.air === 'plane' && spectator.q ? new THREE.Vector3(0,0,1).applyQuaternion(spectator.q).normalize() : new THREE.Vector3(Math.sin(spectator.hd),0,Math.cos(spectator.hd));
+      const dist = spectator.air === 'plane' ? 17 : spectator.air === 'heli' ? 19 : 8 + spectator.spec.m.L * .9;
+      const cp = focus.clone().addScaledVector(spectatorDirection, -dist); cp.y += spectator.air === 'plane' ? 3.5 : 1.4;
       cp.y = Math.max(cp.y, hf(cp.x, cp.z) + 1.2);
-      this.cam.position.lerp(cp, p.air === 'plane' ? Math.min(1, dt * 12) : 1);
-      this.cam.lookAt(this.cam.position.clone().add(cf));
+      this.cam.position.lerp(cp, spectator.air === 'plane' ? Math.min(1, dt * 12) : 1);
+      this.cam.lookAt(this.cam.position.clone().add(spectatorDirection));
       this.cam.fov += (62 - this.cam.fov) * Math.min(1, dt * 10);
     }
     this.cam.aspect = vw / vh; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
     // The sight ray is extended to 800 m to match the on-screen range scale (not a projectile trajectory).
     const ah = this.rayWorld(this.cam.position.clone(), cf, 800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
-    if (!this.over && !this.deploySelectionOpen) {
+    if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
       if (!p.air || p.air === 'heli') p.aim(this.aimPt, dt);
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
@@ -2228,18 +2407,16 @@ export class Battle {
       }).join('');
       if (this.networkMode) {
         const hostBots = this.aiBots[0] || [], guestBots = this.aiBots[1] || [];
-        const hostBotsLeft = hostBots.filter((bot) => !bot.eliminated).length;
-        const guestBotsLeft = guestBots.filter((bot) => !bot.eliminated).length;
-        const hostBotVehicles = hostBots.reduce((sum, bot) => sum + bot.lineup.length, 0);
-        const guestBotVehicles = guestBots.reduce((sum, bot) => sum + bot.lineup.length, 0);
-        const hostBotLosses = this.playerTeam === 0 ? this.friendlyBotVehiclesLost : this.enemyTanksLost;
-        const guestBotLosses = this.playerTeam === 1 ? this.friendlyBotVehiclesLost : this.enemyTanksLost;
+        const hostSummary = this.networkTeamSummary && this.networkTeamSummary[0];
+        const guestSummary = this.networkTeamSummary && this.networkTeamSummary[1];
+        const hostBotsLeft = hostSummary ? hostSummary.botsLeft : hostBots.filter((bot) => !bot.eliminated).length;
+        const guestBotsLeft = guestSummary ? guestSummary.botsLeft : guestBots.filter((bot) => !bot.eliminated).length;
+        const hostBotVehicles = hostSummary ? hostSummary.vehiclesLeft : Math.max(0, hostBots.reduce((sum, bot) => sum + bot.lineup.length, 0) - (this.playerTeam === 0 ? this.friendlyBotVehiclesLost : this.enemyTanksLost));
+        const guestBotVehicles = guestSummary ? guestSummary.vehiclesLeft : Math.max(0, guestBots.reduce((sum, bot) => sum + bot.lineup.length, 0) - (this.playerTeam === 1 ? this.friendlyBotVehiclesLost : this.enemyTanksLost));
         const localHumanLeft = Math.max(0, this.playerVehiclesRemaining || 0);
         const remoteHumanLeft = Math.max(0, this.networkOpponentVehiclesRemaining || 0);
-        const hostVehiclesLeft = Math.max(0, hostBotVehicles - hostBotLosses)
-          + (this.playerTeam === 0 ? localHumanLeft : remoteHumanLeft);
-        const guestVehiclesLeft = Math.max(0, guestBotVehicles - guestBotLosses)
-          + (this.playerTeam === 1 ? localHumanLeft : remoteHumanLeft);
+        const hostVehiclesLeft = hostBotVehicles + (this.playerTeam === 0 ? localHumanLeft : remoteHumanLeft);
+        const guestVehiclesLeft = guestBotVehicles + (this.playerTeam === 1 ? localHumanLeft : remoteHumanLeft);
         $('bscore').textContent = MAP_NAME + ' · 2 PLAYER BATTLE · HOST ' + hostBotsLeft + ' bots / ' + hostVehiclesLeft
           + ' vehicles — GUEST ' + guestBotsLeft + ' bots / ' + guestVehiclesLeft + ' vehicles';
       } else if (this.rules === 'realistic' && this.mode === 'ground') {
