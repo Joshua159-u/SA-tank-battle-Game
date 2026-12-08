@@ -1209,15 +1209,32 @@ function loop(t) {
     return;
   }
   const dt = Math.min(.05, (t - last) / 1000); last = t;
-  if (mode === 'battle') battle.frame(dt, VW, VH);
-  else if (mode === 'mp-freeplay') updateMultiplayerFreePlay(dt, t);
-  else if (mode === 'deploy') {
-    updateDeployCamera(dt);
-    RN.setViewport(0, 0, VW, VH);
-    RN.setScissorTest(false);
-    RN.render(battle.scene, deployCam);
+  try {
+    if (mode === 'battle') battle.frame(dt, VW, VH);
+    else if (mode === 'mp-freeplay') updateMultiplayerFreePlay(dt, t);
+    else if (mode === 'deploy') {
+      updateDeployCamera(dt);
+      RN.setViewport(0, 0, VW, VH);
+      RN.setScissorTest(false);
+      RN.render(battle.scene, deployCam);
+    }
+    else hangar.frame(dt, VW, VH);
+  } catch (error) {
+    console.error('Game frame failed:', error);
+    if (mode === 'battle' && battle.networkMode) {
+      const detail = String(error && error.message ? error.message : error).slice(0, 240);
+      try { battle.stop(); } catch (_) {}
+      try { battle.clear(); } catch (_) {}
+      mode = 'hangar';
+      body.className = 'hangar';
+      $('pause').style.display = 'none';
+      $('over').style.display = 'none';
+      $('deploy').style.display = 'none';
+      $('fullmap').style.display = 'none';
+      try { display(sel || S.preset.slots.find(Boolean) || S.N.owned[0]); } catch (restoreError) { console.error('Hangar recovery failed:', restoreError); }
+      flash({ title: 'Multiplayer Battle error', text: 'The battle stopped safely instead of freezing. Error: ' + detail });
+    }
   }
-  else hangar.frame(dt, VW, VH);
   music(mode !== 'battle' && !Sound.muted);
   requestAnimationFrame(loop);
 }

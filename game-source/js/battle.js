@@ -214,8 +214,11 @@ export class Battle {
             0: this.makeTeamAirPool(name, [...this.teamNations[0]]),
             1: this.makeTeamAirPool(name, [...this.teamNations[1]])
           };
-          const team0Count = this.playerTeam === 0 ? 7 : 8;
-          const team1Count = this.playerTeam === 0 ? 8 : 7;
+          // Multiplayer runs a smaller local AI roster on each device. The same
+          // Unit, driving, capture, camera and respawn systems remain in use, but
+          // loading fewer detailed models keeps lower-powered computers responsive.
+          const team0Count = this.networkMode ? 2 : (this.playerTeam === 0 ? 7 : 8);
+          const team1Count = this.networkMode ? 2 : (this.playerTeam === 0 ? 8 : 7);
           this.aiBots = {
             0: this.makeAIBotRoster(0, team0Count, this.aiTeamPools[0], this.aiTeamAirPools[0]),
             1: this.makeAIBotRoster(1, team1Count, this.aiTeamPools[1], this.aiTeamAirPools[1])
