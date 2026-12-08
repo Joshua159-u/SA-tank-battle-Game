@@ -2464,18 +2464,18 @@ export class Battle {
     const ah = this.rayWorld(this.cam.position.clone(), cf, 2800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
+      // Track the active weapon for impact/reload indicators even outside scope.
+      // SPACE selects the coaxial MG; the main trigger selects the main gun.
+      const useMGForAim = !!(!this.mouse.l && p.spec.mg?.mount !== 'main'
+        && K[' '] && p.mg && p.mg.c > 0 && p.v.mgMuzzle);
+      this.aimUsesMG = useMGForAim || !!(p.mgRl > 0 && p.spec.mg?.mount !== 'main');
+
       // Manual tank aiming is active only while the player deliberately enters
       // the scope. Looking around in third-person must not steer the turret.
       if (sniper) {
-        // SPACE fires the coaxial MG. Use its own muzzle for the impact preview,
-        // but leave gravity correction to the player (no automatic ballistic aim).
-        const useMGForAim = !!(!this.mouse.l && K[' '] && p.spec.mg?.mount !== 'main'
-          && p.mg && p.mg.c > 0 && p.v.mgMuzzle);
-        this.aimUsesMG = useMGForAim;
-        const aimMuzzle = useMGForAim ? p.v.mgMuzzle : p.v.muzzle;
+        const aimMuzzle = this.aimUsesMG ? p.v.mgMuzzle : p.v.muzzle;
+        // No enemy lock-on or automatic gravity correction: the player aims by mouse.
         p.aim(this.aimPt, dt, cf, null, aimMuzzle);
-      } else {
-        this.aimUsesMG = false;
       }
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
@@ -2775,7 +2775,7 @@ export class Battle {
       const impactMarker = this.aimPreview ? proj(this.aimPreview) : null;
       if (impactMarker && Number.isFinite(impactMarker[0]) && Number.isFinite(impactMarker[1])) {
         const ix = Math.round(impactMarker[0]), iy = Math.round(impactMarker[1]);
-        const aimingWithMG = !!this.aimUsesMG || p.spec.mg?.mount === 'main';
+        const aimingWithMG = !!this.aimUsesMG || p.spec.mg?.mount === 'main' || p.mgRl > 0;
         const waitingToFire = aimingWithMG
           ? (p.mgRl > 0
             || (this.aimUsesMG && !!this.K[' '] && p.mg && p.mg.c > 0)
