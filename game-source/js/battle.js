@@ -1584,11 +1584,12 @@ export class Battle {
       console.warn('Battle network update could not be queued:', error);
     }
   }
-  setNetworkOpponent(name, displayName = '', spawnId = 0) {
+  setNetworkOpponent(name, displayName = '', spawnId = 0, camo = 0) {
     if (!this.networkMode || !VEH[name]) return;
     const incomingSpawnId = Number.isFinite(Number(spawnId)) ? Number(spawnId) : 0;
+    const incomingCamo = Number.isFinite(Number(camo)) ? Math.max(0, Math.floor(Number(camo))) : 0;
     if (displayName) this.networkOpponentName = String(displayName).slice(0, 30);
-    if (this.remotePlayer && this.remotePlayer.name === name && this.remotePlayer.networkSpawnId === incomingSpawnId) {
+    if (this.remotePlayer && this.remotePlayer.name === name && this.remotePlayer.networkSpawnId === incomingSpawnId && this.remotePlayer.networkCamo === incomingCamo) {
       this.remotePlayer.displayName = this.networkOpponentName;
       return;
     }
@@ -1602,9 +1603,10 @@ export class Battle {
       this.units = this.units.filter((unit) => unit !== old);
     }
     const opponentRole = this.networkRole === 'host' ? 'guest' : 'host';
-    const unit = new Unit(name, this.scene, { x, z, hd: heading, team: 1 - this.playerTeam, camo: 0 });
+    const unit = new Unit(name, this.scene, { x, z, hd: heading, team: 1 - this.playerTeam, camo: incomingCamo });
     unit.networkPlayer = true;
     unit.networkSpawnId = incomingSpawnId;
+    unit.networkCamo = incomingCamo;
     unit.networkSpawnShield = 5;
     unit.networkId = 'player-' + opponentRole;
     unit.displayName = this.networkOpponentName;
@@ -1628,7 +1630,7 @@ export class Battle {
         this.networkOpponentVehiclesRemaining = Math.max(0, Math.floor(packet.playerVehiclesRemaining));
       }
       if (typeof packet.vehicleName === 'string' && VEH[packet.vehicleName]) {
-        this.setNetworkOpponent(packet.vehicleName, packet.playerName || this.networkOpponentName, packet.spawnId);
+        this.setNetworkOpponent(packet.vehicleName, packet.playerName || this.networkOpponentName, packet.spawnId, packet.camo);
       }
       if (!this.remotePlayer || ![packet.x, packet.y, packet.z, packet.heading].every(Number.isFinite)) return;
       if (Number.isFinite(packet.spawnShield)) this.remotePlayer.networkSpawnShield = clamp(packet.spawnShield, 0, 5);
@@ -1640,6 +1642,8 @@ export class Battle {
         heading: packet.heading,
         pitch: Number(packet.pitch) || 0,
         roll: Number(packet.roll) || 0,
+        turretYaw: Number.isFinite(packet.turretYaw) ? packet.turretYaw : null,
+        barrelPitch: Number.isFinite(packet.barrelPitch) ? packet.barrelPitch : null,
         speed: Number(packet.speed) || 0,
         quaternion: packet.quaternion && [packet.quaternion.x, packet.quaternion.y, packet.quaternion.z, packet.quaternion.w].every(Number.isFinite)
           ? packet.quaternion : null,
@@ -1721,6 +1725,9 @@ export class Battle {
       role: this.networkRole,
       playerName: String(this.networkLocalName || 'Player').slice(0, 30),
       vehicleName: p.name,
+      camo: p.camo,
+      turretYaw: p.v && p.v.tu ? p.v.tu.rotation.y : null,
+      barrelPitch: p.v && p.v.gp ? p.v.gp.rotation.x : null,
       x: p.x, y: p.y, z: p.z, heading: p.hd,
       pitch: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').x : 0) : p.g.rotation.x,
       roll: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').z : 0) : p.g.rotation.z,
@@ -1754,6 +1761,14 @@ export class Battle {
       u.g.position.set(u.x, u.y, u.z);
       u.g.rotation.order = 'YXZ';
       u.g.rotation.set(target.pitch * k + u.g.rotation.x * (1 - k), u.hd, target.roll * k + u.g.rotation.z * (1 - k));
+    }
+    // Match the visible weapon articulation on the remote vehicle as well as its hull.
+    if (u.v && u.v.tu && Number.isFinite(target.turretYaw)) {
+      const currentYaw = u.v.tu.rotation.y;
+      u.v.tu.rotation.y = currentYaw + wrapA(target.turretYaw - currentYaw) * k;
+    }
+    if (u.v && u.v.gp && Number.isFinite(target.barrelPitch)) {
+      u.v.gp.rotation.x += (target.barrelPitch - u.v.gp.rotation.x) * k;
     }
   }
   sendNetworkPlayerDamage(target, ammo, result) {
