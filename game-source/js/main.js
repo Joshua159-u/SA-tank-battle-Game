@@ -278,7 +278,7 @@ function display(n) {
     hangar.show(n, curCamo(n));
   } catch (err) {
     console.error('Could not load hangar model for ' + n, err);
-    flash({ title: 'Model kon nie laai nie', text: n + ': ' + (err && err.message ? err.message : String(err)) });
+    flash({ title: 'Model could not be loaded', text: n + ': ' + (err && err.message ? err.message : String(err)) });
   }
   renderAll();
 }
@@ -698,51 +698,58 @@ function beginMapIntro() {
   if (!avail.length) return toHangar();
   if (!dSel || dead.has(dSel) || !avail.includes(dSel)) dSel = sel && avail.includes(sel) ? sel : avail[0];
 
-  // Pick one random map for this match and keep it unchanged through deploy and respawns.
-  dMap = battle.mapForVehicle(dSel, battleMode(dSel));
-  mode = 'map-intro';
-  body.className = 'map-intro';
-  $('infoRestore').style.display = 'none';
-  $('mapIntro').style.display = 'flex';
-  const selectedMap = MAP_LIST().find((m) => m.id === dMap);
-  $('mapIntroName').textContent = selectedMap ? selectedMap.name : 'Preparing battlefield…';
-  $('mapIntroVehicle').textContent = dSel;
-  $('mapIntroMode').textContent = battleMode(dSel) === 'air' ? 'AVIATION BATTLE' : match && match.rules === 'wave' ? 'GROUND WAVE MODE · CO-OPERATIVE TEAM' : 'GROUND REALISTIC BATTLES · MIXED-NATION TEAMS';
-  $('mapIntroStatus').textContent = 'LOADING ' + (selectedMap ? selectedMap.name.toUpperCase() : 'BATTLEFIELD') + ' · PREPARING WORLD';
-  $('mapIntroFill').style.animation = 'mapIntroSweep 1.25s ease-in-out infinite';
-  const planeInTankBattle = !!VEH[dSel].plane && match && match.rules === 'realistic';
-  const preview = mapPreview(dMap, 320, planeInTankBattle);
-  deployCameraWide = planeInTankBattle;
-  deployCameraView = preview._mapView || { centerX: 0, centerZ: 0, span: MAP_SPAN };
-  const previewCtx = $('mapIntroMap').getContext('2d');
-  previewCtx.clearRect(0, 0, $('mapIntroMap').width, $('mapIntroMap').height);
-  previewCtx.drawImage(preview, 0, 0, $('mapIntroMap').width, $('mapIntroMap').height);
-  if (mapIntroTimer) clearTimeout(mapIntroTimer);
+  const showMapError = (error) => {
+    console.error('Could not prepare the selected battlefield:', error);
+    mode = 'hangar';
+    body.className = 'hangar';
+    $('mapIntro').style.display = 'none';
+    flash({
+      title: 'Map could not be loaded',
+      text: 'The battlefield could not be prepared. Error: ' + (error && error.message ? error.message : String(error))
+    });
+  };
 
-  // Let the selected-map preview paint first; then build the 3D world and open deploy when it is ready.
-  requestAnimationFrame(() => {
-    if (mode !== 'map-intro') return;
-    // The first frame paints the map preview; the next frame begins the full 3D build.
+  try {
+    // Pick one map for the entire match. It stays the same through deploy and respawns.
+    dMap = battle.mapForVehicle(dSel, battleMode(dSel));
+    mode = 'map-intro';
+    body.className = 'map-intro';
+    $('infoRestore').style.display = 'none';
+    $('mapIntro').style.display = 'flex';
+    const selectedMap = MAP_LIST().find((m) => m.id === dMap);
+    $('mapIntroName').textContent = selectedMap ? selectedMap.name : 'Preparing battlefield…';
+    $('mapIntroVehicle').textContent = dSel;
+    $('mapIntroMode').textContent = battleMode(dSel) === 'air' ? 'AVIATION BATTLE' : match && match.rules === 'wave' ? 'GROUND WAVE MODE · CO-OPERATIVE TEAM' : 'GROUND REALISTIC BATTLES · MIXED-NATION TEAMS';
+    $('mapIntroStatus').textContent = 'LOADING ' + (selectedMap ? selectedMap.name.toUpperCase() : 'BATTLEFIELD') + ' · PREPARING WORLD';
+    $('mapIntroFill').style.animation = 'mapIntroSweep 1.25s ease-in-out infinite';
+    const planeInTankBattle = !!VEH[dSel].plane && match && match.rules === 'realistic';
+    const preview = mapPreview(dMap, 320, planeInTankBattle);
+    deployCameraWide = planeInTankBattle;
+    deployCameraView = preview._mapView || { centerX: 0, centerZ: 0, span: MAP_SPAN };
+    const previewCtx = $('mapIntroMap').getContext('2d');
+    previewCtx.clearRect(0, 0, $('mapIntroMap').width, $('mapIntroMap').height);
+    previewCtx.drawImage(preview, 0, 0, $('mapIntroMap').width, $('mapIntroMap').height);
+    if (mapIntroTimer) clearTimeout(mapIntroTimer);
+
+    // Paint the preview first, then build the 3D map and open the deployment screen.
     requestAnimationFrame(() => {
       if (mode !== 'map-intro') return;
-      try {
-        battle.loadMap(dMap);
-        $('mapIntroName').textContent = MAP_NAME;
-        $('mapIntroStatus').textContent = 'WORLD READY · OPENING SPAWN SELECTION';
-        $('mapIntro').style.display = 'none';
-        openDeploy();
-      } catch (error) {
-        console.error('Could not load the selected battlefield:', error);
-        mode = 'hangar';
-        body.className = 'hangar';
-        $('mapIntro').style.display = 'none';
-        flash({
-          title: 'Map kon nie laai nie',
-          text: 'Die slagveld kon nie voorberei word nie. Fout: ' + (error && error.message ? error.message : String(error))
-        });
-      }
+      requestAnimationFrame(() => {
+        if (mode !== 'map-intro') return;
+        try {
+          battle.loadMap(dMap);
+          $('mapIntroName').textContent = MAP_NAME;
+          $('mapIntroStatus').textContent = 'WORLD READY · OPENING SPAWN SELECTION';
+          $('mapIntro').style.display = 'none';
+          openDeploy();
+        } catch (error) {
+          showMapError(error);
+        }
+      });
     });
-  });
+  } catch (error) {
+    showMapError(error);
+  }
 }
 function openDeploy() {
   engineOff();
@@ -824,7 +831,7 @@ function renderDeploy() {
   $('dTitle').textContent = live ? 'Respawn – choose your next vehicle' : 'Choose a vehicle';
   const battleSummary = live && match && match.rules === 'realistic'
     ? 'Tickets: ' + Math.ceil(battle.teamTickets[0]) + ' / ' + Math.ceil(battle.teamTickets[1]) + ' · Enemy vehicles remaining: ' + Math.max(0, battle.enemyTanksTotal - battle.enemyTanksLost)
-    : 'Wave ' + battle.wave + ' · ' + battle.kills + ' kills · +' + battle.earnSL.toLocaleString() + ' SL · +' + battle.earnRP.toLocaleString() + ' RP';
+    : 'Wave ' + (battle.wave || 0) + ' · ' + (battle.kills || 0) + ' kills · +' + fmt(battle.earnSL) + ' SL · +' + fmt(battle.earnRP) + ' RP';
   $('dInfo').innerHTML = live ? '<b>DESTROYED</b>' + (battle.killer ? ' by ' + battle.killer.name : '') + '<div>' + (battle.pl && battle.pl.deathReason || '') + '</div><div class="ds">' + battleSummary + '</div><div class="ds">Vehicles left: ' + left + ' / ' + total + '</div>' : '';
   $('dInfo').style.display = live ? 'block' : 'none';
   $('dGo').textContent = live ? '▶ To Battle!' : '▶ Deploy';
@@ -992,7 +999,7 @@ $('dGo').onclick = () => {
       playerVehiclesRemaining
     });
     if (!spawned) {
-      flash({ title: 'Spawn kon nie voltooi nie', text: 'Die gekose voertuig kon nie in die huidige multiplayer-geveg geplaas word nie. Kies weer en probeer.' });
+      flash({ title: 'Spawn failed', text: 'The selected vehicle could not be deployed into the current multiplayer battle. Select it again and try once more.' });
       return;
     }
 
@@ -1076,8 +1083,8 @@ function startBattle(n, o = {}) {
     $('over').style.display = 'none';
     $('deploy').style.display = '';
     flash({
-      title: 'Battle kon nie begin nie',
-      text: 'Die speletjie het die begin gestop eerder as om vas te haak. Fout: ' + (error && error.message ? error.message : String(error))
+      title: 'Battle could not start',
+      text: 'The game stopped the start process instead of freezing. Error: ' + (error && error.message ? error.message : String(error))
     });
     return false;
   }
