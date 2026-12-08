@@ -1949,3 +1949,183 @@ body.hangar.mp-lobby-active #battleWrap {
   .mp-toast { right: 10px; bottom: 210px; }
   .mp-battle-controls { width: min(250px, calc(100vw - 20px)); }
 }
+
+
+/* Compact two-player lobby strip: no extra profile or lobby card. */
+.mp-profile-dock {
+  position: fixed;
+  right: 14px;
+  bottom: 98px;
+  z-index: 105;
+  width: auto;
+  max-width: calc(100vw - 28px);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  padding: 0;
+  color: #e8edf1;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.mp-profile-dock[hidden],
+.mp-battle-controls[hidden] {
+  display: none !important;
+}
+.mp-player-icons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mp-player-chip {
+  position: relative;
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+}
+.mp-player-avatar {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #9baab7;
+  border-radius: 50%;
+  color: #f1f5f9;
+  background: linear-gradient(145deg, #405364, #1b2731);
+  box-shadow: 0 2px 7px #0009;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: .02em;
+}
+.mp-player-chip[title*="Ready"] .mp-player-avatar {
+  border-color: #79c878;
+}
+.mp-player-star {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  z-index: 2;
+  display: flex;
+  width: 14px;
+  height: 14px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #f4d17c;
+  border-radius: 50%;
+  color: #ffe39a;
+  background: #5b4216;
+  font-size: 9px;
+  line-height: 1;
+  text-shadow: 0 1px 2px #000;
+}
+.mp-exit-btn {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #a8b6c2;
+  border-radius: 4px;
+  color: #edf2f7;
+  background: linear-gradient(#354657, #1b2731);
+  box-shadow: 0 2px 7px #0009;
+}
+.mp-exit-btn:hover {
+  color: #fff;
+  background: linear-gradient(#536879, #293b49);
+  border-color: #e0bd72;
+}
+.mp-exit-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mp-battle-controls {
+  position: fixed;
+  left: 50%;
+  top: 2px;
+  transform: translateX(-50%);
+  z-index: 99;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: min(250px, calc(100vw - 24px));
+}
+.mp-battle-controls > button {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 2px;
+  font-size: 17px;
+  font-weight: 800;
+  text-shadow: 0 1px 2px #000;
+  box-shadow: 0 0 14px rgba(220,60,30,.35);
+}
+.mp-battle-controls > .mp-to-battle {
+  color: #fff;
+  background: linear-gradient(#d43a2a, #8f1a10);
+  border: 1px solid #e7b04a;
+}
+.mp-battle-controls > .mp-ready-btn {
+  color: #f2ffe9;
+  background: linear-gradient(#4c8f44, #285526);
+  border: 1px solid #90cf7f;
+  box-shadow: 0 0 14px rgba(70,160,70,.3);
+}
+.mp-battle-controls > button:disabled {
+  opacity: .58;
+  filter: grayscale(.45);
+  cursor: not-allowed;
+}
+.mp-battle-caption {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  color: #e8edf2;
+  background: linear-gradient(#273746, #17232e);
+  border: 1px solid rgba(231,176,74,.65);
+  border-radius: 2px;
+  font-size: 9px;
+  line-height: 1.2;
+  letter-spacing: .08em;
+  text-align: center;
+}
+.mp-dot.host {
+  background: #d8b35f;
+  box-shadow: 0 0 7px #d8b35f88;
+}
+body.hangar.mp-lobby-active #battleWrap {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body.battle #mpBattleControls {
+  display: none !important;
+}
+body.battle .mp-profile-dock {
+  right: 12px;
+  bottom: 12px;
+}
+@media (max-width: 520px) {
+  .mp-profile-dock { right: 10px; bottom: 94px; gap: 6px; }
+  .mp-player-icons { gap: 5px; }
+  .mp-player-chip { width: 30px; height: 30px; }
+  .mp-player-avatar { width: 27px; height: 27px; font-size: 10px; }
+  .mp-exit-btn { width: 31px; height: 31px; }
+  .mp-battle-controls { width: min(250px, calc(100vw - 20px)); }
+  body.battle .mp-profile-dock { right: 8px; bottom: 8px; }
+}

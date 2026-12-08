@@ -5,7 +5,7 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
 }[ch]));
 const initials = (value) => String(value || 'P').trim().split(/\s+/).slice(0, 2).map((part) => part[0] || '').join('').toUpperCase() || 'P';
 
-export function initMultiplayer({ userId, playerName } = {}) {
+export function initMultiplayer({ userId, playerName, createStartPayload, onStartMatch, onMatchMessage, onLeaveMatch } = {}) {
   if (!userId) return;
   const root = document.createElement('div');
   root.id = 'mpRoot';
@@ -20,10 +20,7 @@ export function initMultiplayer({ userId, playerName } = {}) {
     </section>
     <section id="mpToast" class="mp-toast" hidden aria-live="assertive"></section>
     <section id="mpProfileDock" class="mp-profile-dock" hidden aria-live="polite"></section>
-    <div id="mpBattleControls" class="mp-battle-controls" hidden></div>
-    <div id="mpLobbyLayer" class="mp-lobby-layer" hidden>
-      <section id="mpLobbyCard" class="mp-lobby-card" aria-live="polite"></section>
-    </div>`;
+    <div id="mpBattleControls" class="mp-battle-controls" hidden></div>`;
   document.body.append(root);
 
   const $ = (id) => root.querySelector('#' + id);
@@ -36,6 +33,10 @@ export function initMultiplayer({ userId, playerName } = {}) {
   let toastTimer = null;
   let toastRequestId = null;
   let channel = null;
+  let matchChannel = null;
+  let matchChannelId = null;
+  let matchChannelReady = false;
+  let matchStarted = false;
   const knownRequestIds = new Set();
   
   async function call(action, extra = {}) {
@@ -150,14 +151,68 @@ export function initMultiplayer({ userId, playerName } = {}) {
       }).join('')}</div>`;
   }
 
+  async function ensureMatchChannel() {
+    if (!lobby?.id || lobby.status === 'closed') {
+      if (matchChannel) await supabase.removeChannel(matchChannel);
+      matchChannel = null;
+      matchChannelId = null;
+      matchChannelReady = false;
+      matchStarted = false;
+      return;
+    }
+    if (matchChannel && matchChannelId === lobby.id) return;
+    if (matchChannel) await supabase.removeChannel(matchChannel);
+    matchChannelId = lobby.id;
+    matchChannelReady = false;
+    matchStarted = false;
+    const lobbyId = lobby.id;
+    matchChannel = supabase.channel('battle-' + lobbyId, {
+      config: { broadcast: { ack: true, self: false } }
+    }).on('broadcast', { event: 'game' }, ({ payload }) => {
+      if (!payload || payload.sender === userId || lobby?.id !== lobbyId) return;
+      if (payload.type === 'start') {
+        if (matchStarted) return;
+        matchStarted = true;
+        const isHost = lobby.host_user_id === userId;
+        onStartMatch?.({
+          ...payload,
+          role: isHost ? 'host' : 'guest',
+          opponentName: isHost ? lobby.guest_name : lobby.host_name
+        });
+        return;
+      }
+      if (payload.type === 'end') matchStarted = false;
+      onMatchMessage?.(payload);
+    }).subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        matchChannelReady = true;
+        if (lobby?.id === lobbyId) renderLobby();
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        matchChannelReady = false;
+        notify('The multiplayer connection was interrupted. Reopen the lobby to reconnect.', 'error');
+      }
+    });
+  }
+
+  async function sendMatchMessage(packet) {
+    if (!matchChannel || !matchChannelReady || !matchChannelId) {
+      throw new Error('The multiplayer connection is not ready yet. Please try again.');
+    }
+    const result = await matchChannel.send({
+      type: 'broadcast',
+      event: 'game',
+      payload: { ...packet, sender: userId, lobbyId: matchChannelId }
+    });
+    if (result?.status && result.status !== 'ok') {
+      throw new Error('Could not send the multiplayer update.');
+    }
+  }
+
   function renderLobby() {
-    const layer = $('mpLobbyLayer');
-    const card = $('mpLobbyCard');
     const profileDock = $('mpProfileDock');
     const battleControls = $('mpBattleControls');
 
     if (!lobby || lobby.status === 'closed') {
-      layer.hidden = true;
       profileDock.hidden = true;
       battleControls.hidden = true;
       document.body.classList.remove('mp-lobby-active');
@@ -169,58 +224,41 @@ export function initMultiplayer({ userId, playerName } = {}) {
     const invitePending = lobby.status === 'invited';
     const isStarting = lobby.status === 'starting';
     const guestReady = lobby.guest_ready === true;
-    const hostStatus = waitingForAccept ? 'Host · invite pending' : 'Host';
-    const guestStatus = guestReady ? 'Ready' : (invitePending ? 'Invite pending' : 'Not ready');
-    const statusText = isStarting
-      ? 'Map selected: ' + (lobby.map_id || 'Random map') + '. Shared battlefield launch is the next multiplayer step.'
-      : waitingForAccept
-        ? 'Waiting for ' + lobby.guest_name + ' to accept or deny the invitation.'
-        : guestReady
-          ? 'The guest is ready. The Host can continue.'
-          : 'The other player can press Ready when they are prepared.';
+    const hostName = lobby.host_name || 'Host';
+    const guestName = lobby.guest_name || 'Waiting for player';
+    const guestStatus = guestReady ? 'Ready' : (invitePending ? 'Invitation pending' : 'Not ready');
 
-    card.innerHTML = `
-      <div class="mp-lobby-top"><div><span class="mp-kicker">MULTIPLAYER</span><h2>Friends Lobby</h2></div><span class="mp-lobby-code">2 PLAYERS</span></div>
-      <div class="mp-player-slots">
-        <div class="mp-player-card">
-          <div class="mp-avatar mp-avatar-large">${esc(initials(lobby.host_name))}</div>
-          <div class="mp-player-name">${esc(lobby.host_name)}</div>
-          <div class="mp-player-meta"><i class="mp-dot host"></i><span>${esc(hostStatus)}</span></div>
-        </div>
-        <div class="mp-player-card">
-          <div class="mp-avatar mp-avatar-large">${esc(initials(lobby.guest_name))}</div>
-          <div class="mp-player-name">${esc(lobby.guest_name)}</div>
-          <div class="mp-player-meta"><i class="mp-dot ${guestReady ? 'green' : 'yellow'}"></i><span>${esc(guestStatus)}</span></div>
-        </div>
-      </div>
-      <p class="mp-lobby-status">${esc(statusText)}</p>
-      <p class="mp-lobby-footnote">Your profile and Leave button are shown in the bottom-right corner.</p>`;
-
-    const myName = isHost ? lobby.host_name : lobby.guest_name;
-    const myRole = isHost ? 'HOST' : 'GUEST';
-    const myStatus = isHost
-      ? (waitingForAccept ? 'Waiting for acceptance' : 'Host · not Ready')
-      : (guestReady ? 'Ready' : 'Not ready');
+    const playerChip = (name, role, isPlayerHost, status) => `
+      <div class="mp-player-chip" title="${esc(name)} · ${esc(status)}" aria-label="${esc(name)} · ${esc(status)}">
+        <span class="mp-player-avatar">${esc(initials(name))}</span>
+        ${isPlayerHost ? '<span class="mp-player-star" aria-label="Host">★</span>' : ''}
+      </div>`;
 
     profileDock.innerHTML = `
-      <div class="mp-profile-head"><span>YOUR PROFILE</span><b>${myRole}</b></div>
-      <div class="mp-profile-main">
-        <div class="mp-avatar mp-avatar-large">${esc(initials(myName))}</div>
-        <div class="mp-profile-copy"><b>${esc(myName)}</b><span>${esc(myStatus)}</span></div>
+      <div class="mp-player-icons" aria-label="Lobby players">
+        ${playerChip(hostName, 'host', true, 'Host')}
+        ${playerChip(guestName, 'guest', false, guestStatus)}
       </div>
-      <button type="button" class="mp-leave-btn" data-mp-action="leave-lobby">Leave Lobby</button>`;
+      <button type="button" class="mp-exit-btn" data-mp-action="leave-lobby" aria-label="Leave lobby" title="Leave lobby">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10" />
+          <path d="M13 8l5 4-5 4M18 12H9" />
+        </svg>
+      </button>`;
 
     const actionName = isHost ? 'start-match' : 'ready';
     const actionLabel = isHost ? 'To Battle' : (guestReady ? 'Ready ✓' : 'Ready');
     const actionClass = isHost ? 'mp-to-battle' : ('mp-ready-btn' + (guestReady ? ' is-ready' : ''));
-    const actionDisabled = isHost
+    const actionDisabled = !matchChannelReady || (isHost
       ? (!guestReady || waitingForAccept || isStarting)
-      : (invitePending || isStarting);
-    const caption = waitingForAccept
-      ? 'WAITING FOR INVITE ACCEPTANCE'
-      : isHost
-        ? (guestReady ? 'GUEST READY' : 'WAITING FOR GUEST')
-        : (guestReady ? 'YOU ARE READY · CLICK TO CANCEL' : 'MULTIPLAYER LOBBY');
+      : (invitePending || isStarting));
+    const caption = !matchChannelReady
+      ? 'CONNECTING TO MULTIPLAYER'
+      : waitingForAccept
+        ? 'WAITING FOR INVITE ACCEPTANCE'
+        : isHost
+          ? (guestReady ? 'GUEST READY' : 'WAITING FOR GUEST')
+          : (guestReady ? 'YOU ARE READY · CLICK TO CANCEL' : 'MULTIPLAYER LOBBY');
 
     battleControls.innerHTML = `
       <button type="button" class="${actionClass}" data-mp-action="${actionName}" ${actionDisabled ? 'disabled' : ''}>${actionLabel}</button>
@@ -228,10 +266,8 @@ export function initMultiplayer({ userId, playerName } = {}) {
 
     profileDock.hidden = false;
     battleControls.hidden = false;
-    layer.hidden = false;
     document.body.classList.add('mp-lobby-active');
   }
-
   async function loadFriends() {
     const data = await call('list_friends');
     friends = data.friends || [];
@@ -257,6 +293,7 @@ export function initMultiplayer({ userId, playerName } = {}) {
     const data = await call('get_lobby');
     const previousId = lobby?.id;
     lobby = data.lobby || null;
+    await ensureMatchChannel();
     renderLobby();
     if (previousId && !lobby) notify('The lobby has been closed.', 'info');
   }
@@ -336,6 +373,7 @@ export function initMultiplayer({ userId, playerName } = {}) {
       if (action === 'invite') {
         const data = await call('send_invite', { target_user_id: actionEl.dataset.id });
         lobby = data.lobby || null;
+        await ensureMatchChannel();
         renderLobby();
         $('mpPanel').hidden = true;
         notify('Lobby invitation sent.', 'success');
@@ -351,9 +389,14 @@ export function initMultiplayer({ userId, playerName } = {}) {
         return;
       }
       if (action === 'leave-lobby') {
+        if (matchStarted && matchChannelReady) {
+          await sendMatchMessage({ type: 'end', reason: 'The other player left the lobby.' }).catch(() => {});
+        }
         await call('leave_lobby', { lobby_id: lobby.id });
         lobby = null;
+        await ensureMatchChannel();
         renderLobby();
+        onLeaveMatch?.();
         notify('You left the lobby.', 'info');
         return;
       }
@@ -361,7 +404,11 @@ export function initMultiplayer({ userId, playerName } = {}) {
         if (!lobby || lobby.host_user_id !== userId || lobby.status !== 'ready' || lobby.guest_ready !== true) {
           throw new Error('The Host can continue only after the invited player accepts and presses Ready.');
         }
-        notify('The lobby is ready. Shared multiplayer gameplay has not been connected yet.', 'info');
+        const details = await createStartPayload?.();
+        if (!details?.vehicleName || !details?.mapId) throw new Error('Choose a ground vehicle before starting the multiplayer battle.');
+        await sendMatchMessage({ type: 'start', ...details });
+        matchStarted = true;
+        onStartMatch?.({ ...details, role: 'host', opponentName: lobby.guest_name });
       }
     } catch (error) {
       notify(error.message, 'error');
@@ -405,5 +452,8 @@ export function initMultiplayer({ userId, playerName } = {}) {
     });
   window.addEventListener('beforeunload', () => {
     if (channel) void supabase.removeChannel(channel);
+    if (matchChannel) void supabase.removeChannel(matchChannel);
   });
+
+  return { sendMatchMessage };
 }

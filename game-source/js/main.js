@@ -58,13 +58,50 @@ if (!GRAPHICS[graphicsQuality]) graphicsQuality = LOW_POWER_DEVICE ? 'low' : 'hi
 
 S.load(ACTIVE_ACCOUNT.gameState || {});
 setCloudProfileUserId(ACTIVE_ACCOUNT.userId, ACTIVE_ACCOUNT.id);
-initMultiplayer({ userId: ACTIVE_ACCOUNT.userId, playerName: ACTIVE_ACCOUNT.displayName });
 if (!S.named && S.name === 'Commander') {
   S.name = ACTIVE_ACCOUNT.displayName;
   S.save();
 }
 const hangar = new Hangar(RN);
 const battle = new Battle(RN);
+let multiplayer = null;
+multiplayer = initMultiplayer({
+  userId: ACTIVE_ACCOUNT.userId,
+  playerName: ACTIVE_ACCOUNT.displayName,
+  createStartPayload: () => {
+    const vehicleName = getMultiplayerVehicle();
+    if (!vehicleName) throw new Error('Choose an owned ground vehicle before starting multiplayer.');
+    return {
+      vehicleName,
+      mapId: battle.mapForVehicle(vehicleName, 'ground'),
+      spawn: 1
+    };
+  },
+  onStartMatch: (payload) => {
+    const vehicleName = payload.role === 'host' ? payload.vehicleName : getMultiplayerVehicle();
+    if (!vehicleName || !VEH[vehicleName] || VEH[vehicleName].plane || VEH[vehicleName].heli) {
+      flash({ title: 'Multiplayer', text: 'Choose an owned tank or ground vehicle to join this battle.' });
+      return;
+    }
+    startBattle(vehicleName, {
+      multiplayer: true,
+      multiplayerRole: payload.role,
+      multiplayerSend: (packet) => multiplayer.sendMatchMessage(packet),
+      playerName: ACTIVE_ACCOUNT.displayName,
+      opponentName: payload.opponentName || 'Opponent',
+      map: payload.mapId,
+      spawn: payload.spawn || 1,
+      rules: 'multiplayer',
+      loadout: S.N.load[vehicleName] || null
+    });
+  },
+  onMatchMessage: (packet) => {
+    if (mode === 'battle' && battle.multiplayer) battle.receiveMultiplayer(packet);
+  },
+  onLeaveMatch: () => {
+    if (mode === 'battle' || mode === 'deploy') toHangar();
+  }
+});
 const deployCam = new THREE.PerspectiveCamera(52, 1, .5, 24000);
 let deployOrbit = -Math.PI / 4;
 let deployCameraView = { centerX: 0, centerZ: 0, span: 340 };
@@ -217,6 +254,10 @@ Damage is remembered: a damaged track or wheel breaks with the next hit. The bot
 
 // ───────────── hangar UI ─────────────
 function curCamo(n) { return S.N.camo[n] || 0; }
+function getMultiplayerVehicle() {
+  const candidates = [sel, ...S.preset.slots, ...S.N.owned];
+  return candidates.find((name) => name && VEH[name] && !VEH[name].plane && !VEH[name].heli && S.owns(name)) || null;
+}
 function display(n) {
   if (!VEH[n]) return;
   sel = n; hangar.camo = curCamo(n);
@@ -888,12 +929,18 @@ function startBattle(n, o) {
   // Test flights use their own wave sandbox; normal battles keep the selected ruleset
   // even when the player's selected vehicle is an aircraft.
   const bmode = battleMode(n, o.test);
-  const rules = o.test ? 'wave' : (match && match.rules) || o.rules || 'realistic';
+  const rules = o.multiplayer ? 'multiplayer' : o.test ? 'wave' : (match && match.rules) || o.rules || 'realistic';
   const playerVehiclesRemaining = Number.isFinite(o.playerVehiclesRemaining) ? o.playerVehiclesRemaining : S.preset.slots.filter((v) => v && !dead.has(v)).length;
   battle.start(n, { ...o, rules, playerVehiclesRemaining, camo: curCamo(n), mode: bmode });
   try { RN.domElement.requestPointerLock(); } catch (_) {}
 }
 battle.onDeath = () => {
+  if (battle.multiplayer) {
+    battle.result = battle.pl.alive ? 'VICTORY' : 'DEFEAT';
+    battle.endReason = battle.pl.alive ? 'Opponent vehicle destroyed.' : 'Your vehicle was destroyed.';
+    battle.showOver(true);
+    return;
+  }
   if (battle.test) { $('over').style.display = 'none'; return toHangar(); }
   dead.add(battle.pl.name);
   if (S.preset.slots.some((n) => n && !dead.has(n))) { $('over').style.display = 'none'; openDeploy(); }
