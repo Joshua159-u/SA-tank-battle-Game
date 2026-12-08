@@ -73,6 +73,7 @@ const multiplayer = initMultiplayer({
     mapId: battle.mapId || 'bushveld',
     vehicleName: multiplayerVehicleForActivePreset() || firstMultiplayerVehicle() || 'Vehicle',
     playerName: ACTIVE_ACCOUNT.displayName,
+    playerVehiclesRemaining: S.preset.slots.filter(Boolean).length,
     rules: 'realistic'
   }),
   onStartMatch: enterMultiplayerBattle,
@@ -756,7 +757,7 @@ function beginMapIntro() {
 function openDeploy() {
   engineOff();
   dSpawn = SPAWNS[0]?.id || 1; // always start on a marked west-side spawn; never choose a random position
-  const keepBattleRunning = !!(battle.networkMode && match && match.started);
+  const keepBattleRunning = !!(battle.networkMode && battle.active);
   if (keepBattleRunning) {
     // Keep the real multiplayer simulation and renderer running behind the vehicle selector.
     battle.deploySelectionOpen = true;
@@ -788,7 +789,7 @@ function renderDeploy() {
   const ld = N.load[dSel] = N.load[dSel] && N.load[dSel].length === list.length ? N.load[dSel] : list.map((a) => a.c);
   const cap = list.reduce((a, b) => a + b.c, 0), used = ld.reduce((a, b) => a + b, 0);
   $('dLoad').innerHTML = list.map((a, i) => '<div class="ld"><span>' + a.n + '</span><button class="pb" data-a="' + i + '" data-d="-1">−</button><b>' + ld[i] + '</b><button class="pb" data-a="' + i + '" data-d="1">+</button></div>').join('') + '<div style="color:#9fb0c0">Rack space: ' + used + ' / ' + cap + '</div>';
-  const live = !!(match && match.started && match.deployed !== false);
+  const live = !!(battle.networkMode || (match && match.started && match.deployed !== false));
   // Every new match already has its random map loaded during the 10-second map intro.
   // Keep the selector hidden so vehicle changes and ammo edits cannot reroll the map.
   $('dMapSel').style.display = 'none';
@@ -841,7 +842,7 @@ function renderDeploy() {
   $('dInfo').innerHTML = live ? '<b>DESTROYED</b>' + (battle.killer ? ' by ' + battle.killer.name : '') + '<div>' + (battle.pl && battle.pl.deathReason || '') + '</div><div class="ds">' + battleSummary + '</div><div class="ds">Vehicles left: ' + left + ' / ' + total + '</div>' : '';
   $('dInfo').style.display = live ? 'block' : 'none';
   $('dGo').textContent = live ? '▶ To Battle!' : '▶ Deploy';
-  $('dBack').textContent = match && match.started ? 'Leave battle' : 'Back to hangar';
+  $('dBack').textContent = (battle.networkMode || (match && match.started)) ? 'Leave battle' : 'Back to hangar';
 }
 let dSpawn = 1, dMap = 'auto', dAirSpawn = 'air';
 
@@ -1015,10 +1016,13 @@ $('dLoad').onclick = (e) => {
 };
 $('dBack').onclick = () => toHangar();
 $('dGo').onclick = () => {
-  if (!dSel || dead.has(dSel)) return;
+  if (!dSel || !VEH[dSel] || dead.has(dSel)) {
+    flash({ title: 'Choose a vehicle', text: 'Select an available vehicle before deploying.' });
+    return;
+  }
 
   const playerVehiclesRemaining = S.preset.slots.filter((n) => n && !dead.has(n)).length;
-  if (battle.networkMode && match && match.started) {
+  if (battle.networkMode) {
     // Request pointer-lock immediately inside the Deploy click gesture, before
     // constructing the selected vehicle. Cursor-based aiming remains available
     // when the browser rejects the request.
@@ -1039,11 +1043,14 @@ $('dGo').onclick = () => {
       playerVehiclesRemaining
     });
     if (!spawned) {
-      flash({ title: 'Spawn failed', text: 'The selected vehicle could not be deployed into the current multiplayer battle. Select it again and try once more.' });
+      flash({
+        title: 'Spawn failed',
+        text: battle.lastDeployError || 'The selected vehicle could not be deployed into the current Multiplayer battle. Please try again.'
+      });
       return;
     }
 
-    match.deployed = true;
+    if (match) match.deployed = true;
     battle.deploySelectionOpen = false;
     battle.awaitingSpawn = false;
     mode = 'battle';
@@ -1067,6 +1074,7 @@ $('dGo').onclick = () => {
       speed: p.spd || 0,
       alive: true,
       spawnId: battle.networkSpawnId,
+      playerVehiclesRemaining,
       spawnShield: Math.max(0, battle.protT || 0),
       airHealth: Number.isFinite(p.shp) ? p.shp : null,
       quaternion
@@ -1143,9 +1151,7 @@ function ensureMultiplayerFreePlayUI() {
       '<div class="mp-freeplay-live"><i></i><span id="mpFreeplayStatus">Connecting to player…</span></div>' +
     '</div>' +
     '<div class="mp-freeplay-footer">' +
-      '<div><kbd>W</kbd>/<kbd>S</kbd> Drive · <kbd>A</kbd>/<kbd>D</kbd> Steer · <kbd>SPACE</kbd> Tag pulse · Helicopter/plane: <kbd>Q</kbd>/<kbd>E</kbd> control</div>' +
-      '<small id="mpFreeplayScore">TAG SCORE · 0 — 0</small>' +
-      '<small id="mpFreeplayTagStatus">Press SPACE to send a tag pulse</small>' +
+      '<div><kbd>W</kbd>/<kbd>S</kbd> Drive · <kbd>A</kbd>/<kbd>D</kbd> Steer · Helicopter/plane: <kbd>Q</kbd>/<kbd>E</kbd> control</div>' +
       '<small id="mpFreeplayLoad">Shared 3D world · both players are visible</small>' +
     '</div>';
   document.body.append(mpFreePlayRoot);
@@ -1201,6 +1207,8 @@ function enterMultiplayerBattle(payload = {}) {
     playerName: ACTIVE_ACCOUNT.displayName,
     opponentName: payload.opponentName || 'Other player',
     opponentVehicleName,
+    opponentVehiclesRemaining: role === 'guest' && Number.isFinite(payload.playerVehiclesRemaining)
+      ? payload.playerVehiclesRemaining : 0,
     send: (packet) => multiplayer.sendMatchMessage(packet)
   };
   match = {
@@ -1231,7 +1239,7 @@ function enterMultiplayerBattle(payload = {}) {
       awaitingSpawn: true
     });
     battle.networkLocalName = ACTIVE_ACCOUNT.displayName;
-    battle.say('2 PLAYER BATTLE · HIT THE OTHER PLAYER TO DEAL DAMAGE · V TO TAG', 2, true);
+    battle.say('2 PLAYER BATTLE · HIT THE OTHER PLAYER TO DEAL DAMAGE', 2, true);
     mode = 'battle';
     body.className = 'battle';
     $('pause').style.display = 'none';
@@ -1317,11 +1325,6 @@ function updateMultiplayerFreePlay(dt, now) {
 
 addEventListener('keydown', (event) => {
   if (mode !== 'mp-freeplay') return;
-  if (event.code === 'Space') {
-    event.preventDefault();
-    mpDriveKeys.space = true;
-    return;
-  }
   const key = event.key.toLowerCase();
   if (['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
     event.preventDefault();
@@ -1330,7 +1333,6 @@ addEventListener('keydown', (event) => {
 });
 addEventListener('keyup', (event) => {
   if (mode !== 'mp-freeplay') return;
-  if (event.code === 'Space') mpDriveKeys.space = false;
   mpDriveKeys[event.key.toLowerCase()] = false;
 });
 addEventListener('blur', () => { mpDriveKeys = Object.create(null); });
@@ -1341,6 +1343,7 @@ battle.onDeath = () => {
     // A lost vehicle is marked destroyed locally; deploy stays in the current match.
     dead.add(battle.pl.name);
     const remainingVehicles = S.preset.slots.filter((name) => name && !dead.has(name));
+    battle.playerVehiclesRemaining = remainingVehicles.length;
     if (remainingVehicles.length) {
       $('over').style.display = 'none';
       openDeploy();
