@@ -630,7 +630,9 @@ export class Battle {
       const q = muzzle.getWorldQuaternion(new THREE.Quaternion());
       const bore = new THREE.Vector3(0, 0, 1).applyQuaternion(q).normalize();
       this.ay = Math.atan2(bore.x, bore.z);
-      this.cpn = clamp(Math.atan2(bore.y, Math.hypot(bore.x, bore.z)), -.45, .75);
+      const gunMin = p.spec.gun.dep[0] * Math.PI / 180;
+      const gunMax = p.spec.gun.dep[1] * Math.PI / 180;
+      this.cpn = clamp(Math.atan2(bore.y, Math.hypot(bore.x, bore.z)), gunMin, gunMax);
       this.aimHullHeading = p.hd;
     }
     this.zoom = next;
@@ -753,7 +755,13 @@ export class Battle {
       this.ay = wrapA(this.ay + yawDelta);
       const p = this.pl;
       const plane = p && p.air === 'plane';
-      this.cpn = clamp(this.cpn + pitchDelta, plane ? -1.4 : -.45, plane ? 1.4 : .75);
+      const aimPitchMin = this.zoom && p && !p.air
+        ? p.spec.gun.dep[0] * Math.PI / 180
+        : plane ? -1.4 : -.45;
+      const aimPitchMax = this.zoom && p && !p.air
+        ? p.spec.gun.dep[1] * Math.PI / 180
+        : plane ? 1.4 : .75;
+      this.cpn = clamp(this.cpn + pitchDelta, aimPitchMin, aimPitchMax);
 
       // Manual ground-vehicle aim: the same mouse delta is applied directly to
       // turret traverse and gun elevation. No target point is solved or tracked.
