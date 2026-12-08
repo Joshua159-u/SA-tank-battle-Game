@@ -1540,11 +1540,12 @@ export class Battle {
     rep.lines = new THREE.Group(); rep.root.add(rep.lines);
     H.scene.add(rep.root); H.rep = rep; H.u = u; H.list = [{ R, t0: 0 }]; H.t = 0; H.end = 4.5;
     const e = R.entry || new THREE.Vector3(0, 1, 0), dL = R.dirL || new THREE.Vector3(0, 0, -1);
+    const focus = R.focus || e;
     const side = new THREE.Vector3().crossVectors(dL, new THREE.Vector3(0, 1, 0)).normalize(); if (side.lengthSq() < .1) side.set(1, 0, 0);
-    H.cam.position.copy(e).addScaledVector(side, 6.5).addScaledVector(dL, -4).add(new THREE.Vector3(0, 3.2, 0));
-    H.look = e.clone().addScaledVector(dL, 1);
+    H.cam.position.copy(focus).addScaledVector(side, 6.5).addScaledVector(dL, -4).add(new THREE.Vector3(0, 3.2, 0));
+    H.look = focus.clone().addScaledVector(dL, 1);
     $('hctxt').textContent = label; $('hcname').textContent = u.name;
-    $('hctxt').style.color = R.kind === 'pen' || R.killed ? '#ff8a5a' : R.kind === 'ricochet' ? '#fde047' : '#cbd5e1';
+    $('hctxt').style.color = R.kind === 'pen' || R.kind === 'blast' || R.killed ? '#ff8a5a' : R.kind === 'ricochet' ? '#fde047' : '#cbd5e1';
     $('hitcam').style.display = 'block';
   }
   stepHitcam(dt) {

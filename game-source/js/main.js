@@ -769,10 +769,10 @@ function openDeploy() {
     mode = 'deploy';
     body.className = 'deploy';
   }
-  // Multiplayer start hides the deploy panel before opening the world.
-  // An inline display:none overrides the body-class CSS, so explicitly show it
-  // every time (including respawns and later Single Player battles).
-  $('deploy').style.display = 'flex';
+  // The body mode owns panel visibility: Single Player uses body.deploy,
+  // Multiplayer uses body.battle.deploy-open. Never keep an inline display value,
+  // otherwise the panel can leak into another mode after a transition.
+  $('deploy').style.display = '';
   $('infoRestore').style.display = 'none';
   const avail = S.preset.slots.filter((n) => n && !dead.has(n));
   if (!avail.length) return toHangar();
@@ -1084,6 +1084,7 @@ function startBattle(n, o = {}) {
 
     mode = 'battle';
     body.className = 'battle';
+    $('deploy').style.display = '';
     $('infoRestore').style.display = 'none';
     $('pause').style.display = 'none';
     try { RN.domElement.focus({ preventScroll: true }); RN.domElement.requestPointerLock(); } catch (_) {}
@@ -1093,6 +1094,7 @@ function startBattle(n, o = {}) {
     try { battle.stop(); battle.clear(); } catch (cleanupError) { console.warn('Battle cleanup failed:', cleanupError); }
     mode = 'deploy';
     body.className = 'deploy';
+    $('deploy').style.display = '';
     $('pause').style.display = 'none';
     $('over').style.display = 'none';
     $('deploy').style.display = '';
@@ -1150,6 +1152,7 @@ function enterMultiplayerFreePlay(payload = {}) {
   mpFreePlayRoot.hidden = false;
   mode = 'mp-freeplay';
   body.className = 'mp-freeplay';
+  $('deploy').style.display = '';
   $('pause').style.display = 'none';
   $('over').style.display = 'none';
   $('deploy').style.display = 'none';
@@ -1229,6 +1232,7 @@ function leaveMultiplayerBattle() {
   dead.clear();
   mode = 'hangar';
   body.className = 'hangar';
+  $('deploy').style.display = '';
   $('pause').style.display = 'none';
   $('over').style.display = 'none';
   $('deploy').style.display = 'none';
@@ -1270,6 +1274,7 @@ function leaveMultiplayerFreePlay() {
   battle.clear();
   mode = 'hangar';
   body.className = 'hangar';
+  $('deploy').style.display = '';
   display(sel || S.preset.slots.find(Boolean) || S.N.owned[0]);
 }
 

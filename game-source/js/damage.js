@@ -110,23 +110,33 @@ export function blast(unit, p, ammo) {
   unit.v.root.updateMatrixWorld(true);
   const origin = toLocal(unit, p);
   const centre = unit.v.root.getWorldPosition(new THREE.Vector3());
-  const incoming = centre.sub(p).normalize();
+  const incoming = centre.clone().sub(p).normalize();
   const inverse = new THREE.Matrix4().copy(unit.v.root.matrixWorld).invert();
   const R = {
     unit, ammo,
     entry: origin.clone(), entryW: p.clone(),
     dirL: incoming.clone().transformDirection(inverse),
-    at: origin.clone(),
+    at: origin.clone(), focus: null,
     paths: [], hits: new Set(), events: [],
     kind: 'blast', zone: 'Splash damage'
   };
   splash(unit, p, T, R);
   if (R.hits.size) {
-    // Record a short X-ray trace from the blast point to each damaged component.
+    // Record a short X-ray trace from the explosion point to each damaged component,
+    // and centre the 3D internal view on the affected components rather than off the hull.
+    const focusWorld = new THREE.Vector3();
+    let focusCount = 0;
     for (const md of unit.v.modules) {
       if (!R.hits.has(md.id)) continue;
       const end = md.hb.getWorldPosition(new THREE.Vector3());
+      focusWorld.add(end);
+      focusCount++;
       R.paths.push({ a: origin.clone(), b: toLocal(unit, end), main: false });
+    }
+    if (focusCount) {
+      focusWorld.multiplyScalar(1 / focusCount);
+      R.focus = toLocal(unit, focusWorld);
+      R.at = R.focus.clone();
     }
     unit.afterHit(R);
   }
