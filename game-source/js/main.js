@@ -64,11 +64,13 @@ const multiplayer = initMultiplayer({
   playerName: ACTIVE_ACCOUNT.displayName,
   createStartPayload: () => ({
     mapId: battle.mapId || 'bushveld',
-    vehicleName: multiplayerVehicleForActivePreset() || firstMultiplayerVehicle() || 'Vehicle'
+    vehicleName: multiplayerVehicleForActivePreset() || firstMultiplayerVehicle() || 'Vehicle',
+    playerName: ACTIVE_ACCOUNT.displayName,
+    rules: 'realistic'
   }),
-  onStartMatch: enterMultiplayerFreePlay,
+  onStartMatch: enterMultiplayerBattle,
   onMatchMessage: handleMultiplayerMessage,
-  onLeaveMatch: leaveMultiplayerFreePlay
+  onLeaveMatch: leaveMultiplayerBattle
 });
 if (!S.named && S.name === 'Commander') {
   S.name = ACTIVE_ACCOUNT.displayName;
@@ -1020,8 +1022,71 @@ function enterMultiplayerFreePlay(payload = {}) {
   $('deploy').style.display = 'none';
 }
 
+function enterMultiplayerBattle(payload = {}) {
+  if (mode === 'battle' && battle.networkMode) return;
+  const role = payload.role === 'guest' ? 'guest' : 'host';
+  const localVehicle = multiplayerVehicleForActivePreset() || firstMultiplayerVehicle() || payload.vehicleName || '';
+  if (!VEH[localVehicle]) {
+    flash({ title: 'No vehicle selected', text: 'Choose a vehicle in your preset before starting a multiplayer battle.' });
+    throw new Error('No valid vehicle is selected for this battle.');
+  }
+  const mapId = typeof payload.mapId === 'string' ? payload.mapId : (battle.mapId || 'bushveld');
+  const opponentVehicleName = VEH[payload.vehicleName] ? payload.vehicleName : localVehicle;
+  exitInspect();
+  $('infoRestore').style.display = 'none';
+  $('pause').style.display = 'none';
+  $('over').style.display = 'none';
+  $('deploy').style.display = 'none';
+  $('fullmap').style.display = 'none';
+  battle.start(localVehicle, {
+    map: mapId,
+    rules: 'realistic',
+    mode: 'ground',
+    camo: curCamo(localVehicle),
+    loadout: S.N.load[localVehicle],
+    multiplayer: {
+      role,
+      playerName: ACTIVE_ACCOUNT.displayName,
+      opponentName: payload.opponentName || 'Other player',
+      opponentVehicleName,
+      send: (packet) => multiplayer.sendMatchMessage(packet)
+    }
+  });
+  battle.networkLocalName = ACTIVE_ACCOUNT.displayName;
+  battle.say('2 PLAYER BATTLE · PRESS V TO TAG THE OPPONENT', 2, true);
+  mode = 'battle';
+  body.className = 'battle';
+  try { RN.domElement.requestPointerLock(); } catch (_) {}
+  battle.sendNetworkPacket({
+    type: 'battle-player-init',
+    role,
+    playerName: ACTIVE_ACCOUNT.displayName,
+    vehicleName: localVehicle
+  });
+}
+
+function leaveMultiplayerBattle() {
+  if (mode !== 'battle' || !battle.networkMode) return;
+  battle.stop();
+  battle.clear();
+  match = null;
+  dead.clear();
+  mode = 'hangar';
+  body.className = 'hangar';
+  $('pause').style.display = 'none';
+  $('over').style.display = 'none';
+  $('deploy').style.display = 'none';
+  $('fullmap').style.display = 'none';
+  setInfoCollapsed(readInfoCollapsed());
+  display(sel || S.preset.slots.find(Boolean) || S.N.owned[0]);
+}
+
 function handleMultiplayerMessage(packet) {
   if (!packet || typeof packet !== 'object') return;
+  if (mode === 'battle' && battle.networkMode) {
+    battle.receiveMultiplayerPacket(packet);
+    return;
+  }
   if (packet.type === 'end' && mode === 'mp-freeplay') {
     leaveMultiplayerFreePlay();
     return;
@@ -1077,6 +1142,11 @@ addEventListener('keyup', (event) => {
 addEventListener('blur', () => { mpDriveKeys = Object.create(null); });
 
 battle.onDeath = () => {
+  if (battle.networkMode) {
+    battle.sendNetworkPacket({ type: 'battle-end', reason: 'The other player was knocked out of the match.' });
+    leaveMultiplayerBattle();
+    return;
+  }
   if (battle.test) { $('over').style.display = 'none'; return toHangar(); }
   dead.add(battle.pl.name);
   if (S.preset.slots.some((n) => n && !dead.has(n))) { $('over').style.display = 'none'; openDeploy(); }
@@ -1088,9 +1158,18 @@ battle.onPause = () => { if (mode === 'battle' && !battle.over) $('pause').style
 $('pResume').onclick = () => { $('pause').style.display = 'none'; try { RN.domElement.requestPointerLock(); } catch (_) {} };
 $('pHangar').onclick = () => toHangar();
 $('oNext').onclick = () => battle.onDeath();
-$('oHangar').onclick = () => { if (!battle.test) dead.add(battle.pl.name); toHangar(); };
+$('oHangar').onclick = () => {
+  if (battle.networkMode) return leaveMultiplayerBattle();
+  if (!battle.test) dead.add(battle.pl.name);
+  toHangar();
+};
 
 function toHangar() {
+  if (battle.networkMode) {
+    battle.sendNetworkPacket({ type: 'battle-end', reason: 'The player returned to the hangar.' });
+    leaveMultiplayerBattle();
+    return;
+  }
   if (mode === 'battle' || mode === 'deploy') bank();
   battle.stop(); battle.clear(); match = null; dead.clear();
   mode = 'hangar'; body.className = 'hangar'; $('pause').style.display = 'none'; $('over').style.display = 'none';
@@ -1099,7 +1178,7 @@ function toHangar() {
   display(sel || S.preset.slots.find(Boolean));
 }
 function bank() {
-  if (battle.test || !battle.earnSL && !battle.earnRP) return;
+  if (battle.networkMode || battle.test || !battle.earnSL && !battle.earnRP) return;
   const nat = VEH[battle.pl.name].nat;
   S.sl += battle.earnSL; S.xp += battle.earnRP; S.addRP(nat, battle.earnRP); S.save();
   const msg = 'You earned ' + fmt(battle.earnSL) + ' SL and ' + fmt(battle.earnRP) + ' RP (' + battle.kills + ' kills, wave ' + battle.wave + ').';

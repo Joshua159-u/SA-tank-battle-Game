@@ -183,7 +183,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
           renderLobby();
         } catch (error) {
           matchStarted = false;
-          console.error('Could not open the shared free-drive session:', error);
+          console.error('Could not open the shared battle:', error);
           notify('Could not open the shared session: ' + (error?.message || 'Please try again.'), 'error');
         }
         return;
@@ -260,7 +260,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     profileDock.hidden = !inviteAccepted;
 
     const actionName = isHost ? 'start-match' : 'ready';
-    const actionLabel = matchStarted ? 'Session Active' : (isHost ? 'To Free Drive' : (guestReady ? 'Ready ✓' : 'Ready'));
+    const actionLabel = matchStarted ? 'Battle Active' : (isHost ? 'To Battle' : (guestReady ? 'Ready ✓' : 'Ready'));
     const actionClass = isHost ? 'mp-to-battle' : ('mp-ready-btn' + (guestReady ? ' is-ready' : ''));
     const actionDisabled = !matchChannelReady || matchStarted || (isHost
       ? (!guestReady || waitingForAccept || isStarting)
@@ -268,7 +268,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     const caption = !matchChannelReady
       ? 'CONNECTING TO MULTIPLAYER'
       : matchStarted
-        ? 'SHARED FREE-DRIVE SESSION ACTIVE'
+        ? '2 PLAYER BATTLE ACTIVE'
         : waitingForAccept
           ? 'WAITING FOR INVITE ACCEPTANCE'
           : isHost
@@ -418,16 +418,16 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
         if (!lobby || lobby.host_user_id !== userId || lobby.status !== 'ready' || lobby.guest_ready !== true) {
           throw new Error('The Host can continue only after the invited player accepts and presses Ready.');
         }
-        if (matchStarted && document.body.classList.contains('mp-freeplay')) {
-          notify('The shared free-drive session is already open.', 'info');
+        if (matchStarted && document.body.classList.contains('battle')) {
+          notify('The multiplayer battle is already open.', 'info');
           return;
         }
         // A previous attempt may have failed while opening the screen. Never
         // leave the session flag stuck in "running" after a failed callback.
         matchStarted = false;
         const details = typeof createStartPayload === 'function' ? createStartPayload() : {};
-        const packet = { type: 'start', mode: 'free-drive', ...details };
-        if (typeof onStartMatch !== 'function') throw new Error('The shared free-drive screen is not available.');
+        const packet = { type: 'start', mode: 'battle', ...details };
+        if (typeof onStartMatch !== 'function') throw new Error('The multiplayer battle screen is not available.');
         onStartMatch({
           ...packet,
           role: 'host',
