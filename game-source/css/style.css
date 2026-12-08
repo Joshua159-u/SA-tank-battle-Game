@@ -1796,3 +1796,156 @@ body.hangar:not(.inspect) #mpRoot { display: block; }
   .mp-toast { right: 10px; bottom: 66px; }
   .mp-lobby-card { padding: 13px; }
 }
+
+
+/* Multiplayer lobby: temporarily replace the single-player battle controls. */
+body.hangar.mp-lobby-active #battleWrap {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+#mpDock {
+  position: fixed;
+  right: 14px;
+  bottom: 50px;
+  z-index: 97;
+}
+.mp-panel { z-index: 101; }
+.mp-toast {
+  right: 18px;
+  bottom: 210px;
+  z-index: 110;
+}
+.mp-lobby-layer { z-index: 92; }
+.mp-profile-dock {
+  position: fixed;
+  right: 14px;
+  bottom: 98px;
+  z-index: 98;
+  width: min(270px, calc(100vw - 28px));
+  padding: 10px;
+  color: #e8edf1;
+  background: linear-gradient(150deg, #293944, #121b22);
+  border: 1px solid #c29648;
+  border-radius: 7px;
+  box-shadow: 0 9px 28px #000b;
+}
+.mp-profile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+  color: #d9b36b;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .15em;
+}
+.mp-profile-head b {
+  padding: 3px 6px;
+  border: 1px solid #ffffff28;
+  color: #cbd5df;
+  font-size: 9px;
+  letter-spacing: .08em;
+}
+.mp-profile-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.mp-profile-main .mp-avatar-large {
+  width: 42px;
+  height: 42px;
+  flex-basis: 42px;
+  font-size: 14px;
+}
+.mp-profile-copy {
+  min-width: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+.mp-profile-copy b {
+  overflow-wrap: anywhere;
+  color: #f0f3f6;
+  font-size: 13px;
+}
+.mp-profile-copy span {
+  color: #aebbc5;
+  font-size: 10px;
+}
+.mp-profile-dock .mp-leave-btn {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 4px;
+  font-weight: 800;
+}
+.mp-battle-controls {
+  position: fixed;
+  left: 50%;
+  top: 2px;
+  transform: translateX(-50%);
+  z-index: 99;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: min(250px, calc(100vw - 24px));
+}
+.mp-battle-controls[hidden],
+.mp-profile-dock[hidden] {
+  display: none !important;
+}
+.mp-battle-controls > button {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 2px;
+  font-size: 17px;
+  font-weight: 800;
+  text-shadow: 0 1px 2px #000;
+  box-shadow: 0 0 14px rgba(220,60,30,.35);
+}
+.mp-battle-controls > .mp-to-battle {
+  color: #fff;
+  background: linear-gradient(#d43a2a, #8f1a10);
+  border: 1px solid #e7b04a;
+}
+.mp-battle-controls > .mp-ready-btn {
+  color: #f2ffe9;
+  background: linear-gradient(#4c8f44, #285526);
+  border: 1px solid #90cf7f;
+  box-shadow: 0 0 14px rgba(70,160,70,.3);
+}
+.mp-battle-controls > button:disabled {
+  opacity: .58;
+  filter: grayscale(.45);
+  cursor: not-allowed;
+}
+.mp-battle-caption {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  color: #e8edf2;
+  background: linear-gradient(#273746, #17232e);
+  border: 1px solid rgba(231,176,74,.65);
+  border-radius: 2px;
+  font-size: 9px;
+  line-height: 1.2;
+  letter-spacing: .08em;
+  text-align: center;
+}
+.mp-dot.host {
+  background: #71808c;
+  box-shadow: none;
+}
+@media (max-width: 520px) {
+  #mpDock { right: 10px; bottom: 50px; }
+  .mp-profile-dock { right: 10px; bottom: 98px; width: min(270px, calc(100vw - 20px)); }
+  .mp-toast { right: 10px; bottom: 210px; }
+  .mp-battle-controls { width: min(250px, calc(100vw - 20px)); }
+}
