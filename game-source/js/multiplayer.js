@@ -11,9 +11,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
   root.id = 'mpRoot';
   root.innerHTML = `
     <div id="mpDock">
+      <section id="mpProfileDock" class="mp-profile-dock" hidden aria-live="polite"></section>
       <button id="mpBell" class="mp-dock-btn mp-bell" type="button" title="Messages" aria-label="Messages">♧<span class="mp-badge" hidden></span></button>
       <button id="mpPlus" class="mp-dock-btn" type="button" title="Friends and player search" aria-label="Friends and player search">＋</button>
-      <section id="mpProfileDock" class="mp-profile-dock" hidden aria-live="polite"></section>
     </div>
     <section id="mpPanel" class="mp-panel" hidden aria-live="polite">
       <header class="mp-panel-head"><b id="mpPanelTitle">Find players</b><button type="button" data-mp-action="close-panel" aria-label="Close">×</button></header>
@@ -234,17 +234,23 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
         ${isPlayerHost ? '<span class="mp-player-star" aria-label="Host">★</span>' : ''}
       </div>`;
 
-    profileDock.innerHTML = `
-      <div class="mp-player-icons" aria-label="Lobby players">
-        ${playerChip(hostName, 'host', true, 'Host')}
-        ${playerChip(guestName, 'guest', false, guestStatus)}
-      </div>
-      <button type="button" class="mp-exit-btn" data-mp-action="leave-lobby" aria-label="Leave lobby" title="Leave lobby">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10" />
-          <path d="M13 8l5 4-5 4M18 12H9" />
-        </svg>
-      </button>`;
+    const inviteAccepted = lobby.status !== 'invited';
+    if (inviteAccepted) {
+      profileDock.innerHTML = `
+        <div class="mp-player-icons" aria-label="Lobby players">
+          ${playerChip(hostName, 'host', true, 'Host')}
+          ${playerChip(guestName, 'guest', false, guestStatus)}
+        </div>
+        <button type="button" class="mp-exit-btn" data-mp-action="leave-lobby" aria-label="Leave lobby" title="Leave lobby">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10" />
+            <path d="M13 8l5 4-5 4M18 12H9" />
+          </svg>
+        </button>`;
+    } else {
+      profileDock.innerHTML = '';
+    }
+    profileDock.hidden = !inviteAccepted;
 
     const actionName = isHost ? 'start-match' : 'ready';
     const actionLabel = isHost ? 'To Battle' : (guestReady ? 'Ready ✓' : 'Ready');
@@ -264,7 +270,6 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
       <button type="button" class="${actionClass}" data-mp-action="${actionName}" ${actionDisabled ? 'disabled' : ''}>${actionLabel}</button>
       <div class="mp-battle-caption">${caption}</div>`;
 
-    profileDock.hidden = false;
     battleControls.hidden = false;
     document.body.classList.add('mp-lobby-active');
   }
