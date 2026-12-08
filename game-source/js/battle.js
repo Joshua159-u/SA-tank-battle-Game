@@ -634,9 +634,12 @@ export class Battle {
       const q = muzzle.getWorldQuaternion(new THREE.Quaternion());
       const bore = new THREE.Vector3(0, 0, 1).applyQuaternion(q).normalize();
       this.ay = Math.atan2(bore.x, bore.z);
-      // Keep the vertical sight midpoint exactly level (zero); there is no
-      // automatic barrel-elevation correction when entering aim mode.
-      this.cpn = 0;
+      // Enter the sight along the currently selected weapon's bore.
+      // The reticle's vertical scale is zeroed at its centre; camera pitch
+      // must still match the barrel so the scope does not start offset.
+      const gunMin = p.spec.gun.dep[0] * Math.PI / 180;
+      const gunMax = p.spec.gun.dep[1] * Math.PI / 180;
+      this.cpn = clamp(Math.atan2(bore.y, Math.hypot(bore.x, bore.z)), gunMin, gunMax);
       this.aimHullHeading = p.hd;
       this.manualTurretHoldYaw = p.v.tu.rotation.y;
       this.manualGunHoldPitch = p.gpit;
@@ -2795,10 +2798,14 @@ export class Battle {
         }
       }
 
-      // Vertical centre line and lower drop stadia: 4 through 28.
+      // Vertical centre line and lower drop stadia: zero at the centre,
+      // followed by 4 through 28 below it.
       o.beginPath();
       o.moveTo(cx, cy - scopeRadius); o.lineTo(cx, cy + scopeRadius);
       o.stroke();
+      o.textAlign = 'right';
+      o.fillText('0', cx - 15, cy);
+      o.textAlign = 'center';
       const verticalStep = Math.min(19, scopeRadius * .115);
       for (let i = 1; i <= 7; i++) {
         const y = cy + i * verticalStep;
