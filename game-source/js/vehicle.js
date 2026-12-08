@@ -372,6 +372,7 @@ export class Unit {
   aim(pt, dt) {
     if (!this.alive || this.air === 'plane' || !this.v.muzzle) return;
     const S = this.spec, G = S.gun, tu = this.v.tu;
+    const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
     this.g.updateMatrixWorld(true);
 
     // AI target-point aiming only; this is never called for the local player.
