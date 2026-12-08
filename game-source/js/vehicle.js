@@ -368,101 +368,13 @@ export class Unit {
   }
 
   // ── weapons ──
-  aim(pt, dt, centreDirection = null, ballistic = null, aimMuzzle = null) {
+  // AI-only target-point aiming. The player controls the turret directly with the mouse in Battle.
+  aim(pt, dt) {
     if (!this.alive || this.air === 'plane' || !this.v.muzzle) return;
     const S = this.spec, G = S.gun, tu = this.v.tu;
-    const muzzleObject = aimMuzzle || this.v.muzzle;
     this.g.updateMatrixWorld(true);
 
-    // The camera-centre direction is only a fallback; normal player aiming
-    // is solved from the real muzzle to the world point under the sight.
-    const hasCentreDirection = centreDirection
-      && Number.isFinite(centreDirection.x)
-      && Number.isFinite(centreDirection.y)
-      && Number.isFinite(centreDirection.z)
-      && centreDirection.lengthSq() > 1e-8;
-    const worldAimDir = hasCentreDirection ? centreDirection.clone().normalize() : null;
-    const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
-
-    if (worldAimDir) {
-      // Aim from the actual muzzle to the selected world point. Using only the
-      // camera direction ignores the offset between the camera and the barrel,
-      // which is why close ground targets drifted away from the green marker.
-      const muzzle = muzzleObject.getWorldPosition(new THREE.Vector3());
-      const targetPoint = ballistic && ballistic.target ? ballistic.target : pt;
-      const muzzleToTarget = targetPoint.clone().sub(muzzle);
-      const horizontal = new THREE.Vector3(muzzleToTarget.x, 0, muzzleToTarget.z);
-
-      // Keep a safe fallback for a target exactly at the muzzle.
-      if (horizontal.lengthSq() < 1e-8) {
-        horizontal.set(worldAimDir.x, 0, worldAimDir.z);
-      }
-      if (horizontal.lengthSq() < 1e-8) horizontal.set(0, 0, 1);
-      horizontal.normalize();
-
-      let barrelAimDir = muzzleToTarget.lengthSq() > 1e-8
-        ? muzzleToTarget.clone().normalize()
-        : worldAimDir.clone();
-
-      // Compensate for gravity so the predicted impact point converges on the
-      // player's selected white sight marker. This does not select or track enemies.
-      if (ballistic && ballistic.target && Number.isFinite(ballistic.speed)
-          && ballistic.speed > 1 && Number.isFinite(ballistic.gravity)
-          && ballistic.gravity > 0) {
-        const dx = ballistic.target.x - muzzle.x;
-        const dz = ballistic.target.z - muzzle.z;
-        const horizontalRange = Math.hypot(dx, dz);
-        const height = ballistic.target.y - muzzle.y;
-        const speed2 = ballistic.speed * ballistic.speed;
-        if (horizontalRange > 1) {
-          const discriminant = speed2 * speed2
-            - ballistic.gravity * (ballistic.gravity * horizontalRange * horizontalRange
-              + 2 * height * speed2);
-          if (discriminant >= 0) {
-            const tanPitch = (speed2 - Math.sqrt(discriminant))
-              / (ballistic.gravity * horizontalRange);
-            const pitch = Math.atan(tanPitch);
-            barrelAimDir.set(
-              horizontal.x * Math.cos(pitch),
-              Math.sin(pitch),
-              horizontal.z * Math.cos(pitch)
-            ).normalize();
-          }
-        }
-      }
-      const turretParent = tu.parent;
-      turretParent.updateMatrixWorld(true);
-      const parentWorldQ = turretParent.getWorldQuaternion(new THREE.Quaternion());
-      const parentLocalAim = horizontal.clone().applyQuaternion(parentWorldQ.invert()).normalize();
-      const wantedYaw = Math.atan2(parentLocalAim.x, parentLocalAim.z);
-      // Player turret movement is driven by the sight, not by the vehicle's
-      // slow AI/traverse rate. Exponential smoothing is frame-rate independent
-      // and lets the barrel catch up quickly without snapping or stepping.
-      const yawFollow = 1 - Math.exp(-18 * Math.max(0, dt));
-      tu.rotation.y += wrapA(wantedYaw - tu.rotation.y) * yawFollow;
-      this.g.updateMatrixWorld(true);
-
-      const turretWorldQ = tu.getWorldQuaternion(new THREE.Quaternion());
-      const aimInTurret = barrelAimDir.clone().applyQuaternion(turretWorldQ.invert()).normalize();
-      const wantedPitch = Math.atan2(aimInTurret.y, Math.hypot(aimInTurret.x, aimInTurret.z));
-      const rel = tu.rotation.y;
-      const lowestAllowed = this.air === 'heli' ? lo : Math.max(lo, this.minPitch(rel));
-      const desiredPitch = clamp(wantedPitch, lowestAllowed, hi);
-      // Match the same smooth response on the vertical axis. The impact
-      // estimate and fired round both use the barrel's resulting real direction.
-      const pitchFollow = 1 - Math.exp(-20 * Math.max(0, dt));
-      this.gpit += (desiredPitch - this.gpit) * pitchFollow;
-      this.v.gp.rotation.x = -this.gpit;
-      this.ty = this.hd + tu.rotation.y;
-
-      this.g.updateMatrixWorld(true);
-      const boreWorldQ = muzzleObject.getWorldQuaternion(new THREE.Quaternion());
-      const boreDirection = new THREE.Vector3(0, 0, 1).applyQuaternion(boreWorldQ).normalize();
-      this.aimErr = Math.acos(clamp(boreDirection.dot(barrelAimDir), -1, 1));
-      return;
-    }
-
-    // AI keeps its original target-point aiming path.
+    // AI target-point aiming only; this is never called for the local player.
     const muzzlePos = this.v.muzzle.getWorldPosition(new THREE.Vector3());
     const targetDir = pt.clone().sub(muzzlePos).normalize();
     const want = Math.atan2(targetDir.x, targetDir.z);
