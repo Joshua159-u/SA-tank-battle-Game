@@ -373,8 +373,8 @@ export class Unit {
     const S = this.spec, G = S.gun, tu = this.v.tu;
     this.g.updateMatrixWorld(true);
 
-    // Use the screen-centre sight direction for yaw so close objects do not
-    // create a camera-to-muzzle left/right parallax pull.
+    // The camera-centre direction is only a fallback; normal player aiming
+    // is solved from the real muzzle to the world point under the sight.
     const hasCentreDirection = centreDirection
       && Number.isFinite(centreDirection.x)
       && Number.isFinite(centreDirection.y)
@@ -384,15 +384,31 @@ export class Unit {
     const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
 
     if (worldAimDir) {
-      // The sight point is the point the white reticle is looking at. Apply a
-      // low-arc gravity correction so the shell reaches that point instead of
-      // falling below it over long distances. Guided missiles and mortars keep
-      // their own existing guidance/trajectory behaviour.
-      let barrelAimDir = worldAimDir.clone();
+      // Aim from the actual muzzle to the selected world point. Using only the
+      // camera direction ignores the offset between the camera and the barrel,
+      // which is why close ground targets drifted away from the green marker.
+      const muzzle = this.v.muzzle.getWorldPosition(new THREE.Vector3());
+      const targetPoint = ballistic && ballistic.target ? ballistic.target : pt;
+      const muzzleToTarget = targetPoint.clone().sub(muzzle);
+      const horizontal = new THREE.Vector3(muzzleToTarget.x, 0, muzzleToTarget.z);
+
+      // Keep a safe fallback for a target exactly at the muzzle.
+      if (horizontal.lengthSq() < 1e-8) {
+        horizontal.set(worldAimDir.x, 0, worldAimDir.z);
+      }
+      if (horizontal.lengthSq() < 1e-8) horizontal.set(0, 0, 1);
+      horizontal.normalize();
+
+      let barrelAimDir = muzzleToTarget.lengthSq() > 1e-8
+        ? muzzleToTarget.clone().normalize()
+        : worldAimDir.clone();
+
+      // Solve the low ballistic arc from the muzzle to the actual target point.
+      // This makes the white impact marker and the fired shell use the same
+      // target geometry instead of applying pitch to a camera-centred ray.
       if (ballistic && ballistic.target && Number.isFinite(ballistic.speed)
           && ballistic.speed > 1 && Number.isFinite(ballistic.gravity)
           && ballistic.gravity > 0) {
-        const muzzle = this.v.muzzle.getWorldPosition(new THREE.Vector3());
         const dx = ballistic.target.x - muzzle.x;
         const dz = ballistic.target.z - muzzle.z;
         const horizontalRange = Math.hypot(dx, dz);
@@ -406,15 +422,11 @@ export class Unit {
             const tanPitch = (speed2 - Math.sqrt(discriminant))
               / (ballistic.gravity * horizontalRange);
             const pitch = Math.atan(tanPitch);
-            const horizontal = new THREE.Vector3(worldAimDir.x, 0, worldAimDir.z);
-            if (horizontal.lengthSq() > 1e-8) {
-              horizontal.normalize();
-              barrelAimDir.set(
-                horizontal.x * Math.cos(pitch),
-                Math.sin(pitch),
-                horizontal.z * Math.cos(pitch)
-              ).normalize();
-            }
+            barrelAimDir.set(
+              horizontal.x * Math.cos(pitch),
+              Math.sin(pitch),
+              horizontal.z * Math.cos(pitch)
+            ).normalize();
           }
         }
       }
@@ -422,7 +434,7 @@ export class Unit {
       const turretParent = tu.parent;
       turretParent.updateMatrixWorld(true);
       const parentWorldQ = turretParent.getWorldQuaternion(new THREE.Quaternion());
-      const parentLocalAim = worldAimDir.clone().applyQuaternion(parentWorldQ.invert()).normalize();
+      const parentLocalAim = horizontal.clone().applyQuaternion(parentWorldQ.invert()).normalize();
       const wantedYaw = Math.atan2(parentLocalAim.x, parentLocalAim.z);
       const yawRate = (this.air === 'heli'
         ? Math.max(60, S.trav)
