@@ -1248,6 +1248,83 @@ export function mapPreview(id, px = 320, showAirfield = false) {
   g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1; g.strokeRect(.5, .5, px - 1, px - 1);
   return canvas;
 }
+export function mapPreviewAsync(id, px = 320, showAirfield = false) {
+  return new Promise((resolve, reject) => {
+    const map = MAPS[id] || MAPS.bushveld;
+    let centerX = 0, centerZ = 0;
+    let span = map.air > 1000 ? map.air * 2 : 340;
+    const runways = [map.runway, map.enemyRunway].filter(Boolean);
+    if (showAirfield && runways.length && map.air <= 1000) {
+      let minX = -170, maxX = 170, minZ = -170, maxZ = 170;
+      for (const rw of runways) {
+        const hx = Math.abs(Math.sin(rw.hd)) * rw.len / 2 + Math.abs(Math.cos(rw.hd)) * rw.w / 2 + 55;
+        const hz = Math.abs(Math.cos(rw.hd)) * rw.len / 2 + Math.abs(Math.sin(rw.hd)) * rw.w / 2 + 55;
+        minX = Math.min(minX, rw.x - hx); maxX = Math.max(maxX, rw.x + hx);
+        minZ = Math.min(minZ, rw.z - hz); maxZ = Math.max(maxZ, rw.z + hz);
+      }
+      centerX = (minX + maxX) / 2; centerZ = (minZ + maxZ) / 2;
+      span = Math.max(maxX - minX, maxZ - minZ) * 1.08;
+    }
+    const half = span / 2, scale = px / span;
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = px;
+    canvas._mapView = { centerX, centerZ, span };
+    const g = canvas.getContext('2d'), img = g.createImageData(px, px);
+    const point = (x, z) => [px / 2 + (x - centerX) * scale, px / 2 + (z - centerZ) * scale];
+    let row = 0;
+    const finish = () => {
+      g.putImageData(img, 0, 0);
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      for (const road of (map.roads || [])) {
+        g.beginPath();
+        road.forEach(([x, z], i) => { const [px0, py0] = point(x, z); if (!i) g.moveTo(px0, py0); else g.lineTo(px0, py0); });
+        g.strokeStyle = 'rgba(45,42,34,.72)'; g.lineWidth = Math.max(2, px / 150); g.stroke();
+      }
+      for (const cap of (map.caps || [])) {
+        const [x, y] = point(cap.x, cap.z);
+        g.beginPath(); g.arc(x, y, Math.max(4, px / 35), 0, Math.PI * 2);
+        g.fillStyle = 'rgba(230,230,210,.2)'; g.fill(); g.strokeStyle = '#e8e8d8'; g.lineWidth = 1.4; g.stroke();
+      }
+      for (let i = 0; i < runways.length; i++) {
+        const rw = runways[i], [x, y] = point(rw.x, rw.z);
+        g.save(); g.translate(x, y); g.rotate(-rw.hd + Math.PI / 2);
+        g.fillStyle = i ? '#414044' : '#333536'; g.strokeStyle = i ? 'rgba(245,180,180,.9)' : 'rgba(245,245,235,.8)'; g.lineWidth = 1;
+        g.fillRect(-rw.len / 2 * scale, -Math.max(2, rw.w / 2 * scale), rw.len * scale, Math.max(4, rw.w * scale));
+        g.strokeRect(-rw.len / 2 * scale, -Math.max(2, rw.w / 2 * scale), rw.len * scale, Math.max(4, rw.w * scale)); g.restore();
+      }
+      for (const [slots, color] of [[map.spawns || [], '#65e59a'], [map.enemySpawns || [], '#ef7770']]) {
+        for (const sp of slots) {
+          const [x, y] = point(sp.x, sp.z); g.beginPath(); g.arc(x, y, Math.max(3, px / 58), 0, Math.PI * 2);
+          g.fillStyle = color; g.fill(); g.strokeStyle = '#f5f5ea'; g.stroke();
+        }
+      }
+      g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1; g.strokeRect(.5, .5, px - 1, px - 1);
+      resolve(canvas);
+    };
+    const drawRows = () => {
+      try {
+        const end = Math.min(px, row + 8);
+        for (let y = row; y < end; y++) for (let x = 0; x < px; x++) {
+          const wx = centerX - half + x / scale, wz = centerZ - half + y / scale;
+          const height = map.hf(wx, wz);
+          const dx = map.hf(wx + 1.5, wz) - height, dz = map.hf(wx, wz + 1.5) - height;
+          const shade = Math.max(.68, Math.min(1.22, 1 - (dx + dz) * .32));
+          const col = map.col(wx, wz, height), at = (y * px + x) * 4;
+          img.data[at] = Math.max(0, Math.min(255, col[0] * 255 * shade));
+          img.data[at + 1] = Math.max(0, Math.min(255, col[1] * 255 * shade));
+          img.data[at + 2] = Math.max(0, Math.min(255, col[2] * 255 * shade));
+          img.data[at + 3] = 255;
+        }
+        row = end;
+        if (row < px) requestAnimationFrame(drawRows);
+        else finish();
+      } catch (error) {
+        reject(error);
+      }
+    };
+    drawRows();
+  });
+}
+
 export function setMap(id) {
   CUR = MAPS[id] || MAPS.bushveld; MAP_ID = MAPS[id] ? id : 'bushveld';
   AIR = CUR.air || 650; MAP_SPAN = AIR * 2; MAP_NAME = CUR.name; DEPOT = CUR.depot; SPAWNS = CUR.spawns; ENEMY_SPAWNS = CUR.enemySpawns || []; CAPS = CUR.caps; ROADS = CUR.roads; MAP_SKY = CUR.sky; MAP_FOG = CUR.fog; ENEMY_RUNWAY = CUR.enemyRunway;
