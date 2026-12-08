@@ -253,18 +253,20 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     profileDock.hidden = !inviteAccepted;
 
     const actionName = isHost ? 'start-match' : 'ready';
-    const actionLabel = isHost ? 'To Battle' : (guestReady ? 'Ready ✓' : 'Ready');
+    const actionLabel = matchStarted ? 'Session Active' : (isHost ? 'To Free Drive' : (guestReady ? 'Ready ✓' : 'Ready'));
     const actionClass = isHost ? 'mp-to-battle' : ('mp-ready-btn' + (guestReady ? ' is-ready' : ''));
-    const actionDisabled = !matchChannelReady || (isHost
+    const actionDisabled = !matchChannelReady || matchStarted || (isHost
       ? (!guestReady || waitingForAccept || isStarting)
       : (invitePending || isStarting));
     const caption = !matchChannelReady
       ? 'CONNECTING TO MULTIPLAYER'
-      : waitingForAccept
-        ? 'WAITING FOR INVITE ACCEPTANCE'
-        : isHost
-          ? (guestReady ? 'GUEST READY' : 'WAITING FOR GUEST')
-          : (guestReady ? 'YOU ARE READY · CLICK TO CANCEL' : 'MULTIPLAYER LOBBY');
+      : matchStarted
+        ? 'SHARED FREE-DRIVE SESSION ACTIVE'
+        : waitingForAccept
+          ? 'WAITING FOR INVITE ACCEPTANCE'
+          : isHost
+            ? (guestReady ? 'GUEST READY' : 'WAITING FOR GUEST')
+            : (guestReady ? 'YOU ARE READY · CLICK TO CANCEL' : 'MULTIPLAYER LOBBY');
 
     battleControls.innerHTML = `
       <button type="button" class="${actionClass}" data-mp-action="${actionName}" ${actionDisabled ? 'disabled' : ''}>${actionLabel}</button>
@@ -409,7 +411,20 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
         if (!lobby || lobby.host_user_id !== userId || lobby.status !== 'ready' || lobby.guest_ready !== true) {
           throw new Error('The Host can continue only after the invited player accepts and presses Ready.');
         }
-        notify('The lobby is ready. Shared multiplayer gameplay is not available yet.', 'info');
+        if (matchStarted) {
+          notify('The shared session is already running.', 'info');
+          return;
+        }
+        const details = typeof createStartPayload === 'function' ? createStartPayload() : {};
+        const packet = { type: 'start', mode: 'free-drive', ...details };
+        await sendMatchMessage(packet);
+        matchStarted = true;
+        onStartMatch?.({
+          ...packet,
+          role: 'host',
+          opponentName: lobby.guest_name || 'Guest'
+        });
+        renderLobby();
       }
     } catch (error) {
       notify(error.message, 'error');
