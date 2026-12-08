@@ -368,43 +368,48 @@ export class Unit {
   }
 
   // ── weapons ──
-  aim(pt, dt) {
+  aim(pt, dt, centreDirection = null) {
     if (!this.alive || this.air === 'plane' || !this.v.muzzle) return;
     const S = this.spec, G = S.gun, tu = this.v.tu;
     this.g.updateMatrixWorld(true);
 
-    // Keep the bore pointed directly at the centre sight line.
-    // Do not raise the gun to compensate for shell drop: every shell starts
-    // along the barrel's straight direction, then normal projectile physics
-    // applies its drop after leaving the muzzle.
-    let muzzlePos = this.v.muzzle.getWorldPosition(new THREE.Vector3());
-    const want = Math.atan2(pt.x - muzzlePos.x, pt.z - muzzlePos.z);
+    // A player aims along the camera's exact centre-screen direction. Do not
+    // steer toward the surface hit by the camera ray: that creates strong
+    // left/right parallax at close range because the camera and muzzle differ.
+    // AI calls omit centreDirection and continue aiming at their actual targets.
+    const hasCentreDirection = centreDirection
+      && Number.isFinite(centreDirection.x)
+      && Number.isFinite(centreDirection.y)
+      && Number.isFinite(centreDirection.z)
+      && centreDirection.lengthSq() > 1e-8;
+    const worldAimDir = hasCentreDirection ? centreDirection.clone().normalize() : null;
+
+    const muzzlePos = this.v.muzzle.getWorldPosition(new THREE.Vector3());
+    const targetDir = worldAimDir || pt.clone().sub(muzzlePos).normalize();
+    const want = Math.atan2(targetDir.x, targetDir.z);
     const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
     this.ty += clamp(wrapA(want - this.ty), -rate * dt, rate * dt);
     tu.rotation.y = this.ty - this.hd;
     this.g.updateMatrixWorld(true);
 
-    muzzlePos = this.v.muzzle.getWorldPosition(new THREE.Vector3());
-    const dx = pt.x - muzzlePos.x, dz = pt.z - muzzlePos.z;
-    const dd = Math.max(.05, Math.hypot(dx, dz)), dh = pt.y - muzzlePos.y;
-    const directPitch = Math.atan2(dh, dd);
     const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
 
     if (this.air === 'heli') {
-      // Helicopter articulation follows the same direct centre sight line.
+      // Convert the centre sight direction into the gun mount's local space.
       const par = tu.parent;
       par.updateMatrixWorld(true);
-      const muzzleLocal = par.worldToLocal(muzzlePos.clone());
-      const targetLocal = par.worldToLocal(pt.clone());
-      const localAim = targetLocal.sub(muzzleLocal);
+      const invParent = par.matrixWorld.clone().invert();
+      const localAim = worldAimDir
+        ? worldAimDir.clone().transformDirection(invParent)
+        : par.worldToLocal(pt.clone()).sub(par.worldToLocal(this.v.muzzle.getWorldPosition(new THREE.Vector3())));
       const yaw = Math.atan2(localAim.x, localAim.z);
       const hr = Math.max(60, S.trav) * Math.PI / 180 * this.travMul();
       tu.rotation.y += clamp(wrapA(yaw - tu.rotation.y), -hr * dt, hr * dt);
 
       this.g.updateMatrixWorld(true);
-      const muzzleLocal2 = par.worldToLocal(this.v.muzzle.getWorldPosition(new THREE.Vector3()));
-      const targetLocal2 = par.worldToLocal(pt.clone());
-      const aimLocal = targetLocal2.sub(muzzleLocal2);
+      const aimLocal = worldAimDir
+        ? worldAimDir.clone().transformDirection(par.matrixWorld.clone().invert())
+        : par.worldToLocal(pt.clone()).sub(par.worldToLocal(this.v.muzzle.getWorldPosition(new THREE.Vector3())));
       const pitch = Math.atan2(aimLocal.y, Math.hypot(aimLocal.x, aimLocal.z));
       const desired = clamp(pitch, lo, hi);
       this.gpit += clamp(desired - this.gpit, -dt * 2.5, dt * 2.5);
@@ -416,6 +421,11 @@ export class Unit {
 
     const rel = this.ty - this.hd;
     const hullPitch = this.air ? 0 : (-this.g.rotation.x) * Math.cos(rel) + this.g.rotation.z * Math.sin(rel);
+    const directPitch = worldAimDir
+      ? Math.atan2(worldAimDir.y, Math.hypot(worldAimDir.x, worldAimDir.z))
+      : Math.atan2(pt.y - this.v.muzzle.getWorldPosition(new THREE.Vector3()).y,
+          Math.hypot(pt.x - this.v.muzzle.getWorldPosition(new THREE.Vector3()).x,
+                     pt.z - this.v.muzzle.getWorldPosition(new THREE.Vector3()).z));
     // Keep mechanical depression and hull-clearance limits, but never use a
     // high-arc setting or ballistic compensation to aim above the centre line.
     const local = clamp(directPitch - hullPitch, Math.max(lo, this.minPitch(rel)), hi);
@@ -423,6 +433,7 @@ export class Unit {
     this.v.gp.rotation.x = -this.gpit;
     this.aimErr = Math.abs(wrapA(want - this.ty));
   }
+
   // Lowest gun pitch at a turret angle where the barrel still clears the hull (driver cab, glacis, deck boxes).
   // Worked out once per 10° of turret traverse from the model itself and cached.
   minPitch(rel) {
