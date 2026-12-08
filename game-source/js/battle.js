@@ -1145,7 +1145,7 @@ export class Battle {
     const A = e.ai, me = new THREE.Vector3(e.x, e.y, e.z);
     const home = e.team ? enemyRunway() : runway();
     const ammoLeft = e.totalAmmo(), ammoMax = e.ammo.reduce((sum, a) => sum + a.max, 0) + (e.mg ? e.mg.max : 0);
-    const targets = this.units.filter((u) => u !== e && !u.networkAI && u.alive && (u.team || 0) !== (e.team || 0));
+    const targets = this.units.filter((u) => u !== e && u.alive && (u.team || 0) !== (e.team || 0));
     targets.sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y, a.z - e.z) - Math.hypot(b.x - e.x, b.y - e.y, b.z - e.z));
     const targetUnit = targets[0] || null;
     const tp = targetUnit ? new THREE.Vector3(targetUnit.x, targetUnit.y + (targetUnit.air ? 1 : 1.5), targetUnit.z) : null;
@@ -1224,7 +1224,7 @@ export class Battle {
     if (!e.alive) return inp;
     if (e.ai.air) return this.aiAir(e, dt);
     const A = e.ai;
-    const targets = this.units.filter((u) => u !== e && !u.networkAI && u.alive && (u.team || 0) !== (e.team || 0) && !u.air);
+    const targets = this.units.filter((u) => u !== e && u.alive && (u.team || 0) !== (e.team || 0) && !u.air);
     targets.sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z));
     if (!targets.length) {
       // Keep opening bots active while the opposite side's queued vehicles are
