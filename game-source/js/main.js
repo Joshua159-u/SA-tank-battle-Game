@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SPAWNS, ENEMY_SPAWNS, MAP_NAME, MAP_LIST, MAP_SPAN, AIR, runway, mapPreview } from './terrain.js';
+import { SPAWNS, ENEMY_SPAWNS, MAP_NAME, MAP_LIST, MAP_SPAN, AIR, runway, mapPreview, mapPreviewAsync } from './terrain.js';
 import { Sound, engineOff, music } from './sound.js';
 import { VEH, NATIONS, CATS, PRESET_CATS, TREE, RANKS, CAMO, SHELL, MAX_SLOTS, isAir } from './data.js';
 import { S, brStr, modeName, setProfileStorageKey } from './state.js';
@@ -69,13 +69,18 @@ const battle = new Battle(RN);
 const multiplayer = initMultiplayer({
   userId: ACTIVE_ACCOUNT.userId,
   playerName: ACTIVE_ACCOUNT.displayName,
-  createStartPayload: () => ({
-    mapId: battle.mapId || 'bushveld',
-    vehicleName: multiplayerVehicleForActivePreset() || firstMultiplayerVehicle() || 'Vehicle',
-    playerName: ACTIVE_ACCOUNT.displayName,
-    playerVehiclesRemaining: S.preset.slots.filter(Boolean).length,
-    rules: 'realistic'
-  }),
+  createStartPayload: () => {
+    const vehicleName = multiplayerVehicleForActivePreset() || firstMultiplayerVehicle() || 'Vehicle';
+    // Choose a fresh ground map when the Host starts each multiplayer match.
+    // The selected ID is sent to the Guest, so both computers load the same map.
+    return {
+      mapId: battle.mapForVehicle(vehicleName, 'ground'),
+      vehicleName,
+      playerName: ACTIVE_ACCOUNT.displayName,
+      playerVehiclesRemaining: S.preset.slots.filter(Boolean).length,
+      rules: 'realistic'
+    };
+  },
   onStartMatch: enterMultiplayerBattle,
   onMatchMessage: handleMultiplayerMessage,
   onLeaveMatch: leaveMultiplayerBattle
@@ -296,12 +301,32 @@ Damage is remembered: a damaged track or wheel breaks with the next hit. The bot
 function curCamo(n) { return S.N.camo[n] || 0; }
 
 const deployMapPreviewCache = new Map();
+const deployMapPreviewAsyncCache = new Map();
+function deployMapPreviewKey(id, px, showAirfield) {
+  return String(id) + ':' + String(px) + ':' + (showAirfield ? 'airfield' : 'ground');
+}
 function cachedDeployMapPreview(id, px, showAirfield = false) {
-  const key = String(id) + ':' + String(px) + ':' + (showAirfield ? 'airfield' : 'ground');
+  const key = deployMapPreviewKey(id, px, showAirfield);
   if (!deployMapPreviewCache.has(key)) {
     deployMapPreviewCache.set(key, mapPreview(id, px, showAirfield));
   }
   return deployMapPreviewCache.get(key);
+}
+function cachedDeployMapPreviewAsync(id, px, showAirfield = false) {
+  const key = deployMapPreviewKey(id, px, showAirfield);
+  if (deployMapPreviewCache.has(key)) return Promise.resolve(deployMapPreviewCache.get(key));
+  if (!deployMapPreviewAsyncCache.has(key)) {
+    const pending = mapPreviewAsync(id, px, showAirfield).then((canvas) => {
+      deployMapPreviewCache.set(key, canvas);
+      deployMapPreviewAsyncCache.delete(key);
+      return canvas;
+    }).catch((error) => {
+      deployMapPreviewAsyncCache.delete(key);
+      throw error;
+    });
+    deployMapPreviewAsyncCache.set(key, pending);
+  }
+  return deployMapPreviewAsyncCache.get(key);
 }
 function display(n) {
   if (!VEH[n]) return;
@@ -849,20 +874,43 @@ function renderDeploy() {
   $('dSpawnTxt').style.display = V.plane ? 'none' : 'block';
   const mapCanvas = $('dMap'), g = mapCanvas.getContext('2d');
   const planeInTankBattle = !!V.plane && match && match.rules === 'realistic';
+  const renderToken = ++deployRenderToken;
+  const deployStillOpen = () => renderToken === deployRenderToken
+    && (mode === 'deploy' || (mode === 'battle' && battle.deploySelectionOpen));
   if (planeInTankBattle) {
-    const overview = cachedDeployMapPreview(dMap, 320, true);
-    mapCanvas._mapView = overview._mapView;
-    deployCameraView = overview._mapView;
-    deployCameraWide = true;
-    g.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
-    g.drawImage(overview, 0, 0, mapCanvas.width, mapCanvas.height);
+    // The aircraft overview samples the terrain many times. Build it in small
+    // animation-frame chunks so selecting an aircraft and pressing Deploy stay responsive.
+    mapCanvas.style.cursor = 'wait';
+    $('dSpawnTxt').textContent = 'Preparing aircraft map…';
+    $('dSpawnTxt').style.display = 'block';
+    cachedDeployMapPreviewAsync(dMap, 320, true).then((overview) => {
+      if (!deployStillOpen()) return;
+      mapCanvas._mapView = overview._mapView;
+      deployCameraView = overview._mapView;
+      deployCameraWide = true;
+      const context = mapCanvas.getContext('2d');
+      context.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
+      context.drawImage(overview, 0, 0, mapCanvas.width, mapCanvas.height);
+      mapCanvas.style.cursor = 'pointer';
+      drawSpawns();
+    }).catch((error) => {
+      console.warn('Could not prepare the aircraft deployment map:', error);
+      if (!deployStillOpen()) return;
+      mapCanvas._mapView = null;
+      deployCameraView = { centerX: 0, centerZ: 0, span: MAP_SPAN };
+      deployCameraWide = false;
+      drawFull(g, battle.mapImg, { x: -35 + 12, z: -30 + 12, hd: .78 }, live ? battle.units.filter((u) => u.team && u.alive) : [], live ? battle.wave : 0, battle.caps);
+      mapCanvas.style.cursor = 'pointer';
+      drawSpawns();
+    });
   } else {
+    mapCanvas.style.cursor = 'crosshair';
     mapCanvas._mapView = null;
     deployCameraView = { centerX: 0, centerZ: 0, span: MAP_SPAN };
     deployCameraWide = false;
     drawFull(g, battle.mapImg, { x: -35 + 12, z: -30 + 12, hd: .78 }, live ? battle.units.filter((u) => u.team && u.alive) : [], live ? battle.wave : 0, battle.caps);
+    drawSpawns();
   }
-  drawSpawns();
   // respawn header: what killed you, battle score so far, vehicles left
   const left = S.preset.slots.filter((n) => n && !dead.has(n)).length, total = S.preset.slots.filter(Boolean).length;
   $('dTitle').textContent = live ? 'Respawn – choose your next vehicle' : 'Choose a vehicle';
@@ -874,7 +922,7 @@ function renderDeploy() {
   $('dGo').textContent = live ? '▶ To Battle!' : '▶ Deploy';
   $('dBack').textContent = (battle.networkMode || (match && match.started)) ? 'Leave battle' : 'Back to hangar';
 }
-let dSpawn = 1, dMap = 'auto', dAirSpawn = 'air';
+let dSpawn = 1, dMap = 'auto', dAirSpawn = 'air', deployRenderToken = 0;
 
 const modeSessions = createModeSessions();
 // The game keeps one shared vehicle/battle engine and one shared deploy UI.
@@ -1294,10 +1342,14 @@ function enterMultiplayerBattle(payload = {}) {
   }
 }
 
-function leaveMultiplayerBattle() {
-  if (!battle.networkMode || (mode !== 'battle' && mode !== 'deploy')) return;
+let leavingMultiplayerBattle = false;
+async function leaveMultiplayerBattle() {
+  if (!battle.networkMode || (mode !== 'battle' && mode !== 'deploy') || leavingMultiplayerBattle) return;
+  leavingMultiplayerBattle = true;
   bank();
-  battle.sendNetworkPacket({ type: 'battle-player-left', role: battle.networkRole, playerName: ACTIVE_ACCOUNT.displayName });
+  // Send the leave notice before stopping the channel-backed battle. This lets
+  // the remaining player detect the departure and, when needed, take over AI.
+  await battle.sendNetworkPacket({ type: 'battle-player-left', role: battle.networkRole, playerName: ACTIVE_ACCOUNT.displayName });
   multiplayer.endMatch();
   battle.stop();
   battle.clear();
@@ -1313,6 +1365,7 @@ function leaveMultiplayerBattle() {
   $('fullmap').style.display = 'none';
   setInfoCollapsed(readInfoCollapsed());
   display(sel || S.preset.slots.find(Boolean) || S.N.owned[0]);
+  leavingMultiplayerBattle = false;
 }
 
 function handleMultiplayerMessage(packet) {
