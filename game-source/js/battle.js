@@ -839,6 +839,97 @@ export class Battle {
     return h ? { p: h.point, d: h.distance, obj: h.object, hit: true } : { p: o.clone().addScaledVector(d, hit), d: hit, hit: hit < max };
   }
 
+  // Follow the same muzzle direction, gravity and first-hit checks as stepShells.
+  // The HUD uses this point for the white impact marker.
+  predictPlayerImpact() {
+    const p = this.pl;
+    if (!p || !p.alive || p.air === 'plane' || !p.v || !p.v.muzzle) return null;
+    const ammo = p.curAmmo ? p.curAmmo() : p.ammo[p.loaded];
+    const T = ammo && SHELL[ammo.t];
+    if (!T || !(T.v > 1)) return null;
+
+    p.g.updateMatrixWorld(true);
+    const pos = p.v.muzzle.getWorldPosition(new THREE.Vector3());
+    const muzzleQ = p.v.muzzle.getWorldQuaternion(new THREE.Quaternion());
+    const bore = new THREE.Vector3(0, 0, 1).applyQuaternion(muzzleQ).normalize();
+    const vel = bore.clone().multiplyScalar(T.v);
+    const guidedTarget = T.guided && this.aimPt ? this.aimPt.clone() : null;
+    const gravity = T.guided ? 0 : T.rocket ? 9.81 * .3 : 9.81;
+    const maxTime = T.guided ? 9 : 4.5;
+    const enemies = this.units.filter((u) => u !== p && u.alive
+      && (u.team || 0) !== (p.team || 0));
+
+    let elapsed = 0;
+    while (elapsed < maxTime) {
+      const h = Math.min(2.5 / Math.max(1, vel.length()), maxTime - elapsed);
+      if (T.guided && guidedTarget) {
+        const desired = guidedTarget.clone().sub(pos).setLength(T.v);
+        vel.lerp(desired, Math.min(1, 2.5 * h));
+      } else if (!T.guided) {
+        vel.y -= gravity * h;
+      }
+
+      const from = pos.clone();
+      const step = vel.clone().multiplyScalar(h);
+      const len = step.length();
+      if (len < 1e-6) break;
+      const dir = step.clone().normalize();
+      const to = from.clone().add(step);
+
+      // Vehicle hits are checked before terrain, just as they are in stepShells.
+      let best = null;
+      for (const u of enemies) {
+        const centre = new THREE.Vector3(u.x, u.y + 1.2, u.z);
+        const radius = u.air ? 11 : u.spec.m.L * .75 + 1;
+        const along = clamp(centre.clone().sub(from).dot(dir), 0, len);
+        if (from.clone().addScaledVector(dir, along).distanceTo(centre) > radius) continue;
+        const hit = traceArmor(u, from, dir, len);
+        if (hit && (!best || hit.distance < best.distance)) best = hit;
+      }
+      if (best) return best.point.clone();
+
+      // Refine the terrain contact so the marker sits on the actual surface.
+      if (to.y < hf(to.x, to.z)) {
+        let low = 0, high = 1;
+        for (let i = 0; i < 12; i++) {
+          const mid = (low + high) * .5;
+          const sample = from.clone().lerp(to, mid);
+          if (sample.y < hf(sample.x, sample.z)) high = mid;
+          else low = mid;
+        }
+        const impact = from.clone().lerp(to, high);
+        impact.y = hf(impact.x, impact.z);
+        return impact;
+      }
+
+      // Include the same obstacle-height test used by the live projectile loop.
+      const obstacle = this.obs.find((o) => {
+        if (o.hp <= 0) return false;
+        const dx = to.x - from.x, dz = to.z - from.z;
+        const lenSq = dx * dx + dz * dz || 1;
+        const along = clamp(((o.x - from.x) * dx + (o.z - from.z) * dz) / lenSq, 0, 1);
+        const px = from.x + dx * along, pz = from.z + dz * along;
+        const py = from.y + (to.y - from.y) * along;
+        return Math.hypot(o.x - px, o.z - pz) < o.r
+          && py < hf(o.x, o.z) + (o.h || (o.k === 'tree' ? 5 : 2.2));
+      });
+      if (obstacle) {
+        const dx = to.x - from.x, dz = to.z - from.z;
+        const lenSq = dx * dx + dz * dz || 1;
+        const along = clamp(((obstacle.x - from.x) * dx + (obstacle.z - from.z) * dz) / lenSq, 0, 1);
+        const px = from.x + dx * along, pz = from.z + dz * along;
+        const py = from.y + (to.y - from.y) * along;
+        if (obstacle.k !== 'tree' || T.small) return new THREE.Vector3(px, py, pz);
+        vel.multiplyScalar(.85);
+      }
+
+      pos.copy(to);
+      elapsed += h;
+    }
+    return pos;
+  }
+
+
   // ───────────── teams, waves & AI ─────────────
   makeGroundAIPool(name, nationIds = null) {
     const nation = VEH[name].nat, br = VEH[name].br;
@@ -2652,23 +2743,42 @@ export class Battle {
       o.fillStyle = '#fff'; o.fillRect(cx - 1, cy - 1, 2, 2);
     }
 
-    // Show the barrel's angular direction in camera space. Projecting from the
-    // camera origin removes the camera-to-muzzle parallax that made the ring
-    // drift vertically as the selected surface moved nearer or farther away.
-    // The white reticle remains the fixed 0x0 screen-centre reference.
+    // Green = the barrel's point-blank direction, projected from the real muzzle.
+    // White = where the selected round's live trajectory is predicted to hit.
     if (p.alive && p.air !== 'plane' && p.v.muzzle && p.v.tu) {
       p.g.updateMatrixWorld(true);
+      this.aimPreviewT = (this.aimPreviewT || 0) - dt;
+      if (this.aimPreviewT <= 0) {
+        this.aimPreviewT = .08;
+        this.aimPreview = this.predictPlayerImpact();
+      }
+
+      const impactWorld = this.aimPreview || this.aimPt;
+      const impact = impactWorld ? proj(impactWorld) : null;
+      if (impact && Number.isFinite(impact[0]) && Number.isFinite(impact[1])) {
+        const ix = impact[0], iy = impact[1];
+        o.strokeStyle = 'rgba(255,255,255,.98)';
+        o.lineWidth = 2;
+        o.beginPath(); o.arc(ix, iy, 10, 0, 6.3); o.stroke();
+        o.beginPath();
+        o.moveTo(ix - 14, iy); o.lineTo(ix - 9, iy);
+        o.moveTo(ix + 9, iy); o.lineTo(ix + 14, iy);
+        o.moveTo(ix, iy - 14); o.lineTo(ix, iy - 9);
+        o.moveTo(ix, iy + 9); o.lineTo(ix, iy + 14);
+        o.stroke();
+        o.fillStyle = '#fff'; o.fillRect(ix - 1, iy - 1, 2, 2);
+      }
+
+      const muzzlePos = p.v.muzzle.getWorldPosition(new THREE.Vector3());
       const muzzleQ = p.v.muzzle.getWorldQuaternion(new THREE.Quaternion());
       const boreDir = new THREE.Vector3(0, 0, 1).applyQuaternion(muzzleQ).normalize();
-      const markerWorld = this.cam.position.clone().addScaledVector(boreDir, 120);
+      const markerWorld = muzzlePos.addScaledVector(boreDir, 6);
       const marker = proj(markerWorld);
       if (marker && Number.isFinite(marker[0]) && Number.isFinite(marker[1])) {
         const markerX = marker[0], markerY = marker[1];
         o.strokeStyle = p.rl > 0 ? 'rgba(255,190,60,.9)' : 'rgba(120,255,140,.95)';
         o.lineWidth = 2;
-        o.beginPath();
-        o.arc(markerX, markerY, 6, 0, 6.3);
-        o.stroke();
+        o.beginPath(); o.arc(markerX, markerY, 6, 0, 6.3); o.stroke();
         o.beginPath();
         o.moveTo(markerX - 10, markerY); o.lineTo(markerX - 6, markerY);
         o.moveTo(markerX + 6, markerY); o.lineTo(markerX + 10, markerY);
