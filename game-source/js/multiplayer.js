@@ -190,6 +190,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
       }
       if (payload.type === 'end' || payload.type === 'battle-end') {
         matchStarted = false;
+        void resetGuestReady().catch((error) => console.warn('Could not reset multiplayer Ready state:', error));
         renderLobby();
       }
       onMatchMessage?.(payload);
@@ -285,6 +286,14 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     battleControls.hidden = false;
     document.body.classList.add('mp-lobby-active');
   }
+  async function resetGuestReady() {
+    if (!lobby || lobby.host_user_id === userId || lobby.guest_ready !== true) return;
+    const lobbyId = lobby.id;
+    const data = await call('set_ready', { lobby_id: lobbyId, ready: false });
+    if (lobby && lobby.id === lobbyId && data.lobby) lobby = data.lobby;
+    renderLobby();
+  }
+
   async function loadFriends() {
     const data = await call('list_friends');
     friends = data.friends || [];
@@ -499,7 +508,13 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
   });
 
   function endMatch() {
+    const wasStarted = matchStarted;
     matchStarted = false;
+    if (wasStarted && lobby?.id && matchChannelReady) {
+      void sendMatchMessage({ type: 'end', reason: 'The other player left the battle.' })
+        .catch((error) => console.warn('Could not notify the other player that the battle ended:', error));
+    }
+    void resetGuestReady().catch((error) => console.warn('Could not reset multiplayer Ready state:', error));
     renderLobby();
   }
 
