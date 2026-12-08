@@ -172,13 +172,20 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
       if (!payload || payload.sender === userId || lobby?.id !== lobbyId) return;
       if (payload.type === 'start') {
         if (matchStarted) return;
-        matchStarted = true;
         const isHost = lobby.host_user_id === userId;
-        onStartMatch?.({
-          ...payload,
-          role: isHost ? 'host' : 'guest',
-          opponentName: isHost ? lobby.guest_name : lobby.host_name
-        });
+        try {
+          onStartMatch?.({
+            ...payload,
+            role: isHost ? 'host' : 'guest',
+            opponentName: isHost ? lobby.guest_name : lobby.host_name
+          });
+          matchStarted = true;
+          renderLobby();
+        } catch (error) {
+          matchStarted = false;
+          console.error('Could not open the shared free-drive session:', error);
+          notify('Could not open the shared session: ' + (error?.message || 'Please try again.'), 'error');
+        }
         return;
       }
       if (payload.type === 'end') matchStarted = false;
@@ -411,20 +418,30 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
         if (!lobby || lobby.host_user_id !== userId || lobby.status !== 'ready' || lobby.guest_ready !== true) {
           throw new Error('The Host can continue only after the invited player accepts and presses Ready.');
         }
-        if (matchStarted) {
-          notify('The shared session is already running.', 'info');
+        if (matchStarted && document.body.classList.contains('mp-freeplay')) {
+          notify('The shared free-drive session is already open.', 'info');
           return;
         }
+        // A previous attempt may have failed while opening the screen. Never
+        // leave the session flag stuck in "running" after a failed callback.
+        matchStarted = false;
         const details = typeof createStartPayload === 'function' ? createStartPayload() : {};
         const packet = { type: 'start', mode: 'free-drive', ...details };
-        await sendMatchMessage(packet);
-        matchStarted = true;
-        onStartMatch?.({
+        if (typeof onStartMatch !== 'function') throw new Error('The shared free-drive screen is not available.');
+        onStartMatch({
           ...packet,
           role: 'host',
           opponentName: lobby.guest_name || 'Guest'
         });
-        renderLobby();
+        try {
+          await sendMatchMessage(packet);
+          matchStarted = true;
+          renderLobby();
+        } catch (error) {
+          matchStarted = false;
+          onLeaveMatch?.();
+          throw error;
+        }
       }
     } catch (error) {
       notify(error.message, 'error');
