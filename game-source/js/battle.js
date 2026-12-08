@@ -2572,9 +2572,16 @@ export class Battle {
         o.fillText(u.name + ' · ' + distanceLabel, s[0], s[1] - 10);
       }
     }
+    // Sight overlay transition is cosmetic only; it does not alter camera
+    // position, world aim direction, weapon controls, or impact calculations.
+    const scopeFadeCurrent = Number.isFinite(this.scopeFade) ? this.scopeFade : 0;
+    this.scopeFade = scopeFadeCurrent + ((sniper ? 1 : 0) - scopeFadeCurrent) * Math.min(1, dt * 12);
+
     // crosshair
     const cx = vw / 2, cy = vh / 2;
-    if (sniper) {
+    if (sniper || this.scopeFade > 0.01) {
+      o.save();
+      o.globalAlpha *= this.scopeFade;
       const scopeRadius = Math.min(vw, vh) * .45;
       o.fillStyle = 'rgba(0,0,0,.92)';
       o.beginPath(); o.rect(0, 0, vw, vh); o.arc(cx, cy, scopeRadius, 0, 6.3, true); o.fill();
@@ -2638,6 +2645,7 @@ export class Battle {
 
       // Small centre aiming mark, leaving the main reticle easy to see.
       o.strokeRect(cx - 3, cy - 3, 6, 6);
+      o.restore();
       o.restore();
     } else {
       o.strokeStyle = 'rgba(255,255,255,.85)'; o.lineWidth = 1.5; o.beginPath(); o.arc(cx, cy, 11, 0, 6.3); o.stroke();
