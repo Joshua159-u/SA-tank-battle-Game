@@ -1120,7 +1120,8 @@ function enterMultiplayerBattle(payload = {}) {
       type: 'battle-player-init',
       role,
       playerName: ACTIVE_ACCOUNT.displayName,
-      vehicleName: localVehicle
+      vehicleName: localVehicle,
+      spawnId: battle.networkSpawnId
     });
   } catch (error) {
     console.error('Could not start multiplayer Battle:', error);
