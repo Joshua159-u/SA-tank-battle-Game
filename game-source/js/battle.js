@@ -2773,7 +2773,8 @@ export class Battle {
       o.textBaseline = 'middle';
       o.font = '600 9px system-ui';
 
-      const horizontalStep = Math.min(10, vh * .027);
+      const stadiaUnit = Math.min(5, vh * .0135);
+      const horizontalStep = stadiaUnit * 2;
       const maxHorizontalSteps = Math.min(16, Math.floor(scopeRadius * .92 / horizontalStep));
 
       // Main horizontal crosshair, broken around the centre.
@@ -2798,25 +2799,27 @@ export class Battle {
         }
       }
 
-      // Vertical centre line and lower drop stadia: zero at the centre,
-      // followed by 4 through 28 below it.
+      // Vertical stadia use the same zero-centred scale as horizontal:
+      // matching spacing, with equal markings above and below zero.
       o.beginPath();
       o.moveTo(cx, cy - scopeRadius); o.lineTo(cx, cy + scopeRadius);
       o.stroke();
       o.textAlign = 'right';
-      o.fillText('0', cx - 15, cy);
+      o.fillText('0', cx - 15, cy - 9);
       o.textAlign = 'center';
-      const verticalStep = Math.min(19, scopeRadius * .115);
-      for (let i = 1; i <= 7; i++) {
-        const y = cy + i * verticalStep;
-        const tick = i % 2 === 0 ? 10 : 6;
-        o.beginPath();
-        o.moveTo(cx - tick, y);
-        o.lineTo(cx + tick * .55, y);
-        o.stroke();
-        o.textAlign = 'right';
-        o.fillText(String(i * 4), cx - 15, y);
-        o.textAlign = 'center';
+      const verticalStep = stadiaUnit * 4;
+      for (let side of [-1, 1]) {
+        for (let i = 1; i <= 7; i++) {
+          const y = cy + side * i * verticalStep;
+          const tick = i % 2 === 0 ? 10 : 6;
+          o.beginPath();
+          o.moveTo(cx - tick, y);
+          o.lineTo(cx + tick, y);
+          o.stroke();
+          o.textAlign = 'right';
+          o.fillText(String(i * 4), cx - 15, y);
+          o.textAlign = 'center';
+        }
       }
 
       // Small centre aiming mark, leaving the main reticle easy to see.
