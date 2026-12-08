@@ -635,7 +635,7 @@ export class Battle {
       if ('1234'.includes(k) && k.length === 1) { const r = this.pl.select(+k - 1); if (typeof r === 'string') this.say(r); else if (r) this.say('Loading ' + this.pl.ammo[+k - 1].n); }
       if (k === 'g' && this.pl.air === 'plane' && !this.pl.landed) { const pl = this.pl; pl.gearDown = !pl.gearDown; if (pl.v.gear) pl.v.gear.forEach((m) => (m.visible = pl.gearDown)); this.say(pl.gearDown ? 'Landing gear DOWN' : 'Landing gear UP'); }
       if (k === 'n') { const mu = Sound.toggleMute(); this.say(mu ? 'Sound off (N)' : 'Sound on (N)'); }
-      if (k === 'm') { this.full = !this.full; $('fullmap').style.display = this.full ? 'flex' : 'none'; }
+      if (k === 'm') { this.full = true; $('fullmap').style.display = 'flex'; }
       if (k === 'shift' || k === 'z') this.zoom = !this.zoom;
       if (k === 'f') {
         if (this.pl.air && !airService(this.pl)) this.say('Return to your own airfield and land to repair');
@@ -648,6 +648,7 @@ export class Battle {
     addEventListener('keyup', (e) => {
       const k = keyName(e);
       this.K[k] = false;
+      if (k === 'm') { this.full = false; $('fullmap').style.display = 'none'; }
       if (k === 'f') this.fHold = null;
       if (e.code && e.code.startsWith('Control')) this.K.ctrl = false;
     }, true);
@@ -655,6 +656,8 @@ export class Battle {
       this.K = Object.create(null);
       this.mouse.l = 0;
       this.lastPointerPosition = null;
+      this.full = false;
+      $('fullmap').style.display = 'none';
     });
 
     const requestLock = () => {
