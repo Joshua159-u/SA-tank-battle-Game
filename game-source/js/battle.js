@@ -315,7 +315,11 @@ export class Battle {
               ? [...(this.aiBots[this.playerTeam] || [])]
               : [ ...(this.aiBots[0] || []), ...(this.aiBots[1] || []) ];
             this.pendingAIBotSpawnTimer = 0;
-            for (const bot of this.pendingAIBotSpawns) bot.initialPending = true;
+            // Both teams' rosters are transferred to the Guest. Mark every bot
+            // pending even though each device queues only its own team's spawns.
+            for (const team of [0, 1]) {
+              for (const bot of this.aiBots[team] || []) bot.initialPending = true;
+            }
           }
         } else {
           this.friendlyBotsTotal = 7;
