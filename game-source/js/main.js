@@ -5,6 +5,7 @@ import { VEH, NATIONS, CATS, PRESET_CATS, TREE, RANKS, CAMO, SHELL, MAX_SLOTS, i
 import { S, brStr, modeName, setProfileStorageKey } from './state.js';
 import { openAccountSession, logoutToAccountScreen } from './accounts.js';
 import { setCloudProfileUserId } from './cloud.js';
+import { initMultiplayer } from './multiplayer.js';
 import { buildVehicle } from './models.js';
 import { Hangar } from './hangar.js';
 import { Battle } from './battle.js';
@@ -57,6 +58,7 @@ if (!GRAPHICS[graphicsQuality]) graphicsQuality = LOW_POWER_DEVICE ? 'low' : 'hi
 
 S.load(ACTIVE_ACCOUNT.gameState || {});
 setCloudProfileUserId(ACTIVE_ACCOUNT.userId, ACTIVE_ACCOUNT.id);
+initMultiplayer({ userId: ACTIVE_ACCOUNT.userId, playerName: ACTIVE_ACCOUNT.displayName });
 if (!S.named && S.name === 'Commander') {
   S.name = ACTIVE_ACCOUNT.displayName;
   S.save();

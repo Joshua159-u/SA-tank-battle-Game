@@ -25,22 +25,22 @@ async function invokePlayerAuth(payload) {
   return data || {};
 }
 
-async function migrateLegacyUser(user) {
+async function migrateLegacyUser(user, requestedName = '') {
   if (!user?.email || user.email.toLowerCase().endsWith(INTERNAL_LOGIN_DOMAIN)) return user;
   try {
-    await invokePlayerAuth({ action: 'migrate_legacy' });
+    await invokePlayerAuth({ action: 'migrate_legacy', username: requestedName });
     const { data, error } = await supabase.auth.refreshSession();
     if (!error && data.session?.user) return data.session.user;
     const refreshed = await supabase.auth.getUser();
     return refreshed.data?.user || user;
   } catch (error) {
     console.warn('Could not migrate the legacy login yet:', error.message);
-    return user;
+    throw error;
   }
 }
 
-async function activateUser(signedInUser) {
-  const user = await migrateLegacyUser(signedInUser);
+async function activateUser(signedInUser, requestedName = '') {
+  const user = await migrateLegacyUser(signedInUser, requestedName);
   const { data: account, error: accountError } = await supabase
     .from('player_accounts')
     .select('username, email_verified_at')
@@ -246,10 +246,25 @@ function accountGate(initialMessage = '') {
         }
 
         let signedIn;
+        let legacyPlayerName = '';
         if (username.includes('@')) {
           const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: username.toLowerCase(), password });
           if (signInError) throw new Error('Could not log in with that old email and password. Check the details and try again.');
           signedIn = data.user;
+
+          const { data: linkedAccount, error: linkError } = await supabase
+            .from('player_accounts').select('user_id').eq('user_id', signedIn.id).maybeSingle();
+          if (linkError) throw linkError;
+          if (!linkedAccount) {
+            legacyPlayerName = window.prompt(
+              'This older email account is not linked to a player name yet. Choose the player name you want to use from now on (3–24 characters). Your existing email and password will be kept.'
+            )?.trim() || '';
+            if (!/^[a-zA-Z0-9 _-]{3,24}$/.test(legacyPlayerName)) {
+              await supabase.auth.signOut();
+              setMessage('Account linking was cancelled. Sign in again with the old email and password when you are ready to choose a player name.');
+              return;
+            }
+          }
         } else {
           const syntheticEmail = await loginEmailForUsername(username);
           const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: syntheticEmail, password });
@@ -257,7 +272,7 @@ function accountGate(initialMessage = '') {
           signedIn = data.user;
         }
 
-        const account = await activateUser(signedIn);
+        const account = await activateUser(signedIn, legacyPlayerName);
         root.remove();
         style.remove();
         resolve(account);
