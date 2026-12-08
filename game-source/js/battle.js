@@ -2644,31 +2644,25 @@ export class Battle {
       o.fillStyle = '#fff'; o.fillRect(cx - 1, cy - 1, 2, 2);
     }
 
-    // Combined muzzle marker: cyan centre dot and green ring share one screen
-    // position. This is a HUD-only grouping; the white reticle remains the
-    // camera's aim reference and the game aiming/shot physics are unchanged.
+    // The green ring marks the current barrel direction. The cyan muzzle dot
+    // has been removed; the white reticle remains the centre-screen aim reference.
     if (p.alive && p.air !== 'plane' && p.v.muzzle && p.v.tu) {
       p.g.updateMatrixWorld(true);
       const muzzleWorld = p.v.muzzle.getWorldPosition(new THREE.Vector3());
-      const muzzleScreen = proj(muzzleWorld);
-      if (muzzleScreen && Number.isFinite(muzzleScreen[0]) && Number.isFinite(muzzleScreen[1])) {
-        const markerX = muzzleScreen[0], markerY = muzzleScreen[1];
+      const muzzleQ = p.v.muzzle.getWorldQuaternion(new THREE.Quaternion());
+      const boreDir = new THREE.Vector3(0, 0, 1).applyQuaternion(muzzleQ).normalize();
+      const markerWorld = muzzleWorld.clone().addScaledVector(boreDir, 120);
+      const marker = proj(markerWorld);
+      if (marker && Number.isFinite(marker[0]) && Number.isFinite(marker[1])) {
+        const markerX = marker[0], markerY = marker[1];
         o.strokeStyle = p.rl > 0 ? 'rgba(255,190,60,.9)' : 'rgba(120,255,140,.95)';
         o.lineWidth = 2;
         o.beginPath();
-        o.arc(markerX, markerY, 7, 0, 6.3);
+        o.arc(markerX, markerY, 6, 0, 6.3);
         o.stroke();
         o.beginPath();
-        o.moveTo(markerX - 11, markerY); o.lineTo(markerX - 7, markerY);
-        o.moveTo(markerX + 7, markerY); o.lineTo(markerX + 11, markerY);
-        o.stroke();
-
-        o.fillStyle = 'rgba(70,220,255,.98)';
-        o.strokeStyle = 'rgba(0,0,0,.9)';
-        o.lineWidth = 2;
-        o.beginPath();
-        o.arc(markerX, markerY, 3, 0, 6.3);
-        o.fill();
+        o.moveTo(markerX - 10, markerY); o.lineTo(markerX - 6, markerY);
+        o.moveTo(markerX + 6, markerY); o.lineTo(markerX + 10, markerY);
         o.stroke();
       }
     } else if (p.air === 'plane') {
