@@ -399,9 +399,9 @@ export class Battle {
   }
   // Capture points: stand inside to take them (8 s). Enemies inside push it back the other way.
   stepCaps(dt) {
+    const direction = this.playerTeam === 1 ? -1 : 1;
     for (const c of this.caps) {
       const inside = (u) => u.alive && Math.hypot(u.x - c.x, u.z - c.z) < c.r && (!u.air || u.y - hf(u.x, u.z) < 5);
-      const direction = this.playerTeam === 1 ? -1 : 1;
       const me = this.units.some((u) => u.team === this.playerTeam && inside(u));
       const foe = this.units.some((u) => u.team === 1 - this.playerTeam && inside(u));
       if (me && !foe) c.v = clamp(c.v + direction * dt / 8, -1, 1);
