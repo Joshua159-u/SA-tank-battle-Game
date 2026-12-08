@@ -1728,7 +1728,7 @@ body.killcam #bammo, body.killcam #bcaps, body.killcam #brep { display: none !im
 
 
 /* ── Friends and multiplayer lobby ── */
-#mpRoot { display: none; position: fixed; right: 14px; bottom: 14px; z-index: 80; font-size: 13px; user-select: text; -webkit-user-select: text; }
+#mpRoot { display: none; position: fixed; right: 14px; bottom: 50px; z-index: 80; font-size: 13px; user-select: text; -webkit-user-select: text; }
 body.hangar:not(.inspect) #mpRoot { display: block; }
 #mpRoot [hidden] { display: none !important; }
 #mpDock { display: flex; justify-content: flex-end; gap: 9px; }
@@ -1791,7 +1791,7 @@ body.hangar:not(.inspect) #mpRoot { display: block; }
 .mp-lobby-actions button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.5); }
 .mp-lobby-footnote { margin: 12px 0 0; color: #8797a2; font-size: 10px; text-align: center; }
 @media (max-width: 520px) {
-  #mpRoot { right: 10px; bottom: 10px; }
+  #mpRoot { right: 10px; bottom: 50px; }
   .mp-panel { width: min(350px, calc(100vw - 20px)); }
   .mp-toast { right: 10px; bottom: 66px; }
   .mp-lobby-card { padding: 13px; }

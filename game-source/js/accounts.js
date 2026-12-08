@@ -136,27 +136,39 @@ function accountGate(initialMessage = '') {
       '<div class="ag-kicker">South African Forces · Player Access</div>' +
       '<h1 id="agTitle">SA Tank Battle</h1>' +
       '<p class="ag-sub">Each player account has its own player name, password and saved game progress. A contact email can be used on more than one account.</p>' +
-      '<div class="ag-tabs" role="tablist" aria-label="Account actions">' +
+      '<div class="ag-tabs" id="agTabs" role="tablist" aria-label="Account actions">' +
       '<button class="ag-tab" id="agLoginTab" type="button" role="tab">Log In</button>' +
       '<button class="ag-tab" id="agCreateTab" type="button" role="tab">Create Account</button>' +
       '</div>' +
       '<form id="agForm" novalidate>' +
       '<label id="agNameLabel">Player name<input id="agUsername" name="username" maxlength="254" autocomplete="username" autocapitalize="none" placeholder="Your player name" required></label>' +
       '<label id="agEmailLabel" hidden>Contact email<input id="agEmail" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com"></label>' +
-      '<label>Password<input id="agPassword" name="password" type="password" maxlength="72" autocomplete="current-password" placeholder="Enter your password" required></label>' +
+      '<label id="agPasswordLabel">Password<input id="agPassword" name="password" type="password" maxlength="72" autocomplete="current-password" placeholder="Enter your password" required></label>' +
       '<label id="agConfirmLabel" hidden>Confirm password<input id="agConfirm" name="confirm" type="password" maxlength="72" autocomplete="new-password" placeholder="Enter the password again"></label>' +
       '<div class="ag-error" id="agError" role="alert" aria-live="polite"></div>' +
       '<button class="ag-submit" id="agSubmit" type="submit">Log In</button>' +
       '</form>' +
+      '<button class="ag-secondary" id="agLegacyCancel" type="button" hidden>Cancel account linking</button>' +
       '<button class="ag-secondary" id="agForgot" type="button">Forgot password?</button>' +
-      '<p class="ag-note">Log in using your player name and password. Your contact email is only used for account verification and password recovery. Never share your password with anyone.</p>' +
+      '<p class="ag-note" id="agNote">Log in using your player name and password. Your contact email is only used for account verification and password recovery. Never share your password with anyone.</p>' +
       '</section>';
     document.head.append(style);
     document.body.append(root);
 
     const $ = (id) => root.querySelector('#' + id);
     let mode = 'login';
+    let pendingLegacyUser = null;
     const error = $('agError');
+    const finishLogin = (account) => {
+      root.remove();
+      style.remove();
+      resolve(account);
+    };
+    const submitText = () => mode === 'create'
+      ? 'Create Account'
+      : mode === 'legacy-link'
+        ? 'Link Player Name'
+        : 'Log In';
 
     const setMessage = (message, success = false) => {
       error.textContent = message || '';
@@ -165,21 +177,41 @@ function accountGate(initialMessage = '') {
 
     const setMode = (next) => {
       mode = next;
+      const isLinking = mode === 'legacy-link';
+      $('agTabs').hidden = isLinking;
       $('agLoginTab').setAttribute('aria-selected', String(mode === 'login'));
       $('agCreateTab').setAttribute('aria-selected', String(mode === 'create'));
       $('agLoginTab').setAttribute('aria-pressed', String(mode === 'login'));
       $('agCreateTab').setAttribute('aria-pressed', String(mode === 'create'));
+      $('agNameLabel').childNodes[0].nodeValue = isLinking ? 'Choose player name' : 'Player name';
+      $('agNameLabel').hidden = false;
       $('agEmailLabel').hidden = mode !== 'create';
       $('agConfirmLabel').hidden = mode !== 'create';
+      $('agPasswordLabel').hidden = isLinking;
       $('agPassword').autocomplete = mode === 'create' ? 'new-password' : 'current-password';
-      $('agUsername').placeholder = mode === 'create' ? 'Choose a unique player name' : 'Player name';
-      $('agSubmit').textContent = mode === 'create' ? 'Create Account' : 'Log In';
+      $('agUsername').maxLength = mode === 'login' ? 254 : 24;
+      $('agUsername').placeholder = isLinking
+        ? 'Choose a unique player name'
+        : mode === 'create' ? 'Choose a unique player name' : 'Your player name';
+      $('agSubmit').textContent = submitText();
+      $('agLegacyCancel').hidden = !isLinking;
       $('agForgot').hidden = mode !== 'login';
+      $('agNote').textContent = isLinking
+        ? 'Your Outlook address will stay as the contact email for this account. After linking, use the player name you choose and the same password to log in.'
+        : 'Log in using your player name and password. Your contact email is only used for account verification and password recovery. Never share your password with anyone.';
       setMessage('');
     };
 
     $('agLoginTab').addEventListener('click', () => setMode('login'));
     $('agCreateTab').addEventListener('click', () => setMode('create'));
+    $('agLegacyCancel').addEventListener('click', async () => {
+      await supabase.auth.signOut();
+      pendingLegacyUser = null;
+      $('agUsername').value = '';
+      $('agPassword').value = '';
+      setMode('login');
+      $('agUsername').focus();
+    });
 
     $('agForgot').addEventListener('click', async () => {
       const username = $('agUsername').value.trim();
@@ -210,6 +242,32 @@ function accountGate(initialMessage = '') {
       const confirm = $('agConfirm').value;
       const submit = $('agSubmit');
       setMessage('');
+
+      if (mode === 'legacy-link') {
+        if (!/^[a-zA-Z0-9 _-]{3,24}$/.test(username)) {
+          setMessage('Player names must be 3–24 characters and use letters, numbers, spaces, _ or -.');
+          return;
+        }
+        if (!pendingLegacyUser) {
+          setMode('login');
+          setMessage('Your old email session expired. Sign in with that email and password again.');
+          return;
+        }
+        submit.disabled = true;
+        submit.textContent = 'Linking…';
+        try {
+          const account = await activateUser(pendingLegacyUser, username);
+          finishLogin(account);
+          return;
+        } catch (err) {
+          console.error('Legacy player account linking failed:', err);
+          setMessage(err?.message || 'Could not link this account. Check the player name and try again.');
+        } finally {
+          submit.disabled = false;
+          submit.textContent = submitText();
+        }
+        return;
+      }
 
       const isLegacyEmailLogin = mode === 'login' && username.includes('@');
       if (mode === 'create' && !/^[a-zA-Z0-9 _-]{3,24}$/.test(username)) {
@@ -256,14 +314,12 @@ function accountGate(initialMessage = '') {
             .from('player_accounts').select('user_id').eq('user_id', signedIn.id).maybeSingle();
           if (linkError) throw linkError;
           if (!linkedAccount) {
-            legacyPlayerName = window.prompt(
-              'This older email account is not linked to a player name yet. Choose the player name you want to use from now on (3–24 characters). Your existing email and password will be kept.'
-            )?.trim() || '';
-            if (!/^[a-zA-Z0-9 _-]{3,24}$/.test(legacyPlayerName)) {
-              await supabase.auth.signOut();
-              setMessage('Account linking was cancelled. Sign in again with the old email and password when you are ready to choose a player name.');
-              return;
-            }
+            pendingLegacyUser = signedIn;
+            setMode('legacy-link');
+            $('agUsername').value = '';
+            setMessage('Your Outlook login was accepted. Choose a player name to finish linking this existing account.', true);
+            $('agUsername').focus();
+            return;
           }
         } else {
           const syntheticEmail = await loginEmailForUsername(username);
@@ -282,7 +338,7 @@ function accountGate(initialMessage = '') {
         setMessage(err?.message || 'Could not open this account. Check your details and internet connection.');
       } finally {
         submit.disabled = false;
-        submit.textContent = mode === 'create' ? 'Create Account' : 'Log In';
+        submit.textContent = submitText();
       }
     });
 
