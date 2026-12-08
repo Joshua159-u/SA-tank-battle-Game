@@ -2644,18 +2644,28 @@ export class Battle {
       o.fillStyle = '#fff'; o.fillRect(cx - 1, cy - 1, 2, 2);
     }
 
-    // Fixed green centre marker for the player's screen-centre aiming reference.
-    // It is a HUD reticle only and does not represent the barrel's physical direction.
-    if (p.alive && p.air !== 'plane') {
-      o.strokeStyle = p.rl > 0 ? 'rgba(255,190,60,.9)' : 'rgba(120,255,140,.95)';
-      o.lineWidth = 2;
-      o.beginPath();
-      o.arc(cx, cy, 6, 0, 6.3);
-      o.stroke();
-      o.beginPath();
-      o.moveTo(cx - 10, cy); o.lineTo(cx - 6, cy);
-      o.moveTo(cx + 6, cy); o.lineTo(cx + 10, cy);
-      o.stroke();
+    // The green ring follows the barrel's CURRENT physical pointing direction.
+    // The white reticle remains fixed at screen centre as the 0x0 reference.
+    // This is a direction marker, not a prediction of the projectile's impact point.
+    if (p.alive && p.air !== 'plane' && p.v.muzzle && p.v.tu) {
+      p.g.updateMatrixWorld(true);
+      const muzzleWorld = p.v.muzzle.getWorldPosition(new THREE.Vector3());
+      const muzzleQ = p.v.muzzle.getWorldQuaternion(new THREE.Quaternion());
+      const boreDir = new THREE.Vector3(0, 0, 1).applyQuaternion(muzzleQ).normalize();
+      const markerWorld = muzzleWorld.clone().addScaledVector(boreDir, 120);
+      const marker = proj(markerWorld);
+      if (marker && Number.isFinite(marker[0]) && Number.isFinite(marker[1])) {
+        const markerX = marker[0], markerY = marker[1];
+        o.strokeStyle = p.rl > 0 ? 'rgba(255,190,60,.9)' : 'rgba(120,255,140,.95)';
+        o.lineWidth = 2;
+        o.beginPath();
+        o.arc(markerX, markerY, 6, 0, 6.3);
+        o.stroke();
+        o.beginPath();
+        o.moveTo(markerX - 10, markerY); o.lineTo(markerX - 6, markerY);
+        o.moveTo(markerX + 6, markerY); o.lineTo(markerX + 10, markerY);
+        o.stroke();
+      }
     } else if (p.air === 'plane') {
       // Lead indicators: show where to aim for enemy aircraft AND ground vehicles.
       // This is useful in Ground Realistic when the player spawns in a plane.
