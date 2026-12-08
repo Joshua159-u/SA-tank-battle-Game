@@ -435,11 +435,11 @@ export class Unit {
       const parentWorldQ = turretParent.getWorldQuaternion(new THREE.Quaternion());
       const parentLocalAim = horizontal.clone().applyQuaternion(parentWorldQ.invert()).normalize();
       const wantedYaw = Math.atan2(parentLocalAim.x, parentLocalAim.z);
-      const yawRate = (this.air === 'heli'
-        ? Math.max(60, S.trav)
-        : Math.max(24, S.trav * 2)) * Math.PI / 180
-        * this.travMul() * (this.station('Gunner') ? 1 : .5);
-      tu.rotation.y += clamp(wrapA(wantedYaw - tu.rotation.y), -yawRate * dt, yawRate * dt);
+      // Player turret movement is driven by the sight, not by the vehicle's
+      // slow AI/traverse rate. Exponential smoothing is frame-rate independent
+      // and lets the barrel catch up quickly without snapping or stepping.
+      const yawFollow = 1 - Math.exp(-18 * Math.max(0, dt));
+      tu.rotation.y += wrapA(wantedYaw - tu.rotation.y) * yawFollow;
       this.g.updateMatrixWorld(true);
 
       const turretWorldQ = tu.getWorldQuaternion(new THREE.Quaternion());
@@ -448,10 +448,10 @@ export class Unit {
       const rel = tu.rotation.y;
       const lowestAllowed = this.air === 'heli' ? lo : Math.max(lo, this.minPitch(rel));
       const desiredPitch = clamp(wantedPitch, lowestAllowed, hi);
-      // Smoothly follow the player's manual sight input. Shots still leave
-      // along the barrel's actual direction, including while it is moving.
-      const pitchRate = this.air === 'heli' ? 3.5 : 6;
-      this.gpit += clamp(desiredPitch - this.gpit, -pitchRate * dt, pitchRate * dt);
+      // Match the same smooth response on the vertical axis. The impact
+      // estimate and fired round both use the barrel's resulting real direction.
+      const pitchFollow = 1 - Math.exp(-20 * Math.max(0, dt));
+      this.gpit += (desiredPitch - this.gpit) * pitchFollow;
       this.v.gp.rotation.x = -this.gpit;
       this.ty = this.hd + tu.rotation.y;
 
