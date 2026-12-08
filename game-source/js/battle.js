@@ -2374,7 +2374,8 @@ export class Battle {
     const ah = this.rayWorld(this.cam.position.clone(), cf, 800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
-      if (!p.air || p.air === 'heli') p.aim(this.aimPt, dt);
+      // The player gun follows the camera centre line, not the first nearby surface hit.
+      if (!p.air || p.air === 'heli') p.aim(this.aimPt, dt, cf);
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
       if (K.ctrl) { const s = p.tryFireSec(); if (s) { this.addShell(s); this.say(s.a.n + ' away'); } }
@@ -2632,8 +2633,8 @@ export class Battle {
       o.fillStyle = '#fff'; o.fillRect(cx - 1, cy - 1, 2, 2);
     }
 
-    // The green ring marks the real bore direction. The centre reticle remains
-    // the calibrated impact point, with Unit.aim solving elevation from the muzzle.
+    // The green ring shows the real bore direction. The gun now follows the
+    // centre-screen sight direction; nearby hit surfaces no longer pull it sideways.
     if (p.alive && p.air !== 'plane' && p.v.muzzle && p.v.tu) {
       p.g.updateMatrixWorld(true);
       const muzzlePos = p.v.muzzle.getWorldPosition(new THREE.Vector3());
