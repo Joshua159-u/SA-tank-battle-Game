@@ -418,7 +418,6 @@ export class Battle {
     this.hudT = 0;
     this.active = true;
     this.hc.t = 99;
-    this.hcIncomingLast = 0;
     $('kcam').style.display = 'none';
     $('hitcam').style.display = 'none';
     $('fullmap').style.display = 'none';
@@ -1584,19 +1583,6 @@ export class Battle {
     } else if (onMe) {
       this.flash = R.hits; this.flashT = 2.2;
       if (R.kind !== 'blast' || R.hits.size) this.feed((R.kind === 'pen' ? '⚠ You were penetrated' : R.kind === 'ricochet' ? 'Enemy shell ricocheted' : R.kind === 'nopen' ? 'Armor held' : 'You were hit') + (ev ? ': ' + ev : '') + ' (' + (R.zone || '') + ')', R.kind === 'pen' ? '#fca5a5' : '#e5e7eb');
-      // Incoming hits also get an X-ray view, so the player can inspect what damaged
-      // their own vehicle instead of only seeing the impact/explosion in the main view.
-      const small = !!SHELL[s.a.t]?.small;
-      const now = performance.now();
-      const quiet = !this.hcIncomingLast || now - this.hcIncomingLast > 1200;
-      const same = this.hc.rep && this.hc.u === u && this.hc.t < this.hc.end - .5;
-      const blastDamage = R.kind === 'blast' && R.hits && R.hits.size > 0;
-      const showDamageXray = R.kind !== 'blast' || blastDamage;
-      if (showDamageXray && (!small || R.kind === 'pen' || R.killed || quiet || same || R.hits.size)) {
-        const label = 'Incoming · ' + (blastDamage ? 'Blast damage · ' + R.hits.size + ' parts' : txt + (ev ? ': ' + ev : ''));
-        this.showHitcam(u, R, label, false, small && !blastDamage);
-        this.hcIncomingLast = now;
-      }
       if (wasAlive && !u.alive) { this.killer = s.from; this.killR = R; this.killTxt = txt + (ev ? ': ' + ev : ''); }
     }
   }
@@ -2276,10 +2262,10 @@ export class Battle {
     this.stepHitcam(dt);
 
     this.RN.setScissorTest(false); this.RN.setViewport(0, 0, vw, vh);
-    const showPlayerModel = !sniper && !p.exploded && p.alive && !this.awaitingSpawn;
+    const showPlayerModel = !sniper && !p.exploded && (p.alive || !!this.kc) && !this.awaitingSpawn;
     p.g.visible = showPlayerModel;
     this.RN.render(this.scene, this.cam);
-    p.g.visible = !p.exploded && p.alive && !this.awaitingSpawn;
+    p.g.visible = !p.exploded && (p.alive || !!this.kc) && !this.awaitingSpawn;
     if (!this.kc && $('hitcam').style.display !== 'none' && this.hc.rep) {
       const r = $('hcview').getBoundingClientRect(), cr = this.RN.domElement.getBoundingClientRect();
       const x = r.left - cr.left, y = cr.bottom - r.bottom;
