@@ -836,7 +836,7 @@ export class Battle {
     const list = []; for (const u of this.units) if (u !== skip) list.push(...u.v.armor);
     for (const ob of this.obs) if (ob.hp > 0 && Math.hypot(ob.x - o.x, ob.z - o.z) < hit + 5) list.push(...ob.ms);
     const h = this.RC.intersectObjects(list, false)[0];
-    return h ? { p: h.point, d: h.distance, obj: h.object } : { p: o.clone().addScaledVector(d, hit), d: hit };
+    return h ? { p: h.point, d: h.distance, obj: h.object, hit: true } : { p: o.clone().addScaledVector(d, hit), d: hit, hit: hit < max };
   }
 
   // ───────────── teams, waves & AI ─────────────
@@ -2370,7 +2370,8 @@ export class Battle {
       this.cam.fov += (62 - this.cam.fov) * Math.min(1, dt * 10);
     }
     this.cam.aspect = vw / vh; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
-    // Extend the centre sight ray to 1,200 m so the reticle and ballistic solver share the same range.
+    // Trace up to 1,200 m, but use the first actual surface/vehicle hit as the aim point.
+    // The limit is only a maximum sight distance, not a fixed 1,200 m zeroing range.
     const ah = this.rayWorld(this.cam.position.clone(), cf, 1200, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
@@ -2381,7 +2382,7 @@ export class Battle {
         const aimGravity = !aimShell || aimShell.guided || aimShell.mortar
           ? 0
           : aimShell.rocket ? 9.81 * .3 : 9.81;
-        const ballistic = aimShell && aimGravity > 0
+        const ballistic = aimShell && aimGravity > 0 && ah.hit
           ? { target: this.aimPt, speed: aimShell.v, gravity: aimGravity }
           : null;
         p.aim(this.aimPt, dt, cf, ballistic);
