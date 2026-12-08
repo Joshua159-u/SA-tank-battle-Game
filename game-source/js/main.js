@@ -59,6 +59,12 @@ if (!GRAPHICS[graphicsQuality]) graphicsQuality = LOW_POWER_DEVICE ? 'low' : 'hi
 
 S.load(ACTIVE_ACCOUNT.gameState || {});
 setCloudProfileUserId(ACTIVE_ACCOUNT.userId, ACTIVE_ACCOUNT.id);
+if (!S.named && S.name === 'Commander') {
+  S.name = ACTIVE_ACCOUNT.displayName;
+  S.save();
+}
+const hangar = new Hangar(RN);
+const battle = new Battle(RN);
 const multiplayer = initMultiplayer({
   userId: ACTIVE_ACCOUNT.userId,
   playerName: ACTIVE_ACCOUNT.displayName,
@@ -72,12 +78,6 @@ const multiplayer = initMultiplayer({
   onMatchMessage: handleMultiplayerMessage,
   onLeaveMatch: leaveMultiplayerBattle
 });
-if (!S.named && S.name === 'Commander') {
-  S.name = ACTIVE_ACCOUNT.displayName;
-  S.save();
-}
-const hangar = new Hangar(RN);
-const battle = new Battle(RN);
 const deployCam = new THREE.PerspectiveCamera(52, 1, .5, 24000);
 let deployOrbit = -Math.PI / 4;
 let deployCameraView = { centerX: 0, centerZ: 0, span: 340 };
@@ -1038,31 +1038,43 @@ function enterMultiplayerBattle(payload = {}) {
   $('over').style.display = 'none';
   $('deploy').style.display = 'none';
   $('fullmap').style.display = 'none';
-  battle.start(localVehicle, {
-    map: mapId,
-    rules: 'realistic',
-    mode: 'ground',
-    camo: curCamo(localVehicle),
-    loadout: S.N.load[localVehicle],
-    multiplayer: {
+  try {
+    battle.start(localVehicle, {
+      map: mapId,
+      rules: 'realistic',
+      mode: 'ground',
+      camo: curCamo(localVehicle),
+      loadout: S.N.load[localVehicle],
+      multiplayer: {
+        role,
+        playerName: ACTIVE_ACCOUNT.displayName,
+        opponentName: payload.opponentName || 'Other player',
+        opponentVehicleName,
+        send: (packet) => multiplayer.sendMatchMessage(packet)
+      }
+    });
+    battle.networkLocalName = ACTIVE_ACCOUNT.displayName;
+    battle.say('2 PLAYER BATTLE · PRESS V TO TAG THE OPPONENT', 2, true);
+    mode = 'battle';
+    body.className = 'battle';
+    $('pause').style.display = 'none';
+    $('over').style.display = 'none';
+    $('deploy').style.display = 'none';
+    $('fullmap').style.display = 'none';
+    try { RN.domElement.requestPointerLock(); } catch (_) {}
+    battle.sendNetworkPacket({
+      type: 'battle-player-init',
       role,
       playerName: ACTIVE_ACCOUNT.displayName,
-      opponentName: payload.opponentName || 'Other player',
-      opponentVehicleName,
-      send: (packet) => multiplayer.sendMatchMessage(packet)
-    }
-  });
-  battle.networkLocalName = ACTIVE_ACCOUNT.displayName;
-  battle.say('2 PLAYER BATTLE · PRESS V TO TAG THE OPPONENT', 2, true);
-  mode = 'battle';
-  body.className = 'battle';
-  try { RN.domElement.requestPointerLock(); } catch (_) {}
-  battle.sendNetworkPacket({
-    type: 'battle-player-init',
-    role,
-    playerName: ACTIVE_ACCOUNT.displayName,
-    vehicleName: localVehicle
-  });
+      vehicleName: localVehicle
+    });
+  } catch (error) {
+    console.error('Could not start multiplayer Battle:', error);
+    try { battle.stop(); battle.clear(); } catch (cleanupError) { console.warn('Battle cleanup failed:', cleanupError); }
+    mode = 'hangar';
+    body.className = 'hangar';
+    throw new Error('Battle could not start: ' + (error?.message || String(error)));
+  }
 }
 
 function leaveMultiplayerBattle() {

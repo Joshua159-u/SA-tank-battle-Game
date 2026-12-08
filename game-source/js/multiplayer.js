@@ -428,18 +428,20 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
         const details = typeof createStartPayload === 'function' ? createStartPayload() : {};
         const packet = { type: 'start', mode: 'battle', ...details };
         if (typeof onStartMatch !== 'function') throw new Error('The multiplayer battle screen is not available.');
-        onStartMatch({
-          ...packet,
-          role: 'host',
-          opponentName: lobby.guest_name || 'Guest'
-        });
         try {
+          // Tell the guest first. The host enters the Battle only after the lobby
+          // channel accepts the start packet, preventing a false launch/rollback.
           await sendMatchMessage(packet);
+          onStartMatch({
+            ...packet,
+            role: 'host',
+            opponentName: lobby.guest_name || 'Guest'
+          });
           matchStarted = true;
           renderLobby();
         } catch (error) {
           matchStarted = false;
-          onLeaveMatch?.();
+          try { onLeaveMatch?.(); } catch (leaveError) { console.warn('Could not reset multiplayer Battle:', leaveError); }
           throw error;
         }
       }

@@ -1301,7 +1301,11 @@ export class Battle {
   // ───────────── multiplayer ─────────────
   sendNetworkPacket(packet) {
     if (typeof this.networkSend !== 'function') return;
-    Promise.resolve(this.networkSend(packet)).catch((error) => console.warn('Battle network update failed:', error));
+    try {
+      Promise.resolve(this.networkSend(packet)).catch((error) => console.warn('Battle network update failed:', error));
+    } catch (error) {
+      console.warn('Battle network update could not be queued:', error);
+    }
   }
   setNetworkOpponent(name, displayName = '') {
     if (!this.networkMode || !VEH[name]) return;
