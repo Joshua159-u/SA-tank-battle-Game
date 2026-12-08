@@ -843,16 +843,17 @@ export class Battle {
 
   // Predict where the player's current round will actually land,
   // using the same gravity, vehicle checks and terrain tests as stepShells.
-  predictPlayerImpact() {
+  predictPlayerImpact(useMG = false) {
     const p = this.pl;
     if (!p || !p.alive || p.air === 'plane' || !p.v || !p.v.muzzle) return null;
-    const ammo = p.curAmmo ? p.curAmmo() : p.ammo[p.loaded];
+    const ammo = useMG && p.mg ? p.mg : (p.curAmmo ? p.curAmmo() : p.ammo[p.loaded]);
+    const muzzleObject = useMG && p.v.mgMuzzle ? p.v.mgMuzzle : p.v.muzzle;
     const T = ammo && SHELL[ammo.t];
     if (!T || !(T.v > 1)) return null;
 
     p.g.updateMatrixWorld(true);
-    const pos = p.v.muzzle.getWorldPosition(new THREE.Vector3());
-    const muzzleQ = p.v.muzzle.getWorldQuaternion(new THREE.Quaternion());
+    const pos = muzzleObject.getWorldPosition(new THREE.Vector3());
+    const muzzleQ = muzzleObject.getWorldQuaternion(new THREE.Quaternion());
     const bore = new THREE.Vector3(0, 0, 1).applyQuaternion(muzzleQ).normalize();
     const vel = bore.multiplyScalar(T.v);
     const gravity = T.guided ? 0 : T.rocket ? 9.81 * .3 : 9.81;
@@ -2467,15 +2468,21 @@ export class Battle {
       if (!p.air || p.air === 'heli') {
         // Keep the player's chosen aim point, then compensate for the round's
         // drop so the predicted green impact marker moves toward the white marker.
-        const aimAmmo = p.curAmmo ? p.curAmmo() : p.ammo[p.loaded];
+        // SPACE fires the coaxial MG. Aim with its own muzzle and velocity,
+        // rather than the selected main-gun round's trajectory.
+        const useMGForAim = !!(!this.mouse.l && K[' '] && p.air !== 'plane'
+          && p.spec.mg?.mount !== 'main' && p.mg && p.mg.c > 0 && p.v.mgMuzzle);
+        this.aimUsesMG = useMGForAim;
+        const aimAmmo = useMGForAim ? p.mg : (p.curAmmo ? p.curAmmo() : p.ammo[p.loaded]);
         const aimShell = aimAmmo && SHELL[aimAmmo.t];
+        const aimMuzzle = useMGForAim ? p.v.mgMuzzle : p.v.muzzle;
         const aimGravity = !aimShell || aimShell.guided || aimShell.mortar
           ? 0
           : aimShell.rocket ? 9.81 * .3 : 9.81;
         const ballistic = aimShell && aimGravity > 0 && ah.hit
           ? { target: this.aimPt, speed: aimShell.v, gravity: aimGravity }
           : null;
-        p.aim(this.aimPt, dt, cf, ballistic);
+        p.aim(this.aimPt, dt, cf, ballistic, aimMuzzle);
       }
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
@@ -2749,7 +2756,7 @@ export class Battle {
       this.aimPreviewT = (this.aimPreviewT || 0) - dt;
       if (this.aimPreviewT <= 0) {
         this.aimPreviewT = .08;
-        this.aimPreview = this.predictPlayerImpact();
+        this.aimPreview = this.predictPlayerImpact(!!this.aimUsesMG);
       }
 
       const targetMarker = this.aimPt ? proj(this.aimPt) : null;
