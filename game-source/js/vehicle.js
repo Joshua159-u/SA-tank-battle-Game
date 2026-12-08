@@ -22,7 +22,8 @@ export function solvePitch(dd, dh, v, hi) {
 export class Unit {
   constructor(name, scene, o = {}) {
     this.name = name; this.isPlayer = o.player === true; this.spec = VEH[name]; this.scene = scene;
-    this.v = buildVehicle(name, o.camo || 0); this.g = this.v.root; scene.add(this.g);
+    this.camo = Number.isFinite(Number(o.camo)) ? Math.max(0, Math.floor(Number(o.camo))) : 0;
+    this.v = buildVehicle(name, this.camo); this.g = this.v.root; scene.add(this.g);
     this.team = o.team || 0; this.x = o.x || 0; this.z = o.z || 0; this.hd = o.hd || 0;
     this.sAlive = true; // Lets the battle loop catch deaths even on the first frame after spawning.
     this.y = hf(this.x, this.z); this.spd = 0; this.yr = 0; this.pv = 0; this.rv = 0; this.acc = 0;
