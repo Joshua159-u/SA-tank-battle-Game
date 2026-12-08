@@ -2461,3 +2461,5 @@ body.mp-freeplay .mp-freeplay-head {
 body.mp-freeplay .mp-freeplay-footer {
   z-index: 2;
 }
+
+/* Rebuild after multiplayer team-roster and deployment updates. */
