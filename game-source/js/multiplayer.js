@@ -404,11 +404,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
         if (!lobby || lobby.host_user_id !== userId || lobby.status !== 'ready' || lobby.guest_ready !== true) {
           throw new Error('The Host can continue only after the invited player accepts and presses Ready.');
         }
-        const details = await createStartPayload?.();
-        if (!details?.vehicleName || !details?.mapId) throw new Error('Choose a ground vehicle before starting the multiplayer battle.');
-        await sendMatchMessage({ type: 'start', ...details });
-        matchStarted = true;
-        onStartMatch?.({ ...details, role: 'host', opponentName: lobby.guest_name });
+        notify('The lobby is ready. Shared multiplayer gameplay is not available yet.', 'info');
       }
     } catch (error) {
       notify(error.message, 'error');

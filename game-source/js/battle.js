@@ -91,19 +91,7 @@ export class Battle {
     const survivors = o.keepWave && this.units ? this.units.filter((u) => u !== this.pl && u.alive) : [];
     if (!o.keepWave) this.loadMap(o.map || mapFor(name, o.mode || 'ground', VEH));
     this.clear();
-    this.multiplayer = o.multiplayer ? {
-      role: o.multiplayerRole === 'guest' ? 'guest' : 'host',
-      send: o.multiplayerSend,
-      remote: null,
-      remoteTarget: null,
-      pendingShots: [],
-      sendTimer: 0,
-      lastNetworkWarning: 0
-    } : null;
-    this.localPlayerName = o.playerName || 'Player';
-    this.opponentName = o.opponentName || 'Opponent';
-    this.localCamo = o.camo || 0;
-    this.test = !!o.test; this.rules = this.multiplayer ? 'multiplayer' : this.test ? 'wave' : (o.rules || 'wave');
+    this.test = !!o.test; this.rules = this.test ? 'wave' : (o.rules || 'wave');
     this.wave = o.keepWave ? this.wave : 0; this.kills = o.keepWave ? this.kills : 0;
     this.playerVehiclesRemaining = Number.isFinite(o.playerVehiclesRemaining) ? Math.max(1, o.playerVehiclesRemaining) : (o.keepWave ? (this.playerVehiclesRemaining || 1) : 1);
     if (!o.keepWave) {
@@ -120,13 +108,11 @@ export class Battle {
     const V = VEH[name];
     // Battle type: ground vehicles use the west spawn line; the opposing team uses the east line.
     this.mode = o.mode || 'ground'; document.body.classList.toggle('airbattle', this.mode === 'air');
-    const rw = runway();
-    const localTeam = this.multiplayer && this.multiplayer.role === 'guest' ? 1 : 0;
-    const sp = localTeam === 1 ? this.enemySpawn((o.spawn || 1) - 1) : this.playerSpawn(o.spawn || 1);
+    const rw = runway(), sp = this.playerSpawn(o.spawn || 1);
     this.friendlySpawnPoint = { x: sp.x, z: sp.z };
     // The enemy team uses the opposite-side spawn with the same ID as the player's chosen ground spawn.
     if (!o.keepWave || !this.enemySpawnPoint) this.enemySpawnPoint = this.enemySpawn((sp.id || 1) - 1);
-    let sx = sp.x, sz = sp.z, hd = localTeam === 1 ? -Math.PI / 2 : Math.PI / 2;
+    let sx = sp.x, sz = sp.z, hd = Math.PI / 2;
     // High bomber spawn is reserved for aircraft with an explicit bomber role.
     const requestedAirSpawn = o.airSpawn || 'air';
     const airSpawn = requestedAirSpawn === 'bomber' && !isBomberAircraft(name) ? 'air' : requestedAirSpawn;
@@ -147,7 +133,7 @@ export class Battle {
     if (!o.keepWave || !this.playerSpawnPoint) this.playerSpawnPoint = { x: aiSearchSpawn.x, z: aiSearchSpawn.z };
     // 5 s of spawn protection: enemies hold fire and shells can't hurt you.
     this.protT = 5;
-    this.pl = new Unit(name, this.scene, { x: sx, z: sz, hd, player: true, team: localTeam, camo: o.camo, loadout: o.loadout });
+    this.pl = new Unit(name, this.scene, { x: sx, z: sz, hd, player: true, camo: o.camo, loadout: o.loadout });
     if (V.plane) {
       if (airSpawn === 'ground' && rw) {
         this.pl.landed = true; this.pl.gearDown = true; this.pl.thr = 0; this.pl.spd = 0;
@@ -163,7 +149,7 @@ export class Battle {
     this.units = [this.pl, ...survivors];
     for (const u of survivors) if (!u.g.parent) this.scene.add(u.g);
     this.shells = []; this.enemyAANotified = false;
-    if (!o.keepWave && !this.multiplayer) {
+    if (!o.keepWave) {
       this.aiPool = this.makeGroundAIPool(name);
       if (!this.test && this.mode === 'ground') {
         const rosters = this.buildRealisticTeams(name);
@@ -1042,18 +1028,6 @@ export class Battle {
     for (const shot of (Array.isArray(shots) ? shots : [shots])) this.addShell(shot);
   }
   addShell(s) {
-    if (this.multiplayer && s.from === this.pl && this.multiplayer.send) {
-      const packet = {
-        type: 'shot',
-        shot: {
-          pos: [s.pos.x, s.pos.y, s.pos.z],
-          dir: [s.dir.x, s.dir.y, s.dir.z],
-          a: { t: s.a.t, n: s.a.n, pen: s.a.pen },
-          v: s.v
-        }
-      };
-      Promise.resolve(this.multiplayer.send(packet)).catch(() => {});
-    }
     const T = SHELL[s.a.t];
     const fallbackMat = trMat[s.from.team ? 1 : 0];
     const projectileMat = ammoBulletMats[s.a.t] || fallbackMat;
@@ -1181,7 +1155,7 @@ export class Battle {
     const mine = s.from === this.pl, onMe = u === this.pl;
     const ev = [...new Set(R.events)].filter((x) => !/damaged$/.test(x) || R.events.length < 4).slice(0, 4).join(', ');
     const txt = R.kind === 'ricochet' ? 'Ricochet' : R.kind === 'nopen' ? 'Non-penetration' : R.kind === 'blast' ? 'Near miss' : R.kind === 'part' ? 'Hit' : 'Penetration';
-    if (mine && (u.team || 0) === (this.pl.team || 0)) return;
+    if (mine && !u.team) return;
     if (mine) {
       // Machine guns and autocannons fire many rounds, so non-penetrating hits are shown too, but at most every ~1.2 s
       // (penetrations and kills always replace what is on screen).
@@ -1254,126 +1228,6 @@ export class Battle {
     H.cam.lookAt(H.look);
   }
 
-  receiveMultiplayer(packet) {
-    const mp = this.multiplayer;
-    if (!mp || !this.active || !packet || this.over) return;
-    if (packet.type === 'end') {
-      this.finishBattle('DEFEAT', packet.reason || 'The other player left the multiplayer battle.');
-      return;
-    }
-    if (packet.type === 'shot') {
-      const shot = packet.shot;
-      if (!shot || !Array.isArray(shot.pos) || !Array.isArray(shot.dir) || !shot.a?.t) return;
-      if (!mp.remote) {
-        mp.pendingShots.push(shot);
-        return;
-      }
-      this.addShell({
-        pos: new THREE.Vector3(...shot.pos),
-        dir: new THREE.Vector3(...shot.dir),
-        a: shot.a,
-        v: Number(shot.v) || SHELL[shot.a.t]?.v || 1,
-        from: mp.remote
-      });
-      return;
-    }
-    if (packet.type !== 'state' || !packet.state) return;
-    const state = packet.state;
-    if (!VEH[state.name] || VEH[state.name].plane || VEH[state.name].heli) return;
-    if (!mp.remote) {
-      mp.remote = new Unit(state.name, this.scene, {
-        x: Number(state.x) || 0,
-        z: Number(state.z) || 0,
-        hd: Number(state.hd) || 0,
-        player: true,
-        team: this.pl.team === 0 ? 1 : 0,
-        camo: Number(state.camo) || 0,
-        loadout: Array.isArray(state.loadout) ? state.loadout : undefined
-      });
-      this.units.push(mp.remote);
-      for (const shot of mp.pendingShots.splice(0)) {
-        this.addShell({
-          pos: new THREE.Vector3(...shot.pos),
-          dir: new THREE.Vector3(...shot.dir),
-          a: shot.a,
-          v: Number(shot.v) || SHELL[shot.a.t]?.v || 1,
-          from: mp.remote
-        });
-      }
-    }
-    if (state.name !== mp.remote.name) return;
-    mp.remoteTarget = state;
-  }
-
-  updateRemoteUnit(remote, dt) {
-    const state = this.multiplayer?.remoteTarget;
-    if (!remote || !state) return;
-    const blend = Math.min(1, Math.max(.08, dt * 12));
-    remote.x += (Number(state.x) - remote.x) * blend;
-    remote.y += (Number(state.y) - remote.y) * blend;
-    remote.z += (Number(state.z) - remote.z) * blend;
-    remote.hd += wrapA((Number(state.hd) || 0) - remote.hd) * blend;
-    remote.spd = Number(state.spd) || 0;
-    remote.place(true);
-    const rot = Array.isArray(state.rot) ? state.rot : [0, remote.hd, 0];
-    remote.g.rotation.order = 'YXZ';
-    remote.g.rotation.x += ((Number(rot[0]) || 0) - remote.g.rotation.x) * blend;
-    remote.g.rotation.y = remote.hd;
-    remote.g.rotation.z += ((Number(rot[2]) || 0) - remote.g.rotation.z) * blend;
-    if (remote.v.tu && Number.isFinite(Number(state.turretYaw))) remote.v.tu.rotation.y = Number(state.turretYaw);
-    if (remote.v.gp && Number.isFinite(Number(state.gunPitch))) remote.v.gp.rotation.x = Number(state.gunPitch);
-    remote.fire = Number(state.fire) || 0;
-    if (Array.isArray(state.ammo)) state.ammo.forEach((count, i) => { if (remote.ammo[i]) remote.ammo[i].c = Math.max(0, Number(count) || 0); });
-    if (remote.mg && Number.isFinite(Number(state.mgAmmo))) remote.mg.c = Math.max(0, Number(state.mgAmmo) || 0);
-    if (remote.sec && Number.isFinite(Number(state.secAmmo))) remote.sec.c = Math.max(0, Number(state.secAmmo) || 0);
-    if (Number.isFinite(Number(state.mag)) && remote.mag !== undefined) remote.mag = Number(state.mag);
-    if (Array.isArray(state.moduleHp)) {
-      state.moduleHp.forEach((hp, i) => {
-        const module = remote.v.modules[i];
-        if (!module || !Number.isFinite(Number(hp))) return;
-        const next = Math.max(0, Math.min(module.max, Number(hp)));
-        if (next < module.hp) remote.damageModule(module, module.hp - next, null);
-        else module.hp = next;
-      });
-    }
-    if (state.alive === false && remote.alive) remote.kill(state.deathReason || 'Destroyed');
-    remote.g.updateMatrixWorld(true);
-  }
-
-  sendMultiplayerState(dt) {
-    const mp = this.multiplayer;
-    if (!mp || !mp.send || !this.pl) return;
-    mp.sendTimer -= dt;
-    if (mp.sendTimer > 0) return;
-    mp.sendTimer = .1;
-    const p = this.pl;
-    const state = {
-      name: p.name,
-      playerName: this.localPlayerName,
-      x: p.x, y: p.y, z: p.z, hd: p.hd, spd: p.spd,
-      rot: [p.g.rotation.x, p.g.rotation.y, p.g.rotation.z],
-      turretYaw: p.v.tu ? p.v.tu.rotation.y : 0,
-      gunPitch: p.v.gp ? p.v.gp.rotation.x : 0,
-      alive: p.alive,
-      deathReason: p.deathReason || '',
-      fire: p.fire || 0,
-      camo: this.localCamo,
-      loadout: p.ammo.map((item) => item.c).concat(p.sec ? [p.sec.c] : []),
-      ammo: p.ammo.map((item) => item.c),
-      mgAmmo: p.mg ? p.mg.c : null,
-      secAmmo: p.sec ? p.sec.c : null,
-      mag: p.mag,
-      moduleHp: p.v.modules.map((module) => module.hp)
-    };
-    Promise.resolve(mp.send({ type: 'state', state })).catch(() => {
-      const now = Date.now();
-      if (now - mp.lastNetworkWarning > 6000) {
-        mp.lastNetworkWarning = now;
-        this.say('Multiplayer connection interrupted.', 2, true);
-      }
-    });
-  }
-
   // ───────────── main update ─────────────
   frame(dt, vw, vh) {
     // Kill cam: the battle keeps running in slow motion while the camera shows what destroyed you.
@@ -1396,12 +1250,8 @@ export class Battle {
     if (p.air === 'plane') { inp.aimDir = cf; inp.roll = (K.d ? 1 : 0) - (K.a ? 1 : 0); inp.steer = 0; inp.yaw = (K.q ? 1 : 0) - (K.e ? 1 : 0); }
     if (!this.over) {
       p.drive(dt, inp, world); p.tick(dt);
-      for (const u of this.units) if (u !== p) {
-        if (this.multiplayer && u === this.multiplayer.remote) this.updateRemoteUnit(u, dt);
-        else { const ai = this.aiStep(u, dt); u.drive(dt, ai, world); u.tick(dt); }
-      }
+      for (const u of this.units) if (u !== p) { const ai = this.aiStep(u, dt); u.drive(dt, ai, world); u.tick(dt); }
     }
-    if (this.multiplayer) this.sendMultiplayerState(dt);
     if (this.rules === 'realistic' && this.mode === 'ground') this.battleTime += dt;
     this.plVel.set(p.x - this.prevP.x, p.y - this.prevP.y, p.z - this.prevP.z).multiplyScalar(1 / Math.max(dt, 1e-3)); this.prevP.set(p.x, p.y, p.z);
 
@@ -1440,7 +1290,7 @@ export class Battle {
       if (K.ctrl) { const s = p.tryFireSec(); if (s) { this.addShell(s); this.say(s.a.n + ' away'); } }
     }
     this.stepShells(dt);
-    if (!this.over && this.mode !== 'air' && !this.multiplayer) this.stepCaps(dt);
+    if (!this.over && this.mode !== 'air') this.stepCaps(dt);
     // mid-air collisions: aircraft can't fly through each other
     const fl = this.units.filter((u) => u.air && u.alive);
     for (let i = 0; i < fl.length; i++) for (let j = i + 1; j < fl.length; j++) {
@@ -1830,11 +1680,9 @@ export class Battle {
     $('oreason').textContent = this.result ? this.result + ' — ' + this.endReason : final ? 'No vehicles left – battle over' : this.pl.deathReason || 'Destroyed';
     $('oNext').style.display = final ? 'none' : '';
     $('oHangar').textContent = final ? 'Return to hangar' : 'Return to hangar';
-    const totals = this.multiplayer
-      ? ' · 1v1 multiplayer'
-      : this.rules === 'realistic' && this.mode === 'ground'
-        ? ' · Tickets ' + Math.ceil(this.teamTickets[0]) + ' / ' + Math.ceil(this.teamTickets[1]) + ' · Enemy vehicles left ' + Math.max(0, this.enemyTanksTotal - this.enemyTanksLost)
-        : ' · Wave ' + this.wave;
+    const totals = this.rules === 'realistic' && this.mode === 'ground'
+      ? ' · Tickets ' + Math.ceil(this.teamTickets[0]) + ' / ' + Math.ceil(this.teamTickets[1]) + ' · Enemy vehicles left ' + Math.max(0, this.enemyTanksTotal - this.enemyTanksLost)
+      : ' · Wave ' + this.wave;
     $('osum').textContent = this.kills + ' kills' + totals + (this.test ? '' : ' · +' + this.earnSL.toLocaleString() + ' SL · +' + this.earnRP.toLocaleString() + ' RP');
   }
 }

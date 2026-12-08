@@ -2129,3 +2129,20 @@ body.battle .mp-profile-dock {
   .mp-battle-controls { width: min(250px, calc(100vw - 20px)); }
   body.battle .mp-profile-dock { right: 8px; bottom: 8px; }
 }
+
+
+/* Keep the compact player identities visible during the shared match. */
+body.battle #mpRoot {
+  display: block;
+  inset: 0;
+  right: auto;
+  bottom: auto;
+  pointer-events: none;
+}
+body.battle #mpDock,
+body.battle #mpPanel {
+  display: none !important;
+}
+body.battle #mpProfileDock {
+  pointer-events: auto;
+}
