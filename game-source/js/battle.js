@@ -11,6 +11,7 @@ import { sGun, sHit, sGround, sExplosion, sReloaded, sUi, engine, engineOff, Sou
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmtInt = (value) => Math.round(Number(value) || 0).toLocaleString('en-US');
 const isBomberAircraft = (name) => {
   const V = VEH[name];
   if (!V || !V.plane) return false;
@@ -190,6 +191,10 @@ export class Battle {
       this.remotePlayer.networkPlayer = true;
       this.remotePlayer.networkSpawnId = 0;
       this.remotePlayer.networkSpawnShield = 5;
+      // Do not let AI target a made-up remote vehicle before that player deploys.
+      this.remotePlayer.alive = false;
+      this.remotePlayer.sAlive = false;
+      this.remotePlayer.g.visible = false;
       this.remotePlayer.networkId = 'player-' + opponentRole;
       this.remotePlayer.displayName = this.networkOpponentName;
       if (this.remotePlayer.air === 'plane') {
@@ -560,10 +565,13 @@ export class Battle {
   // ───────────── input ─────────────
   bindInput() {
     const cvs = this.RN.domElement;
+    cvs.tabIndex = 0;
     addEventListener('keydown', (e) => {
       if (!this.active) return;
       if (this.deploySelectionOpen || this.awaitingSpawn) { this.K = Object.create(null); return; }
-      const k = e.key.toLowerCase(); this.K[k] = true; if (e.code === 'ControlLeft' || e.code === 'ControlRight') this.K.ctrl = true;
+      const codeKeys = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
+      const k = codeKeys[e.code] || String(e.key || '').toLowerCase();
+      this.K[k] = true; if (e.code === 'ControlLeft' || e.code === 'ControlRight') this.K.ctrl = true;
       if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault();
       if (k === ' ' && this.kc && !this.over) { this.endKillcam(); return; }
       if (e.repeat) return;
@@ -582,7 +590,11 @@ export class Battle {
       if (k === '6' || k === 'x') this.extinguish();
       if (k === 'enter' && this.over) this.onDeath && this.onDeath();
     });
-    addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); this.K[k] = false; if (k === 'f') this.fHold = null; if (e.code.startsWith('Control')) this.K.ctrl = false; });
+    addEventListener('keyup', (e) => {
+      const codeKeys = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' };
+      const k = codeKeys[e.code] || String(e.key || '').toLowerCase();
+      this.K[k] = false; if (k === 'f') this.fHold = null; if (e.code.startsWith('Control')) this.K.ctrl = false;
+    });
     addEventListener('blur', () => { this.K = {}; this.mouse.l = 0; });
     cvs.addEventListener('mousedown', (e) => {
       if (!this.active || this.deploySelectionOpen || this.awaitingSpawn) return;
@@ -924,7 +936,10 @@ export class Battle {
       const e = new Unit(name, this.scene, { x, z, hd, team, camo: 0 });
       e.onDebris = (d) => this.fx.addDebris(d);
       const known = base || this.pl;
-      const spawnPoint = team === 0 ? { x: 0, z: 0 } : (this.playerSpawnPoint || { x: known.x, z: known.z });
+      // Both teams advance toward the opposing spawn lane, independent of host/guest role.
+      const spawnPoint = team === 0
+        ? (this.enemySpawnPoint || { x: known.x, z: known.z })
+        : (this.friendlySpawnPoint || { x: known.x, z: known.z });
       const layoutIndex = this.aiLayoutIndex++;
       e.ai = {
         ps: roles[layoutIndex % roles.length], layout: roles[layoutIndex % roles.length], dir: i % 2 ? 1 : -1,
@@ -1051,8 +1066,9 @@ export class Battle {
     aim.normalize();
     const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(e.q), off = nose.angleTo(lead.clone().sub(me).normalize());
     A.fireDelay -= dt;
-    if (targetUnit.alive && d < 450 && off < .06 && A.fireDelay <= 0
-      && !(targetUnit === this.pl && this.protT > 0) && this.los(me, tp)) {
+    const targetProtected = targetUnit === this.pl && this.protT > 0;
+    if (targetUnit.alive && d < 650 && off < .09 && A.fireDelay <= 0
+      && !targetProtected && this.los(me, tp)) {
       const shot = e.tryFire() || (!e.ammo.some((a) => a.c > 0) ? e.tryFireMG() : null);
       if (shot) this.addShots(shot);
       if (e.mg && e.ammo.length && d < 260 && Math.random() < dt * 2.5) { const mgShot = e.tryFireMG(); if (mgShot) this.addShell(mgShot); }
@@ -1221,7 +1237,8 @@ export class Battle {
     e.aim(tp, dt);
     A.fireDelay -= dt;
     const playerDistance = Math.hypot(p.x - e.x, p.z - e.z);
-    if (visible && p.alive && playerDistance < 240 && e.aimErr < .035 && A.fireDelay <= 0 && !(this.protT > 0)) {
+    const targetProtected = p === this.pl && this.protT > 0;
+    if (visible && p.alive && playerDistance < 420 && e.aimErr < .07 && A.fireDelay <= 0 && !targetProtected) {
       const tu = new THREE.Vector3();
       e.v.tu.getWorldPosition(tu);
       if (this.groundLOS(tu, tp)) {
@@ -2139,9 +2156,9 @@ export class Battle {
       if (!p.canDrive() && p.alive) st.push(p.locked ? '<span class="bad">ENGINE OUT – press F to repair</span>' : '<span class="bad">ENGINE OUT – coasting, press S to brake</span>');
       if (!p.canFire() && p.alive) st.push('<span class="bad">GUN INOPERABLE</span>');
 
-       if (p.mg && p.air === 'plane') st.push('<span class="mg-status"><b>LMB</b> · AIRCRAFT GUNS · ' + p.mg.name + ' · ' + p.mg.c.toLocaleString() + ' rounds</span>');
-       else if (p.mg && p.spec.mg.mount !== 'main') st.push('<span class="mg-status"><b>SPACE</b> · ' + p.mg.name + ' · ' + p.mg.c.toLocaleString() + ' rounds</span>');
-      else if (p.mg && p.spec.mg.mount === 'main') st.push('<span class="mg-status"><b>LMB</b> · MAIN WEAPON · ' + p.mg.name + ' · ' + p.mg.c.toLocaleString() + ' rounds</span>');
+      if (p.mg && p.air === 'plane') st.push('<span class="mg-status"><b>LMB</b> · AIRCRAFT GUNS · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
+      else if (p.mg && p.spec.mg?.mount !== 'main') st.push('<span class="mg-status"><b>SPACE</b> · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
+      else if (p.mg && p.spec.mg?.mount === 'main') st.push('<span class="mg-status"><b>LMB</b> · MAIN WEAPON · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
       if (this.protT > 0 && p.alive) st.push('<span class="ok">🛡 Spawn protection ' + this.protT.toFixed(1) + ' s</span>');
       if (this.repairing) st.push('<span class="ok">🔧 Repairing</span>');
       else if (p.needsRepair() && p.alive && p.air && !airService(p)) st.push('<span>Land at your own airfield to repair</span>');
@@ -2169,7 +2186,7 @@ export class Battle {
         const friendlyBotsLeft = (this.aiBots[this.playerTeam || 0] || []).filter((bot) => !bot.eliminated).length, enemyBotsLeft = (this.aiBots[1 - (this.playerTeam || 0)] || []).filter((bot) => !bot.eliminated).length;
         $('bscore').textContent = MAP_NAME + ' · GROUND REALISTIC · ' + friendly + ' ' + Math.ceil(this.teamTickets[0]) + ' tickets / ' + friendlyBotsLeft + ' bots · ' + friendlyLeft + ' vehicles — ' + enemy + ' ' + Math.ceil(this.teamTickets[1]) + ' tickets / ' + enemyBotsLeft + ' bots · ' + enemyLeft + ' vehicles';
       } else {
-        $('bscore').textContent = MAP_NAME + ' · Wave ' + this.wave + ' · Enemies ' + this.units.filter((u) => u.team === 1 && u.alive).length + ' · Kills ' + this.kills + (this.test ? ' · TEST DRIVE' : ' · +' + this.earnSL.toLocaleString() + ' SL · +' + this.earnRP.toLocaleString() + ' RP');
+        $('bscore').textContent = MAP_NAME + ' · Wave ' + this.wave + ' · Enemies ' + this.units.filter((u) => u.team === 1 && u.alive).length + ' · Kills ' + this.kills + (this.test ? ' · TEST DRIVE' : ' · +' + fmtInt(this.earnSL) + ' SL · +' + fmtInt(this.earnRP) + ' RP');
       }
       $('blog').innerHTML = this.log.map((l) => '<div style="color:' + l.col + '">' + l.t + '</div>').join('');
     }
@@ -2198,7 +2215,7 @@ export class Battle {
     const totals = this.rules === 'realistic' && this.mode === 'ground'
       ? ' · Tickets ' + Math.ceil(this.teamTickets[0]) + ' / ' + Math.ceil(this.teamTickets[1]) + ' · Enemy vehicles left ' + Math.max(0, this.enemyTanksTotal - this.enemyTanksLost)
       : ' · Wave ' + this.wave;
-    $('osum').textContent = this.kills + ' kills' + totals + (this.test ? '' : ' · +' + this.earnSL.toLocaleString() + ' SL · +' + this.earnRP.toLocaleString() + ' RP');
+    $('osum').textContent = this.kills + ' kills' + totals + (this.test ? '' : ' · +' + fmtInt(this.earnSL) + ' SL · +' + fmtInt(this.earnRP) + ' RP');
   }
 }
 const airService = (p) => {
