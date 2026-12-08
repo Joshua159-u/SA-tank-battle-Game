@@ -1888,7 +1888,7 @@ export class Battle {
     }
   }
   receiveNetworkAIState(packet) {
-    if (!this.networkMode || !packet || !['host', 'guest'].includes(packet.role) || packet.role === this.networkRole || !Array.isArray(packet.bots)) return;
+    if (!this.networkMode || this.networkAIControlAll || !packet || !['host', 'guest'].includes(packet.role) || packet.role === this.networkRole || !Array.isArray(packet.bots)) return;
     const senderTeam = packet.role === 'host' ? 0 : 1;
     const sequence = Number(packet.sequence) || 0;
     this.networkAISequences = this.networkAISequences || { host: 0, guest: 0 };
@@ -2091,7 +2091,7 @@ export class Battle {
     this.say('PLAYER LEFT · REMAINING PLAYER NOW CONTROLS BOTH AI TEAMS', 4, true);
   }
   receiveNetworkAIDamage(packet) {
-    if (!this.networkMode || packet.role === this.networkRole) return;
+    if (!this.networkMode || this.networkAIControlAll || packet.role === this.networkRole) return;
     const unit = this.units.find((item) => item.networkAIId === packet.aiId && !item.networkAI);
     if (!unit || !Array.isArray(packet.modules)) return;
     const sequence = Number(packet.sequence) || 0;
@@ -2131,7 +2131,7 @@ export class Battle {
     }
   }
   receiveNetworkAIShot(packet) {
-    if (!this.networkMode || packet.role === this.networkRole) return;
+    if (!this.networkMode || this.networkAIControlAll || packet.role === this.networkRole) return;
     const unit = this.networkAIMirrors.get(String(packet.aiId || ''));
     const type = String(packet.ammo && packet.ammo.t || '');
     const vec = (value) => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite) ? new THREE.Vector3(value[0],value[1],value[2]) : null;
