@@ -769,6 +769,10 @@ function openDeploy() {
     mode = 'deploy';
     body.className = 'deploy';
   }
+  // Multiplayer start hides the deploy panel before opening the world.
+  // An inline display:none overrides the body-class CSS, so explicitly show it
+  // every time (including respawns and later Single Player battles).
+  $('deploy').style.display = 'flex';
   $('infoRestore').style.display = 'none';
   const avail = S.preset.slots.filter((n) => n && !dead.has(n));
   if (!avail.length) return toHangar();
