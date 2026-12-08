@@ -107,10 +107,14 @@ export class Battle {
     this.playerTeam = this.networkMode && this.networkRole === 'guest' ? 1 : 0;
     this.networkStateTimer = 0;
     this.networkTagCooldown = 0;
-    this.networkScores = { host: 0, guest: 0 };
+    if (!o.keepWave) this.networkScores = { host: 0, guest: 0 };
     this.networkOpponentHealth = 100;
     this.remotePlayer = null;
-    const survivors = o.keepWave && this.units ? this.units.filter((u) => u !== this.pl && u.alive) : [];
+    // Rebuild the remote player from the latest network state on respawn;
+    // keep the existing AI units, but never retain a duplicate remote player.
+    const survivors = o.keepWave && this.units
+      ? this.units.filter((u) => u !== this.pl && !u.networkPlayer && u.alive)
+      : [];
     if (!o.keepWave) this.loadMap(o.map || mapFor(name, o.mode || 'ground', VEH));
     this.clear();
     this.test = !!o.test; this.rules = this.test ? 'wave' : (o.rules || 'wave');
