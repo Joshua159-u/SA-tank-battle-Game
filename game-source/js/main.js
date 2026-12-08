@@ -989,6 +989,16 @@ $('dGo').onclick = () => {
 
   const playerVehiclesRemaining = S.preset.slots.filter((n) => n && !dead.has(n)).length;
   if (battle.networkMode && match && match.started) {
+    // Request pointer-lock immediately inside the Deploy click gesture, before
+    // constructing the selected vehicle. Cursor-based aiming remains available
+    // when the browser rejects the request.
+    try { RN.domElement.focus({ preventScroll: true }); } catch (_) { try { RN.domElement.focus(); } catch (_) {} }
+    try {
+      if (document.pointerLockElement !== RN.domElement) {
+        const request = RN.domElement.requestPointerLock();
+        if (request && typeof request.catch === 'function') request.catch(() => {});
+      }
+    } catch (_) {}
     // Multiplayer already has a live world. Spawn the selected vehicle into that
     // existing Battle instance instead of rebuilding the simulation a second time.
     const spawned = battle.deployPlayer(dSel, {
@@ -1011,7 +1021,7 @@ $('dGo').onclick = () => {
     $('over').style.display = 'none';
     $('deploy').style.display = 'none';
     $('fullmap').style.display = 'none';
-    try { RN.domElement.focus({ preventScroll: true }); RN.domElement.requestPointerLock(); } catch (_) {}
+    try { RN.domElement.focus({ preventScroll: true }); } catch (_) { try { RN.domElement.focus(); } catch (_) {} }
 
     const p = battle.pl;
     let quaternion = null;
