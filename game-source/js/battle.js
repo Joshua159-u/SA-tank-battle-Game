@@ -2753,30 +2753,27 @@ export class Battle {
     // Green = the predicted impact point of the currently loaded round.
     if (p.alive && p.air !== 'plane' && p.v.muzzle && p.v.tu) {
       p.g.updateMatrixWorld(true);
+      // Refresh the live impact estimate more often, then snap the canvas
+      // marker to whole pixels to avoid small sub-pixel flicker.
       this.aimPreviewT = (this.aimPreviewT || 0) - dt;
       if (this.aimPreviewT <= 0) {
-        this.aimPreviewT = .08;
+        this.aimPreviewT = .025;
         this.aimPreview = this.predictPlayerImpact(!!this.aimUsesMG);
       }
 
-      const targetMarker = this.aimPt ? proj(this.aimPt) : null;
-      if (targetMarker && Number.isFinite(targetMarker[0]) && Number.isFinite(targetMarker[1])) {
-        const tx = targetMarker[0], ty = targetMarker[1];
-        o.strokeStyle = 'rgba(255,255,255,.98)';
-        o.lineWidth = 2;
-        o.beginPath(); o.arc(tx, ty, 12, 0, 6.3); o.stroke();
-        o.beginPath();
-        o.moveTo(tx - 16, ty); o.lineTo(tx - 9, ty);
-        o.moveTo(tx + 9, ty); o.lineTo(tx + 16, ty);
-        o.moveTo(tx, ty - 16); o.lineTo(tx, ty - 9);
-        o.moveTo(tx, ty + 9); o.lineTo(tx, ty + 16);
-        o.stroke();
-      }
-
+      // The white selected-point circle is intentionally removed.
+      // Keep one marker only: the actual predicted impact point.
       const impactMarker = this.aimPreview ? proj(this.aimPreview) : null;
       if (impactMarker && Number.isFinite(impactMarker[0]) && Number.isFinite(impactMarker[1])) {
-        const ix = impactMarker[0], iy = impactMarker[1];
-        o.strokeStyle = 'rgba(120,255,140,.98)';
+        const ix = Math.round(impactMarker[0]), iy = Math.round(impactMarker[1]);
+        const aimingWithMG = !!this.aimUsesMG || p.spec.mg?.mount === 'main';
+        const waitingToFire = aimingWithMG
+          ? (p.mgRl > 0
+            || (this.aimUsesMG && !!this.K[' '] && p.mg && p.mg.c > 0)
+            || (p.spec.mg?.mount === 'main' && !!this.mouse.l && p.mg && p.mg.c > 0))
+          : p.rl > 0;
+        const markerColour = waitingToFire ? 'rgba(255,205,55,.98)' : 'rgba(120,255,140,.98)';
+        o.strokeStyle = markerColour;
         o.lineWidth = 2.5;
         o.beginPath(); o.arc(ix, iy, 7, 0, 6.3); o.stroke();
         o.beginPath();
@@ -2785,7 +2782,7 @@ export class Battle {
         o.moveTo(ix, iy - 11); o.lineTo(ix, iy - 7);
         o.moveTo(ix, iy + 7); o.lineTo(ix, iy + 11);
         o.stroke();
-        o.fillStyle = 'rgba(120,255,140,.98)';
+        o.fillStyle = markerColour;
         o.fillRect(ix - 1, iy - 1, 2, 2);
       }
     } else if (p.air === 'plane') {
