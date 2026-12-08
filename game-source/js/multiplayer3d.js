@@ -57,14 +57,6 @@ export class Multiplayer3D {
     this.renderer = renderer;
     this.sendPacket = sendPacket;
     this.active = false;
-    if (this.scene) {
-      for (const pulse of this.tagPulses) {
-        this.scene.remove(pulse.mesh);
-        pulse.mesh.geometry.dispose();
-        pulse.mesh.material.dispose();
-      }
-    }
-    this.tagPulses = [];
     this.scene = null;
     this.camera = null;
     this.localModel = null;
@@ -94,9 +86,6 @@ export class Multiplayer3D {
     this.movementObstacles = [];
     this.moveWorld = null;
     this.oldShadowType = null;
-    this.tagPulses = [];
-    this.lastTagPulse = 0;
-    this.tagScores = { local: 0, remote: 0 };
   }
 
   start(options = {}) {
@@ -176,10 +165,6 @@ export class Multiplayer3D {
     this.lastPositionSend = 0;
     this.lastTrafficSend = 0;
     this.lastRender = 0;
-    this.tagPulses = [];
-    this.lastTagPulse = 0;
-    this.tagScores = { local: 0, remote: 0 };
-    this.updateTagHud();
     this.active = true;
     return { mapName: MAP_NAME, lowPower: this.lowPower, powerScore: this.powerScore };
   }
@@ -296,22 +281,6 @@ export class Multiplayer3D {
       this.ensureRemoteModel(this.remoteTarget.vehicleName);
       return;
     }
-    if (packet.type === 'free-drive-tag-pulse') {
-      if (packet.role === this.role) return;
-      const values = [packet.x, packet.y, packet.z, packet.dx, packet.dy, packet.dz];
-      if (!values.every(Number.isFinite)) return;
-      const direction = new THREE.Vector3(packet.dx, packet.dy, packet.dz);
-      if (direction.lengthSq() < 0.2) return;
-      const origin = new THREE.Vector3(packet.x, packet.y, packet.z);
-      this.addTagPulse(origin, direction.normalize(), false);
-      return;
-    }
-    if (packet.type === 'free-drive-tag-hit') {
-      if (packet.role === this.role) return;
-      this.tagScores.remote += 1;
-      this.updateTagHud('You were tagged by ' + String(packet.playerName || this.opponentName).slice(0, 30));
-      return;
-    }
     if (packet.type === 'free-drive-traffic-state' && Array.isArray(packet.traffic)) {
       if (this.authority) return;
       for (let i = 0; i < this.traffic.length; i++) {
@@ -322,104 +291,6 @@ export class Multiplayer3D {
           z: state.z,
           heading: state.heading
         };
-      }
-    }
-  }
-
-  updateTagHud(message = '') {
-    const score = document.getElementById('mpFreeplayScore');
-    if (score) {
-      score.textContent = 'TAG SCORE · ' + this.playerName + ' ' + this.tagScores.local +
-        ' — ' + this.tagScores.remote + ' ' + this.opponentName;
-    }
-    const status = document.getElementById('mpFreeplayTagStatus');
-    if (status && message) status.textContent = String(message).slice(0, 70);
-  }
-
-  addTagPulse(origin, direction, localOwner) {
-    if (!this.scene) return;
-    const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.34, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0x68f0ff })
-    );
-    mesh.position.copy(origin);
-    this.scene.add(mesh);
-    this.tagPulses.push({
-      mesh,
-      direction: direction.clone().normalize(),
-      distance: 0,
-      localOwner: !!localOwner
-    });
-  }
-
-  fireTagPulse(now) {
-    if (!this.scene || !this.localModel || now - this.lastTagPulse < 650) return;
-    const unit = this.localModel.unit;
-    if (!unit) return;
-    this.lastTagPulse = now;
-    let direction;
-    if (unit.air === 'plane' && unit.q) {
-      direction = new THREE.Vector3(0, 0, 1).applyQuaternion(unit.q).normalize();
-    } else {
-      direction = new THREE.Vector3(Math.sin(unit.hd), 0, Math.cos(unit.hd)).normalize();
-    }
-    const length = Math.max(2.5, Number(unit.spec && unit.spec.m && unit.spec.m.L) * 0.45 || 3);
-    const height = unit.air ? 1.2 : Math.max(1.1, Number(unit.spec && unit.spec.m && unit.spec.m.H) * 0.52 || 1.1);
-    const origin = new THREE.Vector3(unit.x, unit.y + height, unit.z).addScaledVector(direction, length);
-    this.addTagPulse(origin, direction, true);
-    this.send({
-      type: 'free-drive-tag-pulse',
-      role: this.role,
-      x: origin.x, y: origin.y, z: origin.z,
-      dx: direction.x, dy: direction.y, dz: direction.z,
-      playerName: this.playerName
-    });
-  }
-
-  updateTagPulses(dt, now) {
-    if (!this.scene || !this.tagPulses.length) return;
-    const speed = 88;
-    for (let i = this.tagPulses.length - 1; i >= 0; i--) {
-      const pulse = this.tagPulses[i];
-      const previous = pulse.mesh.position.clone();
-      const step = pulse.direction.clone().multiplyScalar(speed * dt);
-      pulse.mesh.position.add(step);
-      pulse.distance += step.length();
-
-      if (pulse.localOwner && this.remoteTarget && this.remoteModel &&
-          now - this.remoteTarget.seen < 2200) {
-        const targetUnit = this.remoteModel.unit;
-        const target = new THREE.Vector3(
-          this.remote.x,
-          this.remote.y + (targetUnit && targetUnit.air ? 1.4 : 0.9),
-          this.remote.z
-        );
-        const stepLengthSq = step.lengthSq();
-        const along = stepLengthSq > 0
-          ? clamp(target.clone().sub(previous).dot(step) / stepLengthSq, 0, 1)
-          : 0;
-        const closest = previous.clone().addScaledVector(step, along);
-        if (closest.distanceToSquared(target) <= 14.44) {
-          this.tagScores.local += 1;
-          this.updateTagHud('You tagged ' + this.opponentName);
-          this.send({
-            type: 'free-drive-tag-hit',
-            role: this.role,
-            playerName: this.playerName
-          });
-          this.scene.remove(pulse.mesh);
-          pulse.mesh.geometry.dispose();
-          pulse.mesh.material.dispose();
-          this.tagPulses.splice(i, 1);
-          continue;
-        }
-      }
-
-      if (pulse.distance > 112) {
-        this.scene.remove(pulse.mesh);
-        pulse.mesh.geometry.dispose();
-        pulse.mesh.material.dispose();
-        this.tagPulses.splice(i, 1);
       }
     }
   }
@@ -560,8 +431,6 @@ export class Multiplayer3D {
     this.updateAuthority();
     this.updateLocal(delta, keys);
     this.updateRemote(delta);
-    if (keys.space) this.fireTagPulse(now);
-    this.updateTagPulses(delta, now);
 
     if (this.authority) {
       this.updateTrafficAuthority(delta);
