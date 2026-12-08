@@ -2435,3 +2435,28 @@ body.mp-freeplay .mp-panel { display: none !important; }
   .mp-freeplay-head { top: 10px; left: 10px; right: 10px; }
   .mp-freeplay-footer { bottom: 58px; max-width: calc(100vw - 20px); font-size: 10px; }
 }
+
+
+/* Multiplayer now renders the shared world with Three.js on the existing WebGL canvas. */
+body.mp-freeplay > #gl {
+  display: block !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 1 !important;
+}
+body.mp-freeplay #mpFreePlayScreen {
+  background: transparent !important;
+  z-index: 70;
+  pointer-events: none;
+}
+body.mp-freeplay #mpFreePlayCanvas {
+  display: none !important;
+}
+body.mp-freeplay .mp-freeplay-head {
+  z-index: 2;
+}
+body.mp-freeplay .mp-freeplay-footer {
+  z-index: 2;
+}
