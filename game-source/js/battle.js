@@ -229,8 +229,14 @@ export class Battle {
           this.friendlyBotVehiclesLost = 0;
           this.enemyTanksTotal = this.aiBots[1 - this.playerTeam].reduce((sum, bot) => sum + bot.lineup.length, 0);
           this.enemyTanksSpawned = this.aiBots[1 - this.playerTeam].length;
-          this.deployAIBotRoster(0);
-          this.deployAIBotRoster(1);
+          // Queue opening AI vehicles instead of constructing every detailed model
+          // in the same click/frame. This keeps Single Player responsive on Chromebooks.
+          this.pendingAIBotSpawns = [
+            ...(this.aiBots[0] || []),
+            ...(this.aiBots[1] || [])
+          ];
+          this.pendingAIBotSpawnTimer = 0;
+          for (const bot of this.pendingAIBotSpawns) bot.initialPending = true;
         } else {
           this.friendlyBotsTotal = 7;
           this.friendlyBotsLost = 0;
@@ -249,6 +255,8 @@ export class Battle {
   clear() {
     if (this.units) for (const u of this.units) this.scene.remove(u.g);
     this.remotePlayer = null;
+    this.pendingAIBotSpawns = [];
+    this.pendingAIBotSpawnTimer = 0;
     if (this.shells) for (const s of this.shells) this.scene.remove(s.m);
     this.fx.clear();
     for (const o of this.obs) if (o.k === 'tree' && o.hp === 0) { o.hp = 1; o.fl = null; const by = hf(o.x, o.z); o.ms.forEach((m, i) => { m.position.set(o.x, by + [.8, 3.3][i], o.z); m.quaternion.identity(); }); }
@@ -417,7 +425,7 @@ export class Battle {
       else if (this.teamTickets[enemyTeam] <= 0) this.finishBattle('VICTORY', 'The enemy team ran out of tickets.');
     }
   }
-  stop() { engineOff(); this.active = false; this.networkMode = false; this.networkSend = null; this.remotePlayer = null; try { document.exitPointerLock(); } catch (_) {} }
+  stop() { engineOff(); this.active = false; this.networkMode = false; this.networkSend = null; this.remotePlayer = null; this.pendingAIBotSpawns = []; this.pendingAIBotSpawnTimer = 0; try { document.exitPointerLock(); } catch (_) {} }
 
   // ───────────── input ─────────────
   bindInput() {
@@ -624,10 +632,23 @@ export class Battle {
     const base = bot.team === 0 ? this.friendlySpawnPoint : this.enemySpawnPoint;
     return this.spawnGround([name], 1, base, bot.team, true, [bot]);
   }
-  updateAIBotRespawns() {
+  updateAIBotRespawns(dt = 0) {
+    // Create at most one detailed AI vehicle per short interval. The match and
+    // player start immediately, while the rest of the team joins progressively.
+    if (this.pendingAIBotSpawns && this.pendingAIBotSpawns.length) {
+      this.pendingAIBotSpawnTimer = Math.max(0, (this.pendingAIBotSpawnTimer || 0) - dt);
+      if (this.pendingAIBotSpawnTimer <= 0) {
+        const bot = this.pendingAIBotSpawns.shift();
+        if (bot) {
+          bot.initialPending = false;
+          this.spawnAIBotVehicle(bot);
+        }
+        this.pendingAIBotSpawnTimer = 0.14;
+      }
+    }
     for (const team of [0, 1]) {
       for (const bot of (this.aiBots && this.aiBots[team]) || []) {
-        if (!bot.active && !bot.eliminated && bot.nextIndex < bot.lineup.length && this.battleTime >= bot.respawnAt) {
+        if (!bot.initialPending && !bot.active && !bot.eliminated && bot.nextIndex < bot.lineup.length && this.battleTime >= bot.respawnAt) {
           this.spawnAIBotVehicle(bot);
         }
       }
@@ -1646,7 +1667,7 @@ export class Battle {
       const enemies = this.units.filter((u) => u.team === 1 && u.alive && (this.mode === 'air' ? u.air === 'plane' : !u.air)).length;
       if (!enemies) { this.spawnT -= dt; if (this.spawnT <= 0) { if (this.wave) { this.earnRP += 220; this.earnSL += 300; } this.spawnWave(); this.spawnT = 8; } } else this.spawnT = 8;
     } else if (this.rules === 'realistic' && this.mode === 'ground' && !this.over) {
-      this.updateAIBotRespawns();
+      this.updateAIBotRespawns(dt);
       const liveEnemies = this.units.filter((u) => u.team === 1 - this.playerTeam && u.alive).length;
       if (liveEnemies === 0 && this.enemyTanksLost >= this.enemyTanksTotal) {
         this.finishBattle('VICTORY', 'The enemy team has run out of vehicles.');

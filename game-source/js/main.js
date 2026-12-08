@@ -725,11 +725,22 @@ function beginMapIntro() {
     // The first frame paints the map preview; the next frame begins the full 3D build.
     requestAnimationFrame(() => {
       if (mode !== 'map-intro') return;
-      battle.loadMap(dMap);
-      $('mapIntroName').textContent = MAP_NAME;
-      $('mapIntroStatus').textContent = 'WORLD READY · OPENING SPAWN SELECTION';
-      $('mapIntro').style.display = 'none';
-      openDeploy();
+      try {
+        battle.loadMap(dMap);
+        $('mapIntroName').textContent = MAP_NAME;
+        $('mapIntroStatus').textContent = 'WORLD READY · OPENING SPAWN SELECTION';
+        $('mapIntro').style.display = 'none';
+        openDeploy();
+      } catch (error) {
+        console.error('Could not load the selected battlefield:', error);
+        mode = 'hangar';
+        body.className = 'hangar';
+        $('mapIntro').style.display = 'none';
+        flash({
+          title: 'Map kon nie laai nie',
+          text: 'Die slagveld kon nie voorberei word nie. Fout: ' + (error && error.message ? error.message : String(error))
+        });
+      }
     });
   });
 }
@@ -950,7 +961,16 @@ $('dLoad').onclick = (e) => {
   S.save(); renderDeploy();
 };
 $('dBack').onclick = () => toHangar();
-$('dGo').onclick = () => { if (!dSel || dead.has(dSel)) return; startBattle(dSel, { keepWave: match && match.started, rules: match && match.rules, playerVehiclesRemaining: S.preset.slots.filter((n) => n && !dead.has(n)).length, loadout: S.N.load[dSel], spawn: dSpawn, airSpawn: dAirSpawn, map: battle.mapId }); if (match) match.started = true; };
+$('dGo').onclick = () => {
+  if (!dSel || dead.has(dSel)) return;
+  const started = startBattle(dSel, {
+    keepWave: match && match.started,
+    rules: match && match.rules,
+    playerVehiclesRemaining: S.preset.slots.filter((n) => n && !dead.has(n)).length,
+    loadout: S.N.load[dSel], spawn: dSpawn, airSpawn: dAirSpawn, map: battle.mapId
+  });
+  if (started && match) match.started = true;
+};
 
 const battleMode = (n, test) => {
   if (!VEH[n].plane) return 'ground';
@@ -959,16 +979,38 @@ const battleMode = (n, test) => {
   // not a reason to switch the whole match into Air/Wave mode.
   return match && match.rules === 'realistic' ? 'ground' : 'air';
 };
-function startBattle(n, o) {
-  mode = 'battle'; body.className = 'battle'; $('infoRestore').style.display = 'none'; exitInspect();
-  $('pause').style.display = 'none';
-  // Test flights use their own wave sandbox; normal battles keep the selected ruleset
-  // even when the player's selected vehicle is an aircraft.
-  const bmode = battleMode(n, o.test);
-  const rules = o.test ? 'wave' : (match && match.rules) || o.rules || 'realistic';
-  const playerVehiclesRemaining = Number.isFinite(o.playerVehiclesRemaining) ? o.playerVehiclesRemaining : S.preset.slots.filter((v) => v && !dead.has(v)).length;
-  battle.start(n, { ...o, rules, playerVehiclesRemaining, camo: curCamo(n), mode: bmode });
-  try { RN.domElement.requestPointerLock(); } catch (_) {}
+function startBattle(n, o = {}) {
+  // Only switch the UI into Battle after Battle.start has successfully created
+  // the player's vehicle and initialized the match.
+  try {
+    exitInspect();
+    const bmode = battleMode(n, o.test);
+    const rules = o.test ? 'wave' : (match && match.rules) || o.rules || 'realistic';
+    const playerVehiclesRemaining = Number.isFinite(o.playerVehiclesRemaining)
+      ? o.playerVehiclesRemaining
+      : S.preset.slots.filter((v) => v && !dead.has(v)).length;
+    battle.start(n, { ...o, rules, playerVehiclesRemaining, camo: curCamo(n), mode: bmode });
+
+    mode = 'battle';
+    body.className = 'battle';
+    $('infoRestore').style.display = 'none';
+    $('pause').style.display = 'none';
+    try { RN.domElement.requestPointerLock(); } catch (_) {}
+    return true;
+  } catch (error) {
+    console.error('Could not start Single Player Battle:', error);
+    try { battle.stop(); battle.clear(); } catch (cleanupError) { console.warn('Battle cleanup failed:', cleanupError); }
+    mode = 'deploy';
+    body.className = 'deploy';
+    $('pause').style.display = 'none';
+    $('over').style.display = 'none';
+    $('deploy').style.display = '';
+    flash({
+      title: 'Battle kon nie begin nie',
+      text: 'Die speletjie het die begin gestop eerder as om vas te haak. Fout: ' + (error && error.message ? error.message : String(error))
+    });
+    return false;
+  }
 }
 
 function ensureMultiplayerFreePlayUI() {
@@ -1221,8 +1263,12 @@ function loop(t) {
     else hangar.frame(dt, VW, VH);
   } catch (error) {
     console.error('Game frame failed:', error);
-    if (mode === 'battle' && battle.networkMode) {
+    if (mode === 'battle' || mode === 'deploy') {
+      const wasMultiplayer = !!battle.networkMode;
       const detail = String(error && error.message ? error.message : error).slice(0, 240);
+      if (wasMultiplayer) {
+        try { battle.sendNetworkPacket({ type: 'battle-end', reason: 'A game error stopped the battle.' }); } catch (_) {}
+      }
       try { battle.stop(); } catch (_) {}
       try { battle.clear(); } catch (_) {}
       mode = 'hangar';
@@ -1232,7 +1278,10 @@ function loop(t) {
       $('deploy').style.display = 'none';
       $('fullmap').style.display = 'none';
       try { display(sel || S.preset.slots.find(Boolean) || S.N.owned[0]); } catch (restoreError) { console.error('Hangar recovery failed:', restoreError); }
-      flash({ title: 'Multiplayer Battle error', text: 'The battle stopped safely instead of freezing. Error: ' + detail });
+      flash({
+        title: wasMultiplayer ? 'Multiplayer Battle error' : 'Battle error',
+        text: 'The game recovered instead of staying frozen. Error: ' + detail
+      });
     }
   }
   music(mode !== 'battle' && !Sound.muted);
