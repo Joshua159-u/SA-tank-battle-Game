@@ -64,7 +64,7 @@ const multiplayer = initMultiplayer({
   playerName: ACTIVE_ACCOUNT.displayName,
   createStartPayload: () => ({
     mapId: battle.mapId || 'bushveld',
-    vehicleName: sel || firstMultiplayerVehicle() || 'Vehicle'
+    vehicleName: multiplayerVehicleForActivePreset() || firstMultiplayerVehicle() || 'Vehicle'
   }),
   onStartMatch: enterMultiplayerFreePlay,
   onMatchMessage: handleMultiplayerMessage,
@@ -127,11 +127,37 @@ let mpDriveKeys = Object.create(null);
 function firstMultiplayerVehicle() {
   const slots = S.preset && S.preset.slots;
   if (Array.isArray(slots)) {
-    for (const name of slots) if (name) return name;
+    for (const name of slots) if (name && VEH[name]) return name;
   }
   const owned = S.N && S.N.owned;
-  if (Array.isArray(owned) && owned.length) return owned[0];
+  if (Array.isArray(owned)) {
+    for (const name of owned) if (name && VEH[name]) return name;
+  }
   return null;
+}
+
+function multiplayerVehicleForActivePreset() {
+  const slots = Array.isArray(S.preset && S.preset.slots) ? S.preset.slots : [];
+  const airPreset = S.preset && S.preset.cat === 'air';
+
+  if (airPreset) {
+    // An aircraft deliberately selected by the player takes priority.
+    if (sel && VEH[sel] && VEH[sel].plane) return sel;
+    const presetAircraft = slots.find((name) => name && VEH[name] && VEH[name].plane);
+    if (presetAircraft) return presetAircraft;
+    const ownedAircraft = (S.N && Array.isArray(S.N.owned) ? S.N.owned : [])
+      .find((name) => name && VEH[name] && VEH[name].plane);
+    return ownedAircraft || null;
+  }
+
+  // Do not carry a stale aircraft selection into a ground preset, or a stale tank into an air preset.
+  if (sel && VEH[sel] && !VEH[sel].plane) return sel;
+  const presetGroundVehicle = slots.find((name) => name && VEH[name] && !VEH[name].plane);
+  if (presetGroundVehicle) return presetGroundVehicle;
+
+  const ownedGroundVehicle = (S.N && Array.isArray(S.N.owned) ? S.N.owned : [])
+    .find((name) => name && VEH[name] && !VEH[name].plane);
+  return ownedGroundVehicle || firstMultiplayerVehicle();
 }
 
 
@@ -967,7 +993,7 @@ function enterMultiplayerFreePlay(payload = {}) {
   battle.clear();
 
   const role = payload.role === 'guest' ? 'guest' : 'host';
-  const vehicleName = String(sel || firstMultiplayerVehicle() || payload.vehicleName || '').slice(0, 40);
+  const vehicleName = String(multiplayerVehicleForActivePreset() || payload.vehicleName || firstMultiplayerVehicle() || '').slice(0, 40);
   ensureMultiplayerFreePlayUI();
 
   mp3d = new Multiplayer3D(RN, (packet) => multiplayer.sendMatchMessage(packet));
