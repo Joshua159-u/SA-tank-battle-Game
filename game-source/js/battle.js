@@ -418,6 +418,7 @@ export class Battle {
     this.hudT = 0;
     this.active = true;
     this.hc.t = 99;
+    this.hcIncomingLast = 0;
     $('kcam').style.display = 'none';
     $('hitcam').style.display = 'none';
     $('fullmap').style.display = 'none';
@@ -621,11 +622,19 @@ export class Battle {
     // cannot prevent the battle from receiving keyboard input.
     addEventListener('keydown', (e) => {
       if (!this.active) return;
+      const k = keyName(e);
+      // Use the physical M key and handle it before deployment/other input guards.
+      if (e.code === 'KeyM' || k === 'm') {
+        e.preventDefault();
+        this.K.m = true;
+        this.full = true;
+        $('fullmap').style.display = 'flex';
+        return;
+      }
       if (this.deploySelectionOpen || this.awaitingSpawn) {
         this.K = Object.create(null);
         return;
       }
-      const k = keyName(e);
       if (!k) return;
       this.K[k] = true;
       if (e.code === 'ControlLeft' || e.code === 'ControlRight' || k === 'control') this.K.ctrl = true;
@@ -635,7 +644,6 @@ export class Battle {
       if ('1234'.includes(k) && k.length === 1) { const r = this.pl.select(+k - 1); if (typeof r === 'string') this.say(r); else if (r) this.say('Loading ' + this.pl.ammo[+k - 1].n); }
       if (k === 'g' && this.pl.air === 'plane' && !this.pl.landed) { const pl = this.pl; pl.gearDown = !pl.gearDown; if (pl.v.gear) pl.v.gear.forEach((m) => (m.visible = pl.gearDown)); this.say(pl.gearDown ? 'Landing gear DOWN' : 'Landing gear UP'); }
       if (k === 'n') { const mu = Sound.toggleMute(); this.say(mu ? 'Sound off (N)' : 'Sound on (N)'); }
-      if (k === 'm') { this.full = true; $('fullmap').style.display = 'flex'; }
       if (k === 'shift' || k === 'z') this.zoom = !this.zoom;
       if (k === 'f') {
         if (this.pl.air && !airService(this.pl)) this.say('Return to your own airfield and land to repair');
@@ -648,7 +656,11 @@ export class Battle {
     addEventListener('keyup', (e) => {
       const k = keyName(e);
       this.K[k] = false;
-      if (k === 'm') { this.full = false; $('fullmap').style.display = 'none'; }
+      if (e.code === 'KeyM' || k === 'm') {
+        this.K.m = false;
+        this.full = false;
+        $('fullmap').style.display = 'none';
+      }
       if (k === 'f') this.fHold = null;
       if (e.code && e.code.startsWith('Control')) this.K.ctrl = false;
     }, true);
@@ -1572,6 +1584,19 @@ export class Battle {
     } else if (onMe) {
       this.flash = R.hits; this.flashT = 2.2;
       if (R.kind !== 'blast' || R.hits.size) this.feed((R.kind === 'pen' ? '⚠ You were penetrated' : R.kind === 'ricochet' ? 'Enemy shell ricocheted' : R.kind === 'nopen' ? 'Armor held' : 'You were hit') + (ev ? ': ' + ev : '') + ' (' + (R.zone || '') + ')', R.kind === 'pen' ? '#fca5a5' : '#e5e7eb');
+      // Incoming hits also get an X-ray view, so the player can inspect what damaged
+      // their own vehicle instead of only seeing the impact/explosion in the main view.
+      const small = !!SHELL[s.a.t]?.small;
+      const now = performance.now();
+      const quiet = !this.hcIncomingLast || now - this.hcIncomingLast > 1200;
+      const same = this.hc.rep && this.hc.u === u && this.hc.t < this.hc.end - .5;
+      const blastDamage = R.kind === 'blast' && R.hits && R.hits.size > 0;
+      const showDamageXray = R.kind !== 'blast' || blastDamage;
+      if (showDamageXray && (!small || R.kind === 'pen' || R.killed || quiet || same || R.hits.size)) {
+        const label = 'Incoming · ' + (blastDamage ? 'Blast damage · ' + R.hits.size + ' parts' : txt + (ev ? ': ' + ev : ''));
+        this.showHitcam(u, R, label, false, small && !blastDamage);
+        this.hcIncomingLast = now;
+      }
       if (wasAlive && !u.alive) { this.killer = s.from; this.killR = R; this.killTxt = txt + (ev ? ': ' + ev : ''); }
     }
   }
