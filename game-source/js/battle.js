@@ -2053,7 +2053,7 @@ export class Battle {
       : p;
     const H0 = spectator.air ? 2 : spectator.spec.m.clr + spectator.spec.m.H + .9;
     const focus = new THREE.Vector3(spectator.x, spectator.y + H0, spectator.z);
-    const sniper = this.zoom && !p.air && !this.kc;
+    const sniper = this.zoom && !p.air && !this.kc && !this.localPlayerOut;
     if (this.kc) {
       const K0 = this.kc;
       // follow the wreck if it is still rolling (or a dead aircraft falling)
@@ -2067,12 +2067,14 @@ export class Battle {
       this.cam.position.copy(tp); this.cam.lookAt(tp.clone().add(cf));
       this.cam.fov += (14 - this.cam.fov) * Math.min(1, dt * 10);
     } else {
-      const spectatorDirection = spectator.air === 'plane' && spectator.q ? new THREE.Vector3(0,0,1).applyQuaternion(spectator.q).normalize() : new THREE.Vector3(Math.sin(spectator.hd),0,Math.cos(spectator.hd));
+      // Keep the mouse-controlled camera direction (cf). The spectator target only
+      // changes what the camera follows after the local player is out of vehicles.
+      // Locking the view to the vehicle heading prevents normal orbit movement.
       const dist = spectator.air === 'plane' ? 17 : spectator.air === 'heli' ? 19 : 8 + spectator.spec.m.L * .9;
-      const cp = focus.clone().addScaledVector(spectatorDirection, -dist); cp.y += spectator.air === 'plane' ? 3.5 : 1.4;
+      const cp = focus.clone().addScaledVector(cf, -dist); cp.y += spectator.air === 'plane' ? 3.5 : 1.4;
       cp.y = Math.max(cp.y, hf(cp.x, cp.z) + 1.2);
       this.cam.position.lerp(cp, spectator.air === 'plane' ? Math.min(1, dt * 12) : 1);
-      this.cam.lookAt(this.cam.position.clone().add(spectatorDirection));
+      this.cam.lookAt(this.cam.position.clone().add(cf));
       this.cam.fov += (62 - this.cam.fov) * Math.min(1, dt * 10);
     }
     this.cam.aspect = vw / vh; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
