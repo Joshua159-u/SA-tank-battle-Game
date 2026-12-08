@@ -619,6 +619,25 @@ export class Battle {
   }
   stop() { engineOff(); this.active = false; this.deploySelectionOpen = false; this.awaitingSpawn = false; this.networkMode = false; this.networkSend = null; this.remotePlayer = null; this.pendingAIBotSpawns = []; this.pendingAIBotSpawnTimer = 0; try { document.exitPointerLock(); } catch (_) {} }
 
+  // Enter scope looking exactly along the current barrel. From then on, mouse
+  // movement rotates the turret directly; it never solves toward a target.
+  setZoom(enabled) {
+    const next = !!enabled;
+    const p = this.pl;
+    if (next && !this.zoom && p && p.alive && !p.air && p.v && p.v.muzzle) {
+      p.g.updateMatrixWorld(true);
+      const muzzle = this.K && this.K[' '] && p.v.mgMuzzle ? p.v.mgMuzzle : p.v.muzzle;
+      const q = muzzle.getWorldQuaternion(new THREE.Quaternion());
+      const bore = new THREE.Vector3(0, 0, 1).applyQuaternion(q).normalize();
+      this.ay = Math.atan2(bore.x, bore.z);
+      this.cpn = clamp(Math.atan2(bore.y, Math.hypot(bore.x, bore.z)), -.45, .75);
+      this.aimHullHeading = p.hd;
+    }
+    this.zoom = next;
+    if (!next) this.aimHullHeading = null;
+    this.lastPointerPosition = null;
+  }
+
   // ───────────── input ─────────────
   bindInput() {
     const cvs = this.RN.domElement;
@@ -658,7 +677,7 @@ export class Battle {
       if ('1234'.includes(k) && k.length === 1) { const r = this.pl.select(+k - 1); if (typeof r === 'string') this.say(r); else if (r) this.say('Loading ' + this.pl.ammo[+k - 1].n); }
       if (k === 'g' && this.pl.air === 'plane' && !this.pl.landed) { const pl = this.pl; pl.gearDown = !pl.gearDown; if (pl.v.gear) pl.v.gear.forEach((m) => (m.visible = pl.gearDown)); this.say(pl.gearDown ? 'Landing gear DOWN' : 'Landing gear UP'); }
       if (k === 'n') { const mu = Sound.toggleMute(); this.say(mu ? 'Sound off (N)' : 'Sound on (N)'); }
-      if (k === 'shift' || k === 'z') this.zoom = !this.zoom;
+      if (k === 'shift' || k === 'z') this.setZoom(!this.zoom);
       if (k === 'f') {
         if (this.pl.air && !airService(this.pl)) this.say('Return to your own airfield and land to repair');
         else if (!this.repairing) { if (this.pl.needsRepair() && this.pl.alive) { this.repairing = true; this.repT = 0; this.fHold = null; } else this.say('Nothing to repair'); }
@@ -700,7 +719,7 @@ export class Battle {
       if (this.over) { this.onDeath && this.onDeath(); return; }
       try { cvs.focus({ preventScroll: true }); } catch (_) { try { cvs.focus(); } catch (_) {} }
       if (e.button === 0) this.mouse.l = 1;
-      if (e.button === 2) this.zoom = !this.zoom;
+      if (e.button === 2) this.setZoom(!this.zoom);
       if (e.button === 1) this.K.ctrl = true;
       if (document.pointerLockElement !== cvs) requestLock();
     });
@@ -729,14 +748,30 @@ export class Battle {
         this.lastPointerPosition = null;
       }
       const scale = this.zoom ? .0009 : .0028;
-      this.ay -= dx * scale;
-      const plane = this.pl && this.pl.air === 'plane';
-      this.cpn = clamp(this.cpn - dy * scale, plane ? -1.4 : -.45, plane ? 1.4 : .75);
+      const yawDelta = -dx * scale;
+      const pitchDelta = -dy * scale;
+      this.ay = wrapA(this.ay + yawDelta);
+      const p = this.pl;
+      const plane = p && p.air === 'plane';
+      this.cpn = clamp(this.cpn + pitchDelta, plane ? -1.4 : -.45, plane ? 1.4 : .75);
+
+      // Manual ground-vehicle aim: the same mouse delta is applied directly to
+      // turret traverse and gun elevation. No target point is solved or tracked.
+      if (this.zoom && p && p.alive && !p.air && p.v && p.v.tu && p.v.gp) {
+        const G = p.spec.gun;
+        p.v.tu.rotation.y += yawDelta;
+        const minPitch = Math.max(G.dep[0] * Math.PI / 180, p.minPitch(p.v.tu.rotation.y));
+        const maxPitch = G.dep[1] * Math.PI / 180;
+        p.gpit = clamp(p.gpit + pitchDelta, minPitch, maxPitch);
+        p.v.gp.rotation.x = -p.gpit;
+        p.ty = p.hd + p.v.tu.rotation.y;
+        p.g.updateMatrixWorld(true);
+      }
     });
     addEventListener('wheel', (e) => {
       if (!this.active) return;
       if (this.kc && this.kc.cp) { this.kc.dist = clamp(this.kc.dist * (1 + e.deltaY * .001), 4, 40); return; }
-      if (this.pl && !this.pl.air) this.zoom = e.deltaY < 0;
+      if (this.pl && !this.pl.air) this.setZoom(e.deltaY < 0);
     }, { passive: true });
     document.addEventListener('pointerlockchange', () => {
       this.lastPointerPosition = null;
@@ -2399,6 +2434,14 @@ export class Battle {
     if (this.kc) { this.kc.real += dt; dt *= .25; }
     if (this.protT > 0 && !this.deploySelectionOpen) this.protT -= dt;
     const p = this.pl, K = this.K;
+    if (this.zoom && p && !p.air) {
+      if (Number.isFinite(this.aimHullHeading)) {
+        this.ay = wrapA(this.ay + wrapA(p.hd - this.aimHullHeading));
+      }
+      this.aimHullHeading = p.hd;
+    } else {
+      this.aimHullHeading = null;
+    }
     this.updateRemoteNetworkPlayer(dt);
     this.updateRemoteNetworkAI(dt);
     this.sendLocalNetworkState(dt);
@@ -2470,13 +2513,8 @@ export class Battle {
         && K[' '] && p.mg && p.mg.c > 0 && p.v.mgMuzzle);
       this.aimUsesMG = useMGForAim || !!(p.mgRl > 0 && p.spec.mg?.mount !== 'main');
 
-      // Manual tank aiming is active only while the player deliberately enters
-      // the scope. Looking around in third-person must not steer the turret.
-      if (sniper) {
-        const aimMuzzle = this.aimUsesMG ? p.v.mgMuzzle : p.v.muzzle;
-        // No enemy lock-on or automatic gravity correction: the player aims by mouse.
-        p.aim(this.aimPt, dt, cf, null, aimMuzzle);
-      }
+      // Player turret movement is handled directly by mouse deltas in bindInput().
+      // This block only selects the active weapon for the impact/reload display.
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
       if (K.ctrl) { const s = p.tryFireSec(); if (s) { this.addShell(s); this.say(s.a.n + ' away'); } }
