@@ -920,7 +920,9 @@ export class Battle {
     const muzzleQ = muzzleObject.getWorldQuaternion(new THREE.Quaternion());
     const bore = new THREE.Vector3(0, 0, 1).applyQuaternion(muzzleQ).normalize();
     const vel = bore.multiplyScalar(T.v);
-    const gravity = T.guided ? 0 : T.rocket ? 9.81 * .3 : 9.81;
+    // Direct-fire player rounds are arcade-flat: the sight's zero point is the shot line.
+    // Rockets keep their light drop; AI projectiles retain the normal ballistic arc.
+    const gravity = T.guided || (p.isPlayer && !T.rocket) ? 0 : T.rocket ? 9.81 * .3 : 9.81;
     const maxTime = T.guided ? 9 : 4.5;
     const enemies = this.units.filter((u) => u !== p && u.alive
       && (u.team || 0) !== (p.team || 0));
@@ -1622,7 +1624,11 @@ export class Battle {
           const tg = s.target ? new THREE.Vector3(s.target.x, s.target.y + 1.3, s.target.z) : null;
           if (tg) s.vel.lerp(tg.sub(s.m.position).setLength(T.v), Math.min(1, 2.5 * h));
           if (Math.random() < .3) this.fx.puff(s.m.position, 0xcfcfcf, 1.5, .8, .3);
-        } else s.vel.y -= 9.81 * h * (T.rocket ? .3 : 1);
+        } else if (!(s.from && (s.from.isPlayer || s.from.networkPlayer) && !T.rocket)) {
+          // Player direct-fire rounds fly straight in this arcade mode so the
+          // zero-centred sight and predicted impact stay aligned. AI still drops.
+          s.vel.y -= 9.81 * h * (T.rocket ? .3 : 1);
+        }
         const from = s.m.position.clone(), step = s.vel.clone().multiplyScalar(h), len = step.length(), dir = step.clone().normalize();
         let best = null;
         if (!s.networkVisualOnly) {
