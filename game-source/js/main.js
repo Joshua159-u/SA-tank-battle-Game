@@ -58,7 +58,17 @@ if (!GRAPHICS[graphicsQuality]) graphicsQuality = LOW_POWER_DEVICE ? 'low' : 'hi
 
 S.load(ACTIVE_ACCOUNT.gameState || {});
 setCloudProfileUserId(ACTIVE_ACCOUNT.userId, ACTIVE_ACCOUNT.id);
-initMultiplayer({ userId: ACTIVE_ACCOUNT.userId, playerName: ACTIVE_ACCOUNT.displayName });
+const multiplayer = initMultiplayer({
+  userId: ACTIVE_ACCOUNT.userId,
+  playerName: ACTIVE_ACCOUNT.displayName,
+  createStartPayload: () => ({
+    mapId: battle.mapId || 'bushveld',
+    vehicleName: sel || S.preset.slots.find(Boolean) || S.N.owned[0] || 'Vehicle'
+  }),
+  onStartMatch: enterMultiplayerFreePlay,
+  onMatchMessage: handleMultiplayerMessage,
+  onLeaveMatch: leaveMultiplayerFreePlay
+});
 if (!S.named && S.name === 'Commander') {
   S.name = ACTIVE_ACCOUNT.displayName;
   S.save();
@@ -109,6 +119,13 @@ applyGraphicsQuality(graphicsQuality, false);
  if (location.hash === '#debug') { window.__battle = battle; window.__start = (n) => startBattle(n, { test: true }); window.__match = (n) => { match = { preset: S.N.cur, started: true }; dead.clear(); startBattle(n, {}); }; }
 let mode = 'hangar', sel = null, assign = false, catView = null, treeCat = 'army', treeOpen = false;
 const dead = new Set(); let match = null;
+let mpFreePlayRoot = null;
+let mpFreePlayCanvas = null;
+let mpFreePlayContext = null;
+let mpDriveState = null;
+let mpRemoteState = null;
+let mpDriveKeys = Object.create(null);
+let mpDriveLastBroadcast = 0;
 
 // ───────────── thumbnails (rendered from the real models) ─────────────
 const thumbs = {};
@@ -916,6 +933,232 @@ function startBattle(n, o) {
   battle.start(n, { ...o, rules, playerVehiclesRemaining, camo: curCamo(n), mode: bmode });
   try { RN.domElement.requestPointerLock(); } catch (_) {}
 }
+
+function ensureMultiplayerFreePlayUI() {
+  if (mpFreePlayRoot) return;
+  mpFreePlayRoot = document.createElement('section');
+  mpFreePlayRoot.id = 'mpFreePlayScreen';
+  mpFreePlayRoot.setAttribute('aria-label', 'Multiplayer free-drive area');
+  mpFreePlayRoot.innerHTML =
+    '<canvas id="mpFreePlayCanvas" aria-label="Shared map with both players"></canvas>' +
+    '<div class="mp-freeplay-head">' +
+      '<div><span>SHARED MULTIPLAYER</span><b>FREE DRIVE</b><small id="mpFreeplayMapName">Loading map…</small></div>' +
+      '<div class="mp-freeplay-live"><i></i><span id="mpFreeplayStatus">Connecting to player…</span></div>' +
+    '</div>' +
+    '<div class="mp-freeplay-footer">' +
+      '<div><kbd>W</kbd>/<kbd>S</kbd> Move · <kbd>A</kbd>/<kbd>D</kbd> Turn</div>' +
+      '<small>Explore the same map together</small>' +
+    '</div>';
+  document.body.append(mpFreePlayRoot);
+  mpFreePlayCanvas = mpFreePlayRoot.querySelector('#mpFreePlayCanvas');
+  mpFreePlayContext = mpFreePlayCanvas.getContext('2d');
+}
+
+function enterMultiplayerFreePlay(payload = {}) {
+  if (mode === 'mp-freeplay') return;
+  const mapId = typeof payload.mapId === 'string' && payload.mapId ? payload.mapId : (battle.mapId || 'bushveld');
+  battle.stop();
+  battle.clear();
+  battle.loadMap(mapId);
+
+  const role = payload.role === 'guest' ? 'guest' : 'host';
+  const localSpawn = role === 'guest'
+    ? (ENEMY_SPAWNS[0] || { x: 126, z: 0 })
+    : (SPAWNS[0] || { x: -126, z: 0 });
+  const remoteSpawn = role === 'guest'
+    ? (SPAWNS[0] || { x: -126, z: 0 })
+    : (ENEMY_SPAWNS[0] || { x: 126, z: 0 });
+  const vehicleName = String(sel || S.preset.slots.find(Boolean) || S.N.owned[0] || payload.vehicleName || 'Vehicle').slice(0, 40);
+  const mapName = (MAP_LIST.find((item) => item.id === mapId) || {}).name || mapId;
+
+  mpDriveState = {
+    x: Number(localSpawn.x) || 0,
+    z: Number(localSpawn.z) || 0,
+    heading: role === 'guest' ? -Math.PI / 2 : Math.PI / 2,
+    vehicleName,
+    playerName: ACTIVE_ACCOUNT.displayName
+  };
+  mpRemoteState = {
+    x: Number(remoteSpawn.x) || 0,
+    z: Number(remoteSpawn.z) || 0,
+    heading: role === 'guest' ? Math.PI / 2 : -Math.PI / 2,
+    vehicleName: 'Connecting…',
+    playerName: String(payload.opponentName || 'Other player').slice(0, 30),
+    seen: 0
+  };
+  mpDriveKeys = Object.create(null);
+  mpDriveLastBroadcast = 0;
+
+  ensureMultiplayerFreePlayUI();
+  mpFreePlayRoot.querySelector('#mpFreeplayMapName').textContent = String(mapName).toUpperCase();
+  mpFreePlayRoot.querySelector('#mpFreeplayStatus').textContent = 'Connected to ' + mpRemoteState.playerName;
+  mpFreePlayRoot.hidden = false;
+  mode = 'mp-freeplay';
+  body.className = 'mp-freeplay';
+  $('pause').style.display = 'none';
+  $('over').style.display = 'none';
+  $('deploy').style.display = 'none';
+}
+
+function handleMultiplayerMessage(packet) {
+  if (!packet || typeof packet !== 'object') return;
+  if (packet.type === 'free-drive-position' && mode === 'mp-freeplay') {
+    if (!Number.isFinite(packet.x) || !Number.isFinite(packet.z) || !Number.isFinite(packet.heading)) return;
+    const limit = Math.max(50, MAP_SPAN / 2 - 12);
+    mpRemoteState = {
+      x: Math.max(-limit, Math.min(limit, packet.x)),
+      z: Math.max(-limit, Math.min(limit, packet.z)),
+      heading: packet.heading,
+      vehicleName: String(packet.vehicleName || 'Vehicle').slice(0, 40),
+      playerName: String(packet.playerName || 'Other player').slice(0, 30),
+      seen: performance.now()
+    };
+    const status = mpFreePlayRoot && mpFreePlayRoot.querySelector('#mpFreeplayStatus');
+    if (status) status.textContent = mpRemoteState.playerName + ' is connected';
+    return;
+  }
+  if (packet.type === 'end' && mode === 'mp-freeplay') {
+    leaveMultiplayerFreePlay();
+    return;
+  }
+}
+
+function leaveMultiplayerFreePlay() {
+  if (mode !== 'mp-freeplay') return;
+  mpDriveKeys = Object.create(null);
+  mpDriveState = null;
+  mpRemoteState = null;
+  if (mpFreePlayRoot) mpFreePlayRoot.hidden = true;
+  battle.stop();
+  battle.clear();
+  mode = 'hangar';
+  body.className = 'hangar';
+  display(sel || S.preset.slots.find(Boolean) || S.N.owned[0]);
+}
+
+function drawFreeDrivePlayer(ctx, state, mapLeft, mapTop, mapSize, mapSpan, isLocal, now) {
+  const x = mapLeft + ((state.x / mapSpan) + 0.5) * mapSize;
+  const y = mapTop + ((state.z / mapSpan) + 0.5) * mapSize;
+  const color = isLocal ? '#8de28b' : '#78c6ff';
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-state.heading);
+  ctx.shadowColor = '#000';
+  ctx.shadowBlur = 9;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#101820';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, 17);
+  ctx.lineTo(-12, -10);
+  ctx.lineTo(0, -5);
+  ctx.lineTo(12, -10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = '700 12px Segoe UI, sans-serif';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#111820';
+  ctx.strokeText(state.playerName, x, y - 25);
+  ctx.fillStyle = '#f3f6f8';
+  ctx.fillText(state.playerName, x, y - 25);
+  ctx.font = '10px Segoe UI, sans-serif';
+  ctx.strokeText(state.vehicleName, x, y - 12);
+  ctx.fillStyle = '#c7d2dc';
+  ctx.fillText(state.vehicleName, x, y - 12);
+  ctx.restore();
+}
+
+function updateMultiplayerFreePlay(dt, now) {
+  if (!mpDriveState || !mpFreePlayCanvas || !mpFreePlayContext) return;
+  const delta = Math.min(0.05, Math.max(0, dt));
+  const turn = (mpDriveKeys.d || mpDriveKeys.arrowright ? 1 : 0) - (mpDriveKeys.a || mpDriveKeys.arrowleft ? 1 : 0);
+  const direction = (mpDriveKeys.w || mpDriveKeys.arrowup ? 1 : 0) - (mpDriveKeys.s || mpDriveKeys.arrowdown ? 1 : 0);
+  mpDriveState.heading += turn * 2.1 * delta;
+  const speed = 42;
+  mpDriveState.x += Math.sin(mpDriveState.heading) * direction * speed * delta;
+  mpDriveState.z += Math.cos(mpDriveState.heading) * direction * speed * delta;
+  const limit = Math.max(50, MAP_SPAN / 2 - 12);
+  mpDriveState.x = Math.max(-limit, Math.min(limit, mpDriveState.x));
+  mpDriveState.z = Math.max(-limit, Math.min(limit, mpDriveState.z));
+
+  const rect = mpFreePlayCanvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelWidth = Math.max(1, Math.round(rect.width * dpr));
+  const pixelHeight = Math.max(1, Math.round(rect.height * dpr));
+  if (mpFreePlayCanvas.width !== pixelWidth || mpFreePlayCanvas.height !== pixelHeight) {
+    mpFreePlayCanvas.width = pixelWidth;
+    mpFreePlayCanvas.height = pixelHeight;
+  }
+  const ctx = mpFreePlayContext;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const width = rect.width;
+  const height = rect.height;
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = '#101820';
+  ctx.fillRect(0, 0, width, height);
+
+  const mapSize = Math.max(120, Math.min(width - 36, height - 170));
+  const mapLeft = (width - mapSize) / 2;
+  const mapTop = (height - mapSize) / 2 + 8;
+  if (battle.mapImg) {
+    ctx.drawImage(battle.mapImg, mapLeft, mapTop, mapSize, mapSize);
+  } else {
+    ctx.fillStyle = '#35463b';
+    ctx.fillRect(mapLeft, mapTop, mapSize, mapSize);
+  }
+  ctx.fillStyle = 'rgba(5, 12, 17, .18)';
+  ctx.fillRect(mapLeft, mapTop, mapSize, mapSize);
+  ctx.strokeStyle = 'rgba(230, 240, 245, .7)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(mapLeft, mapTop, mapSize, mapSize);
+
+  const span = Math.max(1, MAP_SPAN);
+  if (mpRemoteState) drawFreeDrivePlayer(ctx, mpRemoteState, mapLeft, mapTop, mapSize, span, false, now);
+  drawFreeDrivePlayer(ctx, mpDriveState, mapLeft, mapTop, mapSize, span, true, now);
+
+  ctx.fillStyle = 'rgba(8, 14, 20, .85)';
+  ctx.font = '700 12px Segoe UI, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('N', mapLeft + 12, mapTop + 20);
+  ctx.beginPath();
+  ctx.moveTo(mapLeft + 17, mapTop + 25);
+  ctx.lineTo(mapLeft + 12, mapTop + 34);
+  ctx.lineTo(mapLeft + 22, mapTop + 34);
+  ctx.closePath();
+  ctx.fill();
+
+  if (now - mpDriveLastBroadcast > 180) {
+    mpDriveLastBroadcast = now;
+    multiplayer.sendMatchMessage({
+      type: 'free-drive-position',
+      x: mpDriveState.x,
+      z: mpDriveState.z,
+      heading: mpDriveState.heading,
+      vehicleName: mpDriveState.vehicleName,
+      playerName: mpDriveState.playerName
+    }).catch((error) => console.warn('Multiplayer position update:', error));
+  }
+}
+
+addEventListener('keydown', (event) => {
+  if (mode !== 'mp-freeplay') return;
+  const key = event.key.toLowerCase();
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+    event.preventDefault();
+    mpDriveKeys[key] = true;
+  }
+});
+addEventListener('keyup', (event) => {
+  if (mode !== 'mp-freeplay') return;
+  mpDriveKeys[event.key.toLowerCase()] = false;
+});
+addEventListener('blur', () => { mpDriveKeys = Object.create(null); });
+
 battle.onDeath = () => {
   if (battle.test) { $('over').style.display = 'none'; return toHangar(); }
   dead.add(battle.pl.name);
@@ -959,6 +1202,7 @@ function loop(t) {
   }
   const dt = Math.min(.05, (t - last) / 1000); last = t;
   if (mode === 'battle') battle.frame(dt, VW, VH);
+  else if (mode === 'mp-freeplay') updateMultiplayerFreePlay(dt, t);
   else if (mode === 'deploy') {
     updateDeployCamera(dt);
     RN.setViewport(0, 0, VW, VH);
