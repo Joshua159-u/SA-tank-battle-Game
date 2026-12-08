@@ -619,8 +619,8 @@ export class Battle {
   }
   stop() { engineOff(); this.active = false; this.deploySelectionOpen = false; this.awaitingSpawn = false; this.networkMode = false; this.networkSend = null; this.remotePlayer = null; this.pendingAIBotSpawns = []; this.pendingAIBotSpawnTimer = 0; try { document.exitPointerLock(); } catch (_) {} }
 
-  // Enter scope looking exactly along the current barrel. From then on, mouse
-  // movement rotates the turret directly; it never solves toward a target.
+  // Enter scope along the current barrel. Mouse input sets a manual turret
+  // target; the turret itself slews toward it at a limited mechanical speed.
   setZoom(enabled) {
     const next = !!enabled;
     const p = this.pl;
@@ -634,9 +634,19 @@ export class Battle {
       const gunMax = p.spec.gun.dep[1] * Math.PI / 180;
       this.cpn = clamp(Math.atan2(bore.y, Math.hypot(bore.x, bore.z)), gunMin, gunMax);
       this.aimHullHeading = p.hd;
+      this.manualTurretYawTarget = p.v.tu.rotation.y;
+      this.manualGunPitchTarget = p.gpit;
+      this.manualTurretYawVelocity = 0;
+      this.manualGunPitchVelocity = 0;
     }
     this.zoom = next;
-    if (!next) this.aimHullHeading = null;
+    if (!next) {
+      this.aimHullHeading = null;
+      this.manualTurretYawTarget = null;
+      this.manualGunPitchTarget = null;
+      this.manualTurretYawVelocity = 0;
+      this.manualGunPitchVelocity = 0;
+    }
     this.lastPointerPosition = null;
   }
 
@@ -763,17 +773,18 @@ export class Battle {
         : plane ? 1.4 : .75;
       this.cpn = clamp(this.cpn + pitchDelta, aimPitchMin, aimPitchMax);
 
-      // Manual ground-vehicle aim: the same mouse delta is applied directly to
-      // turret traverse and gun elevation. No target point is solved or tracked.
+      // Store the player's requested angles. The frame loop moves the turret
+      // toward these angles with traverse/elevation speed and acceleration limits.
       if (this.zoom && p && p.alive && !p.air && p.v && p.v.tu && p.v.gp) {
         const G = p.spec.gun;
-        p.v.tu.rotation.y += yawDelta;
-        const minPitch = Math.max(G.dep[0] * Math.PI / 180, p.minPitch(p.v.tu.rotation.y));
+        const currentYawTarget = Number.isFinite(this.manualTurretYawTarget)
+          ? this.manualTurretYawTarget : p.v.tu.rotation.y;
+        const currentPitchTarget = Number.isFinite(this.manualGunPitchTarget)
+          ? this.manualGunPitchTarget : p.gpit;
+        this.manualTurretYawTarget = wrapA(currentYawTarget + yawDelta);
+        const minPitch = Math.max(G.dep[0] * Math.PI / 180, p.minPitch(this.manualTurretYawTarget));
         const maxPitch = G.dep[1] * Math.PI / 180;
-        p.gpit = clamp(p.gpit + pitchDelta, minPitch, maxPitch);
-        p.v.gp.rotation.x = -p.gpit;
-        p.ty = p.hd + p.v.tu.rotation.y;
-        p.g.updateMatrixWorld(true);
+        this.manualGunPitchTarget = clamp(currentPitchTarget + pitchDelta, minPitch, maxPitch);
       }
     });
     addEventListener('wheel', (e) => {
@@ -2476,6 +2487,61 @@ export class Battle {
       }
       for (const u of this.units) if (u !== p && !u.networkPlayer) { const ai = this.aiStep(u, dt); u.drive(dt, ai, world); u.tick(dt); }
     }
+
+    // Player-controlled turret mechanics: follow only the manually selected
+    // mouse angles. A damped, speed-limited response prevents instant snapping.
+    if (this.zoom && p.alive && !p.air && p.v && p.v.tu && p.v.gp) {
+      const G = p.spec.gun;
+      if (!Number.isFinite(this.manualTurretYawTarget)) this.manualTurretYawTarget = p.v.tu.rotation.y;
+      if (!Number.isFinite(this.manualGunPitchTarget)) this.manualGunPitchTarget = p.gpit;
+
+      const crewFactor = p.station('Gunner') ? 1 : .5;
+      const maxYawSpeed = Math.max(5, Number(p.spec.trav) || 18)
+        * Math.PI / 180 * p.travMul() * crewFactor;
+      const maxYawAccel = Math.max(25 * Math.PI / 180, maxYawSpeed * 7);
+      const yawError = wrapA(this.manualTurretYawTarget - p.v.tu.rotation.y);
+      const yawVelocity = Number(this.manualTurretYawVelocity) || 0;
+      const yawAccel = clamp(yawError * 25 - yawVelocity * 10, -maxYawAccel, maxYawAccel);
+      this.manualTurretYawVelocity = clamp(
+        yawVelocity + yawAccel * dt, -maxYawSpeed, maxYawSpeed
+      );
+      const yawStep = this.manualTurretYawVelocity * dt;
+      if (Math.abs(yawStep) >= Math.abs(yawError)) {
+        p.v.tu.rotation.y = this.manualTurretYawTarget;
+        this.manualTurretYawVelocity = 0;
+      } else {
+        p.v.tu.rotation.y += yawStep;
+      }
+
+      p.g.updateMatrixWorld(true);
+      const minPitch = Math.max(
+        G.dep[0] * Math.PI / 180,
+        p.minPitch(p.v.tu.rotation.y)
+      );
+      const maxPitch = G.dep[1] * Math.PI / 180;
+      this.manualGunPitchTarget = clamp(this.manualGunPitchTarget, minPitch, maxPitch);
+      const pitchError = this.manualGunPitchTarget - p.gpit;
+      const maxPitchSpeed = Math.max(4, Math.min(10, (Number(p.spec.trav) || 18) * .32))
+        * Math.PI / 180 * crewFactor;
+      const maxPitchAccel = Math.max(18 * Math.PI / 180, maxPitchSpeed * 7);
+      const pitchVelocity = Number(this.manualGunPitchVelocity) || 0;
+      const pitchAccel = clamp(pitchError * 25 - pitchVelocity * 10, -maxPitchAccel, maxPitchAccel);
+      this.manualGunPitchVelocity = clamp(
+        pitchVelocity + pitchAccel * dt, -maxPitchSpeed, maxPitchSpeed
+      );
+      const pitchStep = this.manualGunPitchVelocity * dt;
+      if (Math.abs(pitchStep) >= Math.abs(pitchError)) {
+        p.gpit = this.manualGunPitchTarget;
+        this.manualGunPitchVelocity = 0;
+      } else {
+        p.gpit += pitchStep;
+      }
+
+      p.v.gp.rotation.x = -p.gpit;
+      p.ty = p.hd + p.v.tu.rotation.y;
+      p.g.updateMatrixWorld(true);
+    }
+
     if (this.rules === 'realistic' && this.mode === 'ground') this.battleTime += dt;
     this.plVel.set(p.x - this.prevP.x, p.y - this.prevP.y, p.z - this.prevP.z).multiplyScalar(1 / Math.max(dt, 1e-3)); this.prevP.set(p.x, p.y, p.z);
 
