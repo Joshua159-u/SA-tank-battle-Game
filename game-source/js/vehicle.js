@@ -384,6 +384,42 @@ export class Unit {
       && centreDirection.lengthSq() > 1e-8;
     const worldAimDir = hasCentreDirection ? centreDirection.clone().normalize() : null;
 
+    // For the human player's centre sight, solve both turret axes in their
+    // actual parent coordinate frames. This avoids the small elevation/yaw
+    // error caused by approximating hull pitch and roll with Euler angles.
+    if (worldAimDir) {
+      const turretParent = tu.parent;
+      turretParent.updateMatrixWorld(true);
+      const parentWorldQ = turretParent.getWorldQuaternion(new THREE.Quaternion());
+      const parentLocalAim = worldAimDir.clone().applyQuaternion(parentWorldQ.invert()).normalize();
+      const wantedYaw = Math.atan2(parentLocalAim.x, parentLocalAim.z);
+      const yawRate = (this.air === 'heli'
+        ? Math.max(60, S.trav)
+        : Math.max(24, S.trav * 2)) * Math.PI / 180
+        * this.travMul() * (this.station('Gunner') ? 1 : .5);
+      tu.rotation.y += clamp(wrapA(wantedYaw - tu.rotation.y), -yawRate * dt, yawRate * dt);
+      this.g.updateMatrixWorld(true);
+
+      const turretWorldQ = tu.getWorldQuaternion(new THREE.Quaternion());
+      const aimInTurret = worldAimDir.clone().applyQuaternion(turretWorldQ.invert()).normalize();
+      const wantedPitch = Math.atan2(aimInTurret.y, Math.hypot(aimInTurret.x, aimInTurret.z));
+      const rel = tu.rotation.y;
+      const lowestAllowed = this.air === 'heli' ? lo : Math.max(lo, this.minPitch(rel));
+      const desiredPitch = clamp(wantedPitch, lowestAllowed, hi);
+      const pitchRate = this.air === 'heli' ? 2.5 : 2.2;
+      this.gpit += clamp(desiredPitch - this.gpit, -pitchRate * dt, pitchRate * dt);
+      this.v.gp.rotation.x = -this.gpit;
+      this.ty = this.hd + tu.rotation.y;
+
+      // Measure the real bore direction after the transforms and articulation.
+      // The green sight ring therefore reports actual alignment, not an estimate.
+      this.g.updateMatrixWorld(true);
+      const boreWorldQ = this.v.muzzle.getWorldQuaternion(new THREE.Quaternion());
+      const boreDirection = new THREE.Vector3(0, 0, 1).applyQuaternion(boreWorldQ).normalize();
+      this.aimErr = Math.acos(clamp(boreDirection.dot(worldAimDir), -1, 1));
+      return;
+    }
+
     const muzzlePos = this.v.muzzle.getWorldPosition(new THREE.Vector3());
     const targetDir = worldAimDir || pt.clone().sub(muzzlePos).normalize();
     const want = Math.atan2(targetDir.x, targetDir.z);
