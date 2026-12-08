@@ -2464,25 +2464,18 @@ export class Battle {
     const ah = this.rayWorld(this.cam.position.clone(), cf, 2800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
-      // The player gun follows the camera centre line, not the first nearby surface hit.
-      if (!p.air || p.air === 'heli') {
-        // Keep the player's chosen aim point, then compensate for the round's
-        // drop so the predicted green impact marker moves toward the white marker.
-        // SPACE fires the coaxial MG. Aim with its own muzzle and velocity,
-        // rather than the selected main-gun round's trajectory.
-        const useMGForAim = !!(!this.mouse.l && K[' '] && p.air !== 'plane'
-          && p.spec.mg?.mount !== 'main' && p.mg && p.mg.c > 0 && p.v.mgMuzzle);
+      // Manual tank aiming is active only while the player deliberately enters
+      // the scope. Looking around in third-person must not steer the turret.
+      if (sniper) {
+        // SPACE fires the coaxial MG. Use its own muzzle for the impact preview,
+        // but leave gravity correction to the player (no automatic ballistic aim).
+        const useMGForAim = !!(!this.mouse.l && K[' '] && p.spec.mg?.mount !== 'main'
+          && p.mg && p.mg.c > 0 && p.v.mgMuzzle);
         this.aimUsesMG = useMGForAim;
-        const aimAmmo = useMGForAim ? p.mg : (p.curAmmo ? p.curAmmo() : p.ammo[p.loaded]);
-        const aimShell = aimAmmo && SHELL[aimAmmo.t];
         const aimMuzzle = useMGForAim ? p.v.mgMuzzle : p.v.muzzle;
-        const aimGravity = !aimShell || aimShell.guided || aimShell.mortar
-          ? 0
-          : aimShell.rocket ? 9.81 * .3 : 9.81;
-        const ballistic = aimShell && aimGravity > 0 && ah.hit
-          ? { target: this.aimPt, speed: aimShell.v, gravity: aimGravity }
-          : null;
-        p.aim(this.aimPt, dt, cf, ballistic, aimMuzzle);
+        p.aim(this.aimPt, dt, cf, null, aimMuzzle);
+      } else {
+        this.aimUsesMG = false;
       }
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
@@ -2761,8 +2754,24 @@ export class Battle {
         this.aimPreview = this.predictPlayerImpact(!!this.aimUsesMG);
       }
 
-      // The white selected-point circle is intentionally removed.
-      // Keep one marker only: the actual predicted impact point.
+      // Outside scope/aim mode, restore the white sight-point circle.
+      // In manual scope mode, leave only the green/yellow impact marker.
+      if (!sniper) {
+        const targetMarker = this.aimPt ? proj(this.aimPt) : null;
+        if (targetMarker && Number.isFinite(targetMarker[0]) && Number.isFinite(targetMarker[1])) {
+          const tx = Math.round(targetMarker[0]), ty = Math.round(targetMarker[1]);
+          o.strokeStyle = 'rgba(255,255,255,.98)';
+          o.lineWidth = 2;
+          o.beginPath(); o.arc(tx, ty, 12, 0, 6.3); o.stroke();
+          o.beginPath();
+          o.moveTo(tx - 16, ty); o.lineTo(tx - 9, ty);
+          o.moveTo(tx + 9, ty); o.lineTo(tx + 16, ty);
+          o.moveTo(tx, ty - 16); o.lineTo(tx, ty - 9);
+          o.moveTo(tx, ty + 9); o.lineTo(tx, ty + 16);
+          o.stroke();
+        }
+      }
+
       const impactMarker = this.aimPreview ? proj(this.aimPreview) : null;
       if (impactMarker && Number.isFinite(impactMarker[0]) && Number.isFinite(impactMarker[1])) {
         const ix = Math.round(impactMarker[0]), iy = Math.round(impactMarker[1]);
