@@ -188,7 +188,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
         }
         return;
       }
-      if (payload.type === 'end' || payload.type === 'battle-end') {
+      if (payload.type === 'battle-end' || payload.type === 'end') {
         matchStarted = false;
         void resetGuestReady().catch((error) => console.warn('Could not reset multiplayer Ready state:', error));
         renderLobby();
@@ -321,7 +321,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     lobby = data.lobby || null;
     await ensureMatchChannel();
     renderLobby();
-    if (previousId && !lobby) notify('The lobby has been closed.', 'info');
+    if (previousId && !lobby) {
+      onMatchMessage?.({ type: 'battle-player-left', reason: 'The other player left the lobby.' });
+      notify('The lobby has been closed.', 'info');
+    }
   }
 
   async function refreshAll(showNew = false) {
@@ -416,7 +419,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
       }
       if (action === 'leave-lobby') {
         if (matchStarted && matchChannelReady) {
-          await sendMatchMessage({ type: 'end', reason: 'The other player left the lobby.' }).catch(() => {});
+          await sendMatchMessage({ type: 'battle-player-left', role: userId, reason: 'The other player left the lobby.' }).catch(() => {});
         }
         await call('leave_lobby', { lobby_id: lobby.id });
         lobby = null;
@@ -508,12 +511,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
   });
 
   function endMatch() {
-    const wasStarted = matchStarted;
     matchStarted = false;
-    if (wasStarted && lobby?.id && matchChannelReady) {
-      void sendMatchMessage({ type: 'end', reason: 'The other player left the battle.' })
-        .catch((error) => console.warn('Could not notify the other player that the battle ended:', error));
-    }
     void resetGuestReady().catch((error) => console.warn('Could not reset multiplayer Ready state:', error));
     renderLobby();
   }
