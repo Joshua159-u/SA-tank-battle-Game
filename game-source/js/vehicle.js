@@ -383,6 +383,7 @@ export class Unit {
       && Number.isFinite(centreDirection.z)
       && centreDirection.lengthSq() > 1e-8;
     const worldAimDir = hasCentreDirection ? centreDirection.clone().normalize() : null;
+    const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
 
     // For the human player's centre sight, solve both turret axes in their
     // actual parent coordinate frames. This avoids the small elevation/yaw
@@ -428,7 +429,6 @@ export class Unit {
     tu.rotation.y = this.ty - this.hd;
     this.g.updateMatrixWorld(true);
 
-    const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
 
     if (this.air === 'heli') {
       // Convert the centre sight direction into the gun mount's local space.
