@@ -176,6 +176,7 @@ export class Battle {
       });
       this.remotePlayer.networkPlayer = true;
       this.remotePlayer.networkHealth = 100;
+      this.remotePlayer.networkSpawnShield = 5;
       this.remotePlayer.networkId = 'player-' + opponentRole;
       this.remotePlayer.displayName = this.networkOpponentName;
       if (this.remotePlayer.air === 'plane') {
@@ -1393,6 +1394,7 @@ export class Battle {
         this.remotePlayer.networkHealth = clamp(packet.health, 0, 100);
         this.networkOpponentHealth = this.remotePlayer.networkHealth;
       }
+      if (Number.isFinite(packet.spawnShield)) this.remotePlayer.networkSpawnShield = clamp(packet.spawnShield, 0, 5);
       this.remotePlayer.networkTarget = {
         x: packet.x, y: packet.y, z: packet.z,
         heading: packet.heading,
@@ -1455,7 +1457,7 @@ export class Battle {
       x: p.x, y: p.y, z: p.z, heading: p.hd,
       pitch: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').x : 0) : p.g.rotation.x,
       roll: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').z : 0) : p.g.rotation.z,
-      speed: p.spd || 0, alive: !!p.alive, health: Number.isFinite(p.networkHealth) ? p.networkHealth : 100, quaternion
+      speed: p.spd || 0, alive: !!p.alive, health: Number.isFinite(p.networkHealth) ? p.networkHealth : 100, spawnShield: Math.max(0, this.protT || 0), quaternion
     });
   }
   updateRemoteNetworkPlayer(dt) {
@@ -1487,6 +1489,10 @@ export class Battle {
   }
   sendNetworkPlayerDamage(target, ammo) {
     if (!this.networkMode || target !== this.remotePlayer || !target?.networkPlayer) return;
+    if (Number(target.networkSpawnShield) > 0) {
+      this.say('OPPONENT SPAWN SHIELD ACTIVE', 1.0);
+      return;
+    }
     const shell = SHELL[ammo?.t] || SHELL.MG;
     // Arcade-only hit points: each normal projectile collision costs a fixed amount.
     // This is deliberately separate from the single-player module/penetration simulation.
