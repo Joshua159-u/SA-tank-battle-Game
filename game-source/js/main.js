@@ -1297,6 +1297,7 @@ function enterMultiplayerBattle(payload = {}) {
 function leaveMultiplayerBattle() {
   if (!battle.networkMode || (mode !== 'battle' && mode !== 'deploy')) return;
   bank();
+  battle.sendNetworkPacket({ type: 'battle-player-left', role: battle.networkRole, playerName: ACTIVE_ACCOUNT.displayName });
   multiplayer.endMatch();
   battle.stop();
   battle.clear();
@@ -1318,6 +1319,7 @@ function handleMultiplayerMessage(packet) {
   if (!packet || typeof packet !== 'object') return;
   if (mode === 'battle' && battle.networkMode) {
     battle.receiveMultiplayerPacket(packet);
+    if (packet.type === 'battle-end') multiplayer.endMatch();
     return;
   }
   if (packet.type === 'end' && mode === 'mp-freeplay') {
@@ -1382,11 +1384,16 @@ battle.onDeath = () => {
       openDeploy();
       return;
     }
-    battle.sendNetworkPacket({ type: 'battle-end', reason: ACTIVE_ACCOUNT.displayName + ' has run out of vehicles.' });
-    multiplayer.endMatch();
-    battle.result = 'DEFEAT';
-    battle.endReason = 'You have run out of vehicles.';
-    battle.showOver(true);
+    battle.localPlayerOut = true;
+    battle.over = false;
+    battle.deploySelectionOpen = false;
+    battle.awaitingSpawn = false;
+    $('over').style.display = 'none';
+    battle.sendNetworkPacket({ type: 'battle-player-out', role: battle.networkRole, playerName: ACTIVE_ACCOUNT.displayName });
+    if (battle.networkOpponentOut || battle.networkOpponentLeft) {
+      battle.finishBattle('BATTLE COMPLETE', battle.networkOpponentLeft ? 'The other player left. The battle is complete.' : 'Both players have run out of vehicles.');
+      multiplayer.endMatch();
+    } else battle.say('OUT OF VEHICLES · WAITING FOR THE OTHER PLAYER', 5, true);
     return;
   }
   if (battle.test) { $('over').style.display = 'none'; return toHangar(); }
@@ -1408,7 +1415,6 @@ $('oHangar').onclick = () => {
 
 function toHangar() {
   if (battle.networkMode) {
-    battle.sendNetworkPacket({ type: 'battle-end', reason: 'The player returned to the hangar.' });
     leaveMultiplayerBattle();
     return;
   }
