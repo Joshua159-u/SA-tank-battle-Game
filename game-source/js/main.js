@@ -207,8 +207,9 @@ function fallbackThumb(n) {
   return c.toDataURL('image/png');
 }
 
-function thumb(n) {
-  if (thumbs[n]) return thumbs[n];
+const thumbJobs = new Set();
+const thumbReady = new Set();
+function renderVehicleThumb(n) {
   let v = null;
   try {
     if (!TR) {
@@ -219,7 +220,6 @@ function thumb(n) {
       const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(-3, 5, 4); TS.add(d);
       TC = new THREE.PerspectiveCamera(30, 2, .1, 200);
     }
-    // Build inside the try: a bad preview must not leave the tree without a tile image.
     v = buildVehicle(n, 0);
     if (v.spec?.plane && Number.isFinite(v.root.userData.restPitch)) {
       v.root.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -v.root.userData.restPitch);
@@ -230,14 +230,35 @@ function thumb(n) {
     TC.position.set(center.x - size * .95, center.y + size * .35, center.z + size * .95); TC.lookAt(center);
     TR.render(TS, TC);
     thumbs[n] = TR.domElement.toDataURL();
+    thumbReady.add(n);
+    document.querySelectorAll('img[data-vehicle-thumb]').forEach((img) => {
+      if (img.dataset.vehicleThumb === n) img.src = thumbs[n];
+    });
     return thumbs[n];
   } catch (err) {
     console.warn('Vehicle thumbnail failed for ' + n + '; using a canvas fallback.', err);
     thumbs[n] = fallbackThumb(n);
+    thumbReady.add(n);
     return thumbs[n];
   } finally {
     if (v?.root?.parent === TS) TS.remove(v.root);
   }
+}
+
+function thumb(n) {
+  if (!thumbs[n]) thumbs[n] = fallbackThumb(n);
+  // The deploy list must respond immediately. Build detailed 3D thumbnails only
+  // while the player is in the hangar and the browser has idle time available.
+  if (!thumbReady.has(n) && mode === 'hangar' && !thumbJobs.has(n)) {
+    thumbJobs.add(n);
+    const render = () => {
+      if (mode !== 'hangar') { thumbJobs.delete(n); return; }
+      try { renderVehicleThumb(n); } finally { thumbJobs.delete(n); }
+    };
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(render, { timeout: 1800 });
+    else window.setTimeout(render, 350);
+  }
+  return thumbs[n];
 }
 
 // ───────────── modal helpers ─────────────
@@ -273,6 +294,15 @@ Damage is remembered: a damaged track or wheel breaks with the next hit. The bot
 
 // ───────────── hangar UI ─────────────
 function curCamo(n) { return S.N.camo[n] || 0; }
+
+const deployMapPreviewCache = new Map();
+function cachedDeployMapPreview(id, px, showAirfield = false) {
+  const key = String(id) + ':' + String(px) + ':' + (showAirfield ? 'airfield' : 'ground');
+  if (!deployMapPreviewCache.has(key)) {
+    deployMapPreviewCache.set(key, mapPreview(id, px, showAirfield));
+  }
+  return deployMapPreviewCache.get(key);
+}
 function display(n) {
   if (!VEH[n]) return;
   sel = n; hangar.camo = curCamo(n);
@@ -388,7 +418,7 @@ function renderSlots() {
     const n = p.slots[i];
     if (!n) { h += '<div class="slot empty' + (assign ? ' assign' : '') + '" data-s="' + i + '">Empty slot</div>'; continue; }
     const V = VEH[n];
-    h += '<div class="slot' + (n === sel ? ' on' : '') + (assign ? ' assign' : '') + '" data-s="' + i + '"><img src="' + thumb(n) + '"><div class="sn">' + n + '</div><div class="sb">' + brStr(V.br) + '</div><div class="sr">' + RANKS[V.rank] + ' · ' + (V.heli ? 'Heli' : V.plane ? 'Air' : V.type.split(' ').slice(-1)[0]) + '</div><button class="sx" data-x="' + i + '" title="Remove">✖</button></div>';
+    h += '<div class="slot' + (n === sel ? ' on' : '') + (assign ? ' assign' : '') + '" data-s="' + i + '"><img data-vehicle-thumb="' + n + '" src="' + thumb(n) + '"><div class="sn">' + n + '</div><div class="sb">' + brStr(V.br) + '</div><div class="sr">' + RANKS[V.rank] + ' · ' + (V.heli ? 'Heli' : V.plane ? 'Air' : V.type.split(' ').slice(-1)[0]) + '</div><button class="sx" data-x="' + i + '" title="Remove">✖</button></div>';
   }
   const pr = S.slotPrice();
   if (N.slots < MAX_SLOTS && pr != null) h += '<div class="slot buy" data-buy="1"><b>🔒 Crew slot</b>' + fmt(pr) + ' SL</div>';
@@ -726,7 +756,7 @@ function beginMapIntro() {
     $('mapIntroStatus').textContent = 'LOADING ' + (selectedMap ? selectedMap.name.toUpperCase() : 'BATTLEFIELD') + ' · PREPARING WORLD';
     $('mapIntroFill').style.animation = 'mapIntroSweep 1.25s ease-in-out infinite';
     const planeInTankBattle = !!VEH[dSel].plane && match && match.rules === 'realistic';
-    const preview = mapPreview(dMap, 320, planeInTankBattle);
+    const preview = cachedDeployMapPreview(dMap, 320, planeInTankBattle);
     deployCameraWide = planeInTankBattle;
     deployCameraView = preview._mapView || { centerX: 0, centerZ: 0, span: MAP_SPAN };
     const previewCtx = $('mapIntroMap').getContext('2d');
@@ -783,7 +813,7 @@ function openDeploy() {
   renderDeploy();
 }
 function renderDeploy() {
-  $('dSlots').innerHTML = S.preset.slots.filter(Boolean).map((n) => '<div class="slot' + (n === dSel ? ' on' : '') + (dead.has(n) ? ' dead' : '') + '" data-d="' + n + '"><img src="' + thumb(n) + '"><div class="sn">' + n + '</div><div class="sb">' + brStr(VEH[n].br) + '</div><div class="sr">' + (dead.has(n) ? 'Destroyed' : RANKS[VEH[n].rank]) + '</div></div>').join('');
+  $('dSlots').innerHTML = S.preset.slots.filter(Boolean).map((n) => '<div class="slot' + (n === dSel ? ' on' : '') + (dead.has(n) ? ' dead' : '') + '" data-d="' + n + '"><img data-vehicle-thumb="' + n + '" src="' + thumb(n) + '"><div class="sn">' + n + '</div><div class="sb">' + brStr(VEH[n].br) + '</div><div class="sr">' + (dead.has(n) ? 'Destroyed' : RANKS[VEH[n].rank]) + '</div></div>').join('');
   const V = VEH[dSel], N = S.N; N.load = N.load || {};
   const list = V.gun.ammo.concat(V.sec ? [{ n: V.sec.name, c: V.sec.c }] : []);
   const ld = N.load[dSel] = N.load[dSel] && N.load[dSel].length === list.length ? N.load[dSel] : list.map((a) => a.c);
@@ -820,7 +850,7 @@ function renderDeploy() {
   const mapCanvas = $('dMap'), g = mapCanvas.getContext('2d');
   const planeInTankBattle = !!V.plane && match && match.rules === 'realistic';
   if (planeInTankBattle) {
-    const overview = mapPreview(dMap, mapCanvas.width, true);
+    const overview = cachedDeployMapPreview(dMap, 320, true);
     mapCanvas._mapView = overview._mapView;
     deployCameraView = overview._mapView;
     deployCameraWide = true;
@@ -1068,6 +1098,9 @@ $('dGo').onclick = () => {
       role: battle.networkRole,
       playerName: ACTIVE_ACCOUNT.displayName,
       vehicleName: p.name,
+      camo: p.camo,
+      turretYaw: p.v && p.v.tu ? p.v.tu.rotation.y : null,
+      barrelPitch: p.v && p.v.gp ? p.v.gp.rotation.x : null,
       x: p.x, y: p.y, z: p.z, heading: p.hd,
       pitch: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').x : 0) : p.g.rotation.x,
       roll: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').z : 0) : p.g.rotation.z,
