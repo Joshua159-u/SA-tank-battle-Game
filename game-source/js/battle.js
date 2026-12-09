@@ -2602,7 +2602,8 @@ export class Battle {
             this.repairing = false;
             this.repairStartHold = null;
             this.resetRepairPlan();
-            this.say('Repairs complete', 1.8, true);
+            // Keep the just-repaired part's name visible, including on the last repair.
+            this.say(repaired || 'Repairs complete', 1.8, true);
           }
         }
       }
