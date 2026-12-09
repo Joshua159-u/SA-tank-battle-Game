@@ -84,6 +84,16 @@ export class Unit {
   mods(k) { return this.v.modules.filter((m) => m.kind === k); }
   ok(k) { const l = this.mods(k); return !l.length || l.some((m) => m.hp > 0); }
   crewAlive() { return this.v.modules.filter((m) => m.kind === 'crew' && m.hp > 0); }
+  isCrewSwitching(role) {
+    const assigned = this.v.modules.filter((m) => m.kind === 'crew' && m.role === role);
+    if (!assigned.length || assigned.some((m) => m.hp > 0)) return false;
+    if (!this.replacementCrew(role)) return false;
+    return this.time - (this.deadT[role] || 0) < 10;
+  }
+  getCrewSwitchingRoles() {
+    return [...new Set(this.v.modules.filter((m) => m.kind === 'crew').map((m) => m.role))]
+      .filter((role) => this.isCrewSwitching(role));
+  }
   replacementCrew(role) {
     const available = this.crewAlive().filter((m) => m.role !== 'Driver');
     if (role === 'Gunner') {
@@ -189,20 +199,27 @@ export class Unit {
     const position = new THREE.Vector3().setFromMatrixPosition(world);
     const rotation = new THREE.Quaternion().setFromRotationMatrix(world);
     const flying = new THREE.Group();
-    turret.traverse((part) => {
-      if (!part.isMesh || !part.geometry) return;
+    // Only the exterior turret shell moves. Internal crew, breech, turret drive
+    // and ammo modules are not exterior meshes and stay inside the vehicle.
+    const shellParts = (this.v.ext || []).filter((part) => {
+      let parent = part.parent;
+      while (parent && parent !== turret) parent = parent.parent;
+      return parent === turret && part.isMesh && !!part.geometry && part.visible;
+    });
+    for (const part of shellParts) {
       const mesh = new THREE.Mesh(part.geometry, part.material);
       const relative = inverse.clone().multiply(part.matrixWorld);
       relative.decompose(mesh.position, mesh.quaternion, mesh.scale);
       mesh.castShadow = part.castShadow;
       mesh.receiveShadow = part.receiveShadow;
       flying.add(mesh);
-    });
+      part.visible = false;
+    }
     if (!flying.children.length) return;
     flying.position.copy(position);
     flying.quaternion.copy(rotation);
     this.scene.add(flying);
-    turret.visible = false;
+    // Keep the turret group and its internal module groups in the vehicle.
     this.turretDetached = true;
     const forward = new THREE.Vector3(Math.sin(this.hd), 0, Math.cos(this.hd));
     const side = new THREE.Vector3(forward.z, 0, -forward.x);
@@ -216,7 +233,7 @@ export class Unit {
   kill(reason, R) {
     if (!this.alive) return;
     this.alive = false; this.deathReason = reason; this.fire = 0;
-    if (/ammo rack detonated/i.test(String(reason || ''))) this.detachTurretForAmmoExplosion();
+    if (/^ammo rack detonated$/i.test(String(reason || '').trim())) this.detachTurretForAmmoExplosion();
     if (R) R.events.push(reason.toUpperCase()), (R.killed = true);
     for (const m of this.v.ext) if (m.material && !m.material.transparent) m.material = burnt;
   }
@@ -717,6 +734,9 @@ export class Unit {
   }
   tryFireMG() {
     if (!this.mg || !this.alive || this.mg.c <= 0 || this.mgRl > 0) return null;
+    // A main-mounted machine gun is the primary gun (e.g. BRDM-2), so it
+    // must obey the vehicle's breech, barrel and gunner checks.
+    if (this.air !== 'plane' && this.mg.mount === 'main' && !this.canFire()) return null;
     const aircraftBattery = this.air === 'plane' && this.mg.mount === 'paired';
     const countMatch = aircraftBattery ? this.mg.name.match(/(\\d+)\\s*[×x]/i) : null;
     const barrels = countMatch ? Math.max(1, Number(countMatch[1]) || 1) : 1;
