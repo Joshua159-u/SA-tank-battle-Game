@@ -2619,7 +2619,7 @@ export class Battle {
       if (marker && markerInFront && Number.isFinite(marker[0]) && Number.isFinite(marker[1])) {
         if (!this.greenAimMarker) this.greenAimMarker = { x: marker[0], y: marker[1] };
         else {
-          const smooth = 1 - Math.exp(-dt * 24);
+          const smooth = 1 - Math.exp(-dt * 72);
           this.greenAimMarker.x += (marker[0] - this.greenAimMarker.x) * smooth;
           this.greenAimMarker.y += (marker[1] - this.greenAimMarker.y) * smooth;
         }
