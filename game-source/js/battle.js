@@ -747,13 +747,15 @@ export class Battle {
       this.ay = wrapA(this.ay - dx * scale);
       const plane = this.pl && this.pl.air === 'plane';
       const verticalLimit = Math.PI / 2 - .02;
-      const minimumSightPitch = plane
-        ? -1.4
-        : minSightPitch(this.pl, this.ay);
+      // Let the camera look freely above and below the vehicle, independently
+      // of the gun's mechanical elevation/depression limits. Unit.aim() still
+      // clamps the actual barrel to its own physical limits, so this does not
+      // change the existing sight ray, impact prediction, or aiming behaviour.
+      const cameraPitchLimit = plane ? 1.4 : verticalLimit;
       this.cpn = clamp(
         this.cpn - dy * scale,
-        minimumSightPitch,
-        plane ? 1.4 : verticalLimit
+        -cameraPitchLimit,
+        cameraPitchLimit
       );
     });
     addEventListener('wheel', (e) => {
