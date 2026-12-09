@@ -373,7 +373,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const wasActive = matchmakingActive;
     const hadPendingRequest = Boolean(matchmakingRequestPromise);
     const knownRandomLobby = Boolean(lobby && lobby.match_type === 'random' && lobby.status !== 'closed');
-    if (!wasActive && !hadPendingRequest && !knownRandomLobby) return false;
+    if (!wasActive && !hadPendingRequest && !knownRandomLobby && !joiningBattleActive) return false;
 
     joiningCancelRequested = true;
     matchmakingActive = false;
