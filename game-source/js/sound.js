@@ -360,7 +360,7 @@ export function engine(kind,load,speed,on,details={}) {
     e.harm.frequency.setTargetAtTime((profile.base+variation*.5+L*profile.rev)*profile.harmonic,t,.2);
     e.roar.filter.frequency.setTargetAtTime(profile.roar*.6+L*340,t,.24);
     e.wind.filter.frequency.setTargetAtTime(1050+S*1850,t,.25);
-    if(e.clatter)e.clatter.frequency.setTargetAtTime((family==='radial'?1050:1800)+L*420,t,.25);
+    if(e.clatter?.filter?.frequency?.setTargetAtTime) e.clatter.filter.frequency.setTargetAtTime((family==='radial'?1050:1800)+L*420,t,.25);
   } else {
     const base=profile.base+variation*.38+rpmLoad*profile.rev;
     e.saw.frequency.setTargetAtTime(base,t,.18);e.harm.frequency.setTargetAtTime(base*profile.harmonic,t,.18);
