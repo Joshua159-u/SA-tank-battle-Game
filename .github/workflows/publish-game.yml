@@ -32,7 +32,9 @@ jobs:
 
       - name: Build website
         working-directory: game-source
-        run: npm run build -- --base=/SA-tank-battle-Game/
+        run: |
+          VITE_APP_BUILD="$GITHUB_SHA" npm run build -- --base=/SA-tank-battle-Game/
+          printf '%s\\n' "$GITHUB_SHA" > dist/version.txt
 
       - name: Publish built website to GitHub Pages root
         shell: bash
@@ -40,12 +42,13 @@ jobs:
           cp game-source/dist/index.html ./index.html
           cp game-source/dist/account-verify.html ./account-verify.html
           cp game-source/dist/account-reset.html ./account-reset.html
+          cp game-source/dist/version.txt ./version.txt
           mkdir -p assets
           cp -R game-source/dist/assets/. assets/
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html account-verify.html account-reset.html assets/
+          git add index.html account-verify.html account-reset.html version.txt assets/
           if git diff --cached --quiet; then
             echo "Published files are already up to date."
           else
