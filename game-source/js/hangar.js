@@ -743,7 +743,7 @@ sc.add(group);
       this.shots.add(mesh);
       projectiles.push({ mesh, from: from.clone(), to: to.clone(), delay, duration, elapsed: 0 });
     };
-    addProjectile(h.point.clone().addScaledVector(dir, -6), h.point, 0xffdf75, .038, 0, .35);
+    addProjectile(h.point.clone().addScaledVector(dir, -6), h.point, 0xffdf75, .038, 0, 1.4);
     if (R.kind === 'pen') {
       u.g.updateMatrixWorld(true);
       for (const path of R.paths.slice(0, 18)) {
@@ -752,14 +752,14 @@ sc.add(group);
         const distance = from.distanceTo(to);
         if (distance < .12) continue;
         addProjectile(from, to, path.main ? 0xff9f43 : 0xff5148,
-          path.main ? .034 : .019, .38, clamp(distance / 18, .14, .48));
+          path.main ? .034 : .019, .85, clamp(distance / 6, .75, 2.4));
       }
     } else if (R.kind === 'ricochet' && R.refl) {
       u.g.updateMatrixWorld(true);
       const reflected = R.refl.clone().transformDirection(u.g.matrixWorld);
-      addProjectile(h.point, h.point.clone().addScaledVector(reflected, 5.5), 0xffdf75, .032, .38, .32);
+      addProjectile(h.point, h.point.clone().addScaledVector(reflected, 5.5), 0xffdf75, .032, .85, 1.3);
     }
-    const duration = ammoDetonated ? 3.8 : 3;
+    const duration = ammoDetonated ? 7.5 : 6.5;
     this.anim = {
       R, t: 0, at: h.point.clone(), dir, dur: duration, t0: performance.now(),
       projectiles
