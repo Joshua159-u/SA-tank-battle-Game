@@ -521,6 +521,34 @@ let selectedBattleDomain = S.preset.cat === 'air' ? 'air' : 'ground';
 let selectedBattleRules = selectedBattleDomain === 'air' ? 'wave' : 'realistic';
 let selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-arcade';
 
+function defaultBattleModeForPreset(preset) {
+  return preset && preset.cat === 'air' ? 'air-arcade' : 'ground-arcade';
+}
+function battleModeFitsPreset(preset, modeId) {
+  const airModes = ['air-arcade', 'air-realistic'];
+  const groundModes = [
+    'ground-arcade', 'ground-realistic', 'ground-wave',
+    'online-1v1-arcade', 'online-1v1-realistic', 'online-pvp'
+  ];
+  return (preset && preset.cat === 'air' ? airModes : groundModes).includes(modeId);
+}
+function restoreBattleSelectionForPreset(preset = S.preset) {
+  selectedBattleDomain = preset && preset.cat === 'air' ? 'air' : 'ground';
+  const remembered = preset && preset.lastBattleMode;
+  selectedBattleMode = battleModeFitsPreset(preset, remembered)
+    ? remembered
+    : defaultBattleModeForPreset(preset);
+  selectedBattleRules = rulesForBattleMode(selectedBattleMode);
+}
+function saveBattleSelectionForPreset() {
+  const preset = S.preset;
+  if (!preset || !battleModeFitsPreset(preset, selectedBattleMode)) return;
+  preset.lastBattleMode = selectedBattleMode;
+  S.save();
+}
+// Load the remembered mode for the currently selected preset at startup.
+restoreBattleSelectionForPreset();
+
 function isOnline1v1Mode(modeId) {
   return modeId === 'online-1v1-arcade' || modeId === 'online-1v1-realistic';
 }
@@ -592,20 +620,16 @@ function selectBattleDomain(domain) {
   if (team && !team.isHost) return;
   if (domain !== 'ground' && domain !== 'air') return;
   void multiplayer.cancelMatchmaking(true);
-  selectedBattleDomain = domain;
-  selectedBattleMode = domain === 'air' ? 'air-arcade' : 'ground-arcade';
-  selectedBattleRules = domain === 'air' ? 'wave' : 'realistic';
   const presetCategory = domain === 'air' ? 'air' : 'army';
   const presetIndex = S.N.presets.findIndex((preset) => preset.cat === presetCategory);
   if (presetIndex < 0) {
     flash({ title: 'Preset unavailable', text: 'Create an ' + (domain === 'air' ? 'Aviation' : 'Army') + ' preset before entering this battle type.' });
-    selectedBattleDomain = S.preset.cat === 'air' ? 'air' : 'ground';
-    selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-arcade';
-    selectedBattleRules = selectedBattleDomain === 'air' ? 'wave' : 'realistic';
+    restoreBattleSelectionForPreset(S.preset);
     renderTop();
     return;
   }
   S.N.cur = presetIndex;
+  restoreBattleSelectionForPreset(S.preset);
   S.save();
   catView = presetCategory;
   broadcastBattleSelection();
@@ -654,6 +678,7 @@ $('battleTypeMenu').onclick = (event) => {
   if (!isOnline1v1Mode(option.dataset.battleMode)) void multiplayer.cancelMatchmaking(true);
   selectedBattleMode = option.dataset.battleMode;
   selectedBattleRules = rulesForBattleMode(selectedBattleMode);
+  saveBattleSelectionForPreset();
   broadcastBattleSelection();
   closeBattleModeMenu();
   renderTop();
@@ -803,7 +828,9 @@ $('treeBody').ondblclick = (e) => {
 };
 $('nats').onclick = (e) => {
   const b = e.target.closest('[data-n]'); if (!b || b.dataset.n === S.nat) return;
-  S.nat = b.dataset.n; S.save(); assign = false;
+  S.nat = b.dataset.n;
+  restoreBattleSelectionForPreset(S.preset);
+  S.save(); assign = false;
   const first = S.preset.slots.find(Boolean) || S.N.owned[0]; display(first);
 };
 $('slots').onclick = async (e) => {
@@ -825,20 +852,16 @@ $('cats').onclick = (e) => {
   catView = catView === b.dataset.cat ? null : b.dataset.cat;
   const i = S.N.presets.findIndex((p) => p.cat === catView);
   if (catView && i >= 0) { S.N.cur = i; S.save(); }
-  const activeCategory = catView || S.preset.cat;
-  selectedBattleDomain = activeCategory === 'air' ? 'air' : 'ground';
-  selectedBattleRules = selectedBattleDomain === 'air' ? 'wave' : 'realistic';
-  selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-arcade';
+  restoreBattleSelectionForPreset(S.preset);
   treeCat = catView || treeCat;
   closeBattleModeMenu();
   renderAll();
 };
 $('presets').onclick = (e) => {
   const b = e.target.closest('[data-p]'); if (!b) return;
-  S.N.cur = +b.dataset.p; S.save(); assign = false;
-  selectedBattleDomain = S.preset.cat === 'air' ? 'air' : 'ground';
-  selectedBattleRules = selectedBattleDomain === 'air' ? 'wave' : 'realistic';
-  selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-arcade';
+  S.N.cur = +b.dataset.p;
+  restoreBattleSelectionForPreset(S.preset);
+  S.save(); assign = false;
   closeBattleModeMenu();
   const f = S.preset.slots.find(Boolean); if (f) display(f); else renderAll();
 };
@@ -857,6 +880,7 @@ $('presetMenu').onclick = async (e) => {
   } else if (a === 'rename') { const n = await modal({ title: 'Rename preset', input: S.preset.name }); if (n) { S.preset.name = n; S.save(); } }
   else if (a === 'clear') { S.preset.slots = S.preset.slots.map(() => null); S.save(); }
   else if (a === 'del') { if (await modal({ title: 'Delete preset', text: 'Delete "' + S.preset.name + '"?', ok: 'Delete' })) { S.N.presets.splice(S.N.cur, 1); S.N.cur = 0; S.save(); } }
+  restoreBattleSelectionForPreset(S.preset);
   renderAll();
 };
 $('menuBtn').onclick = (e) => { e.stopPropagation(); const m = $('menu'); m.style.display = m.style.display === 'flex' ? 'none' : 'flex'; };
