@@ -2568,7 +2568,7 @@ body.mp-freeplay .mp-freeplay-footer {
 #battleTypeWrap {
   position: fixed;
   left: calc(50% + 134px);
-  top: 12px;
+  top: 2px;
   width: 185px;
   z-index: 104;
   display: flex;
@@ -2576,7 +2576,7 @@ body.mp-freeplay .mp-freeplay-footer {
 }
 #battleTypePicker {
   width: 100%;
-  min-height: 42px;
+  min-height: 32px;
   padding: 6px 9px;
   color: #e8edf2;
   background: linear-gradient(#273746, #17232e);
