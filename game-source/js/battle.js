@@ -135,7 +135,8 @@ export class Battle {
     const mp = o.multiplayer && typeof o.multiplayer === 'object' ? o.multiplayer : null;
     this.networkMode = !!mp;
     this.networkRole = mp?.role === 'guest' ? 'guest' : 'host';
-    this.networkAIControl = this.networkMode && this.networkRole === 'host';
+    this.networkOnlyPlayers = this.networkMode && mp?.onlyPlayers === true;
+    this.networkAIControl = this.networkMode && this.networkRole === 'host' && !this.networkOnlyPlayers;
     this.networkSend = typeof mp?.send === 'function' ? mp.send : null;
     this.networkOpponentName = String(mp?.opponentName || 'Other player').slice(0, 30);
     this.networkOpponentVehicle = VEH[mp?.opponentVehicleName] ? mp.opponentVehicleName : name;
@@ -289,12 +290,16 @@ export class Battle {
             0: this.makeTeamAirPool(name, [...this.teamNations[0]]),
             1: this.makeTeamAirPool(name, [...this.teamNations[1]])
           };
-          // Multiplayer runs a smaller local AI roster on each device. The same
-          // Unit, driving, capture, camera and respawn systems remain in use, but
-          // loading fewer detailed models keeps lower-powered computers responsive.
-          // In multiplayer, each human has seven AI teammates (eight units total per team).
-          // The roster size is identical on host and guest so both clients build matching team counts.
-          if (this.networkMode && this.networkRole === 'guest') {
+          // Online 1 vs 1 contains only the two human-controlled vehicles.
+          // Do not create, mirror, or respawn AI units in this mode.
+          if (this.networkMode && this.networkOnlyPlayers) {
+            this.aiBots = { 0: [], 1: [] };
+            this.friendlyBotsTotal = 0; this.friendlyBotsLost = 0;
+            this.friendlyBotVehiclesTotal = 0; this.friendlyBotVehiclesLost = 0;
+            this.enemyTanksTotal = 0; this.enemyTanksSpawned = 0; this.enemyTanksLost = 0;
+            this.pendingAIBotSpawns = [];
+            this.pendingAIBotSpawnTimer = 0;
+          } else if (this.networkMode && this.networkRole === 'guest') {
             // The Host creates and controls the shared AI roster; the Guest only mirrors it.
             this.aiBots = { 0: [], 1: [] };
             this.friendlyBotsTotal = 0; this.friendlyBotsLost = 0;
@@ -1772,6 +1777,10 @@ export class Battle {
         this.remotePlayer.alive = false; this.remotePlayer.sAlive = false;
         this.remotePlayer.g.visible = false; this.remotePlayer.networkTarget = null;
       }
+      if (packet.type === 'battle-player-left' && this.networkOnlyPlayers) {
+        this.finishBattle('BATTLE COMPLETE', 'The other player left. This 1 vs 1 battle has ended.');
+        return;
+      }
       if (packet.type === 'battle-player-left' && packet.role === 'host' && this.networkRole === 'guest') {
         this.promoteNetworkAI();
       }
@@ -2040,7 +2049,7 @@ export class Battle {
     };
   }
   promoteNetworkAI() {
-    if (!this.networkMode || this.networkRole !== 'guest' || this.networkAIControl) return;
+    if (!this.networkMode || this.networkOnlyPlayers || this.networkRole !== 'guest' || this.networkAIControl) return;
     this.networkAIControl = true;
     if (!this.aiBots) this.aiBots = { 0: [], 1: [] };
     const botsById = new Map();
@@ -2136,7 +2145,7 @@ export class Battle {
       alive:!!unit.alive, deathReason:String(unit.deathReason||'').slice(0,100) });
   }
   sendNetworkAIState(dt = 0) {
-    if (!this.networkMode || this.networkRole !== 'host' || this.over) return;
+    if (!this.networkMode || this.networkOnlyPlayers || this.networkRole !== 'host' || this.over) return;
     this.networkAISendTimer = Math.max(0,(this.networkAISendTimer||0)-dt);
     if (this.networkAISendTimer > 0) return;
     this.networkAISendTimer = .18;
@@ -2768,7 +2777,9 @@ export class Battle {
         const owner = c.own * (this.playerTeam === 1 ? -1 : 1);
         return '<span class="cp' + (owner > 0 ? ' us' : owner < 0 ? ' them' : '') + '" title="' + c.name + '">' + c.id + (c.prog > 0 && c.prog < 1 ? '<i style="width:' + Math.round(c.prog * 100) + '%"></i>' : '') + '</span>';
       }).join('');
-      if (this.networkMode) {
+      if (this.networkMode && this.networkOnlyPlayers) {
+        $('bscore').textContent = MAP_NAME + ' · ONLINE 1 VS 1 · TWO REAL PLAYERS · NO AI';
+      } else if (this.networkMode) {
         const hostBots = this.aiBots[0] || [], guestBots = this.aiBots[1] || [];
         const hostSummary = this.networkTeamSummary && this.networkTeamSummary[0];
         const guestSummary = this.networkTeamSummary && this.networkTeamSummary[1];
