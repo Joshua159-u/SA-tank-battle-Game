@@ -47,8 +47,20 @@ export function drawDamage(ctx, unit, flash) {
     if (m.kind === 'wheel') { const w = v.wheels.find((w) => w.mod === m); if (w && !w.g.visible) { poly(boxPoly(m.hb, m.size[0], m.size[2]), null, '#ff3030', 1); continue; } }
     if (m.kind === 'crew') {
       m.hb.getWorldPosition(P).applyMatrix4(inv); const [x, y] = tx(P);
-      ctx.fillStyle = fl ? '#fff' : f <= 0 ? '#111' : f < .99 ? '#ffb020' : '#55a8e8'; ctx.beginPath(); ctx.arc(x, y, Math.max(4, .26 * s), 0, 6.3); ctx.fill();
-      ctx.strokeStyle = f <= 0 ? '#ff3030' : '#0b1220'; ctx.lineWidth = 1.5; ctx.stroke();
+      const switching = f <= 0 && typeof unit.isCrewSwitching === 'function' && unit.isCrewSwitching(m.role);
+      const radius = Math.max(4, .26 * s);
+      ctx.fillStyle = fl ? '#fff' : f <= 0 ? '#111' : f < .99 ? '#ffb020' : '#55a8e8';
+      ctx.beginPath(); ctx.arc(x, y, radius, 0, 6.3); ctx.fill();
+      ctx.strokeStyle = switching ? '#ffb020' : f <= 0 ? '#ff3030' : '#0b1220';
+      ctx.lineWidth = switching ? 2.5 : 1.5; ctx.stroke();
+      if (switching) {
+        const progress = (performance.now() % 900) / 900;
+        ctx.beginPath(); ctx.strokeStyle = '#ffb020'; ctx.lineWidth = 2.5;
+        ctx.arc(x, y, radius + 3, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+        ctx.stroke();
+        ctx.font = '700 8px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffca65';
+        ctx.fillText('SWITCH', x + radius + 4, y + 3);
+      }
       continue;
     }
     if (m.kind === 'barrel' && m.size[2] > .1) {
