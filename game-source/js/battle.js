@@ -1409,7 +1409,7 @@ export class Battle {
     if (!e.alive) return inp;
     if (e.ai.air) return this.aiAir(e, dt);
     const A = e.ai;
-    const targets = this.units.filter((u) => u !== e && !u.networkAI && u.alive && (u.team || 0) !== (e.team || 0) && !u.air);
+    const targets = this.units.filter((u) => u !== e && !u.networkAI && u.alive && (u.team || 0) !== (e.team || 0) && (!u.air || u.air === 'heli'));
     targets.sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z));
     if (!targets.length) {
       if (e.needsRepair()) {
@@ -1433,7 +1433,7 @@ export class Battle {
     }
     const p = targets[0];
     const eyeE = new THREE.Vector3(e.x, e.y + (e.spec.m.clr + e.spec.m.H) * .72, e.z);
-    const eyeP = new THREE.Vector3(p.x, p.y + (p.spec.m.clr + p.spec.m.H) * .72, p.z);
+    const eyeP = new THREE.Vector3(p.x, p.y + (p.air === 'heli' ? 1.4 : (p.spec.m.clr + p.spec.m.H) * .72), p.z);
     const visible = p.alive && this.groundLOS(eyeE, eyeP);
 
     if (visible) {
@@ -1581,13 +1581,13 @@ export class Battle {
     );
     if (visible) {
       tp.add(A.off);
-      const playerDistance = Math.hypot(p.x - e.x, p.z - e.z);
+      const playerDistance = Math.hypot(p.x - e.x, p.air === 'heli' ? p.y - e.y : 0, p.z - e.z);
       const leadAmmo = e.curAmmo() || { t: 'MG' };
       tp.addScaledVector(this.plVel, playerDistance / SHELL[leadAmmo.t].v * .8);
     }
     e.aim(tp, dt);
     A.fireDelay -= dt;
-    const playerDistance = Math.hypot(p.x - e.x, p.z - e.z);
+    const playerDistance = Math.hypot(p.x - e.x, p.air === 'heli' ? p.y - e.y : 0, p.z - e.z);
     const targetProtected = p === this.pl && this.protT > 0;
     if (visible && p.alive && playerDistance < 420 && e.aimErr < .07 && A.fireDelay <= 0 && !targetProtected) {
       const tu = new THREE.Vector3();
