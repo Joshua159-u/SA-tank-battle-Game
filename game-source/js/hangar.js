@@ -714,6 +714,9 @@ sc.add(group);
       const h2 = this.lastEv && this.pick(this.lastEv[0], this.lastEv[1], this.lastEv[2], u.v.armor); if (!h2) return;
       h = h2; this.aimHit = { h, dir };
     }
+    // A new test shot ends the previous destruction flash. Only parts destroyed by
+    // this shot will flash; already-destroyed parts return to black/red-outline.
+    for (const md of u.v.modules) if (md.hp <= 0) md.destroyFlashUntil = 0;
     const R = resolveHit(u, h, dir, am, 100, VEH[this.attacker.veh]);
     this.lastR = R;
     const ammoDetonated = !!(R.killed && /ammo rack detonated/i.test(u.deathReason || ''));
@@ -743,7 +746,7 @@ sc.add(group);
       this.shots.add(mesh);
       projectiles.push({ mesh, from: from.clone(), to: to.clone(), delay, duration, elapsed: 0 });
     };
-    addProjectile(h.point.clone().addScaledVector(dir, -6), h.point, 0xffdf75, .038, 0, .35);
+    addProjectile(h.point.clone().addScaledVector(dir, -6), h.point, 0xffdf75, .038, 0, 1.25);
     if (R.kind === 'pen') {
       u.g.updateMatrixWorld(true);
       for (const path of R.paths.slice(0, 18)) {
@@ -752,14 +755,14 @@ sc.add(group);
         const distance = from.distanceTo(to);
         if (distance < .12) continue;
         addProjectile(from, to, path.main ? 0xff9f43 : 0xff5148,
-          path.main ? .034 : .019, .38, clamp(distance / 18, .14, .48));
+          path.main ? .034 : .019, .8, clamp(distance / 6, .75, 2.25));
       }
     } else if (R.kind === 'ricochet' && R.refl) {
       u.g.updateMatrixWorld(true);
       const reflected = R.refl.clone().transformDirection(u.g.matrixWorld);
-      addProjectile(h.point, h.point.clone().addScaledVector(reflected, 5.5), 0xffdf75, .032, .38, .32);
+      addProjectile(h.point, h.point.clone().addScaledVector(reflected, 5.5), 0xffdf75, .032, .8, 1.2);
     }
-    const duration = ammoDetonated ? 3.8 : 3;
+    const duration = ammoDetonated ? 5.8 : 5.2;
     this.anim = {
       R, t: 0, at: h.point.clone(), dir, dur: duration, t0: performance.now(),
       projectiles
