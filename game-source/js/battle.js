@@ -769,10 +769,10 @@ export class Battle {
       const pitchDelta = -dy * scale;
       const p = this.pl;
       const plane = p && p.air === 'plane';
-      // In a ground-vehicle scope, the camera is not a second aiming system:
-      // its direction is read from the actual barrel after manual turret input.
-      // Outside scope and in aircraft, keep the normal mouse-controlled camera.
-      if (!(this.zoom && p && !p.air)) {
+      // Ground-vehicle camera direction is derived from the turret bore every
+      // frame, both in third-person and scope. Do not rotate a second camera aim.
+      // Aircraft retain their independent mouse-controlled flight camera.
+      if (!p || p.air) {
         this.ay = wrapA(this.ay + yawDelta);
         const aimPitchMin = plane ? -1.4 : -.45;
         const aimPitchMax = plane ? 1.4 : .75;
@@ -2505,17 +2505,18 @@ export class Battle {
       for (const u of this.units) if (u !== p && !u.networkPlayer) { const ai = this.aiStep(u, dt); u.drive(dt, ai, world); u.tick(dt); }
     }
 
-    // While scoped, derive the camera direction from the actual selected barrel.
-    // Manual mouse input alone rotates the turret; there is no ballistic solver,
-    // automatic target correction, or enemy tracking for the local player.
-    if (this.zoom && p.alive && !p.air && p.v && p.v.tu && p.v.gp && p.v.muzzle) {
+    // Keep the camera tied to the real selected weapon bore in every
+    // ground-vehicle view. The turret is manual; this only makes the camera
+    // follow it so the third-person sight cannot drift away from the barrel.
+    // No p.aim(), ballistic solver, target tracking or automatic correction.
+    if (p.alive && !p.air && p.v && p.v.tu && p.v.gp && p.v.muzzle) {
       p.g.updateMatrixWorld(true);
       const sightMuzzle = K[' '] && p.v.mgMuzzle ? p.v.mgMuzzle : p.v.muzzle;
       const sightQ = sightMuzzle.getWorldQuaternion(new THREE.Quaternion());
       const bore = new THREE.Vector3(0, 0, 1).applyQuaternion(sightQ).normalize();
       this.ay = Math.atan2(bore.x, bore.z);
       this.cpn = Math.atan2(bore.y, Math.hypot(bore.x, bore.z));
-      this.aimHullHeading = p.hd;
+      if (this.zoom) this.aimHullHeading = p.hd;
       cf = bore;
     }
 
