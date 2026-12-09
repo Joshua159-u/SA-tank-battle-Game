@@ -549,7 +549,7 @@ function closeBattleModeMenu() {
 }
 function renderBattleSelectors() {
   const team = multiplayer.getLobbyState();
-  const hostCanChoose = !team || team.isHost;
+  const hostCanChoose = !team || (team.isHost && team.matchType !== 'random');
   $('modePicker').textContent = selectedBattleDomain.toUpperCase() + ' ▾';
   $('modePicker').disabled = !hostCanChoose;
   $('modePicker').title = hostCanChoose ? 'Choose Ground, Air or Naval' : 'Only the Host can change the battle mode';
