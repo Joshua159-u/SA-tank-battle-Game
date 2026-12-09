@@ -35,6 +35,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   let toastRequestId = null;
   let channel = null;
   let matchmakingActive = false;
+  let matchmakingBattleMode = 'online-1v1-arcade';
   let matchmakingTimer = null;
   let matchmakingRequestPromise = null;
   let onlineUserIds = new Set([String(userId)]);
@@ -328,7 +329,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     if (!matchmakingActive) return;
     const request = (async () => {
       try {
-        const data = await call('find_match');
+        const data = await call('find_match', { battle_mode: matchmakingBattleMode });
         if (!matchmakingActive) return;
         if (data.matched && data.lobby) {
           matchmakingActive = false;
@@ -355,11 +356,15 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     if (matchmakingActive) matchmakingTimer = setTimeout(() => { void pollMatchmaking(); }, 2400);
   }
 
-  function startMatchmaking() {
+  function startMatchmaking(battleMode = 'online-1v1-arcade') {
+    if (!['online-1v1-arcade', 'online-1v1-realistic'].includes(battleMode)) {
+      throw new Error('Choose Online · 1 vs 1 Arcade or Online · 1 vs 1 Realistic first.');
+    }
     if (lobby && lobby.status !== 'closed') {
       throw new Error('Leave your current team before searching for a random opponent.');
     }
     if (matchmakingActive) return false;
+    matchmakingBattleMode = battleMode;
     matchmakingActive = true;
     renderMatchmakingStatus();
     void pollMatchmaking();
@@ -453,7 +458,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       isHost,
       invitePending,
       guestReady,
-      status: lobby.status
+      status: lobby.status,
+      matchType: lobby.match_type || 'friend',
+      battleMode: lobby.battle_mode || 'online-1v1-arcade'
     });
   }
   function getLobbyState() {
@@ -634,10 +641,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         if (!lobby || lobby.host_user_id !== userId) {
           throw new Error('Only the Host can start this battle.');
         }
-        const selectedMode = typeof getSelectedBattleMode === 'function' ? getSelectedBattleMode() : 'online-1v1';
+        const selectedMode = typeof getSelectedBattleMode === 'function' ? getSelectedBattleMode() : 'online-1v1-arcade';
         // A team match is specifically Online 1 vs 1. Other selected battle modes
         // leave the lobby cleanly and start as a normal single-player battle.
-        if (selectedMode !== 'online-1v1') {
+        if (!['online-1v1-arcade', 'online-1v1-realistic'].includes(selectedMode)) {
           if (typeof onLeaveTeamForBattle === 'function') {
             await onLeaveTeamForBattle();
             return;
