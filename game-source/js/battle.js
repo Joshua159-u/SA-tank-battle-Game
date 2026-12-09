@@ -2437,25 +2437,17 @@ export class Battle {
       this.cam.fov += (62 - this.cam.fov) * Math.min(1, dt * 10);
     }
     this.cam.aspect = vw / vh; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
-    // The sight ray is extended to 800 m to match the on-screen range scale.
-    // In zoomed gun aiming, originate it at the muzzle so close targets do not
-    // feed camera-to-muzzle parallax back into the turret's aim calculation.
-    const aimOrigin = this.zoom && !p.air && p.v.muzzle
-      ? p.v.muzzle.getWorldPosition(new THREE.Vector3())
-      : this.cam.position.clone();
-    const ah = this.rayWorld(aimOrigin, cf, 800, p);
+    // Keep the sight ray anchored to the camera. Using the moving muzzle as
+    // the ray origin makes nearby scenery shift sideways as the turret turns,
+    // which can feed a large left/right correction back into the aim solver.
+    const ah = this.rayWorld(this.cam.position.clone(), cf, 800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
       if (!p.air || p.air === 'heli') {
-        p.aim(this.aimPt, dt);
-        // While using the gun sight, keep the camera aligned with the barrel's
-        // actual direction so it cannot look beyond the gun's movement limits.
-        if (this.zoom && !p.air && p.v.gp) {
-          const barrelQ = p.v.gp.getWorldQuaternion(new THREE.Quaternion());
-          const barrelDir = new THREE.Vector3(0, 0, 1).applyQuaternion(barrelQ).normalize();
-          this.ay = wrapA(Math.atan2(barrelDir.x, barrelDir.z));
-          this.cpn = Math.asin(clamp(barrelDir.y, -1, 1));
-        }
+        // Ground-vehicle free look must not steer the turret. Only track the
+        // mouse direction while the gun sight is engaged. Keep the requested
+        // sight direction intact while the mechanical turret catches up.
+        if (this.zoom || p.air === 'heli') p.aim(this.aimPt, dt);
       }
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
