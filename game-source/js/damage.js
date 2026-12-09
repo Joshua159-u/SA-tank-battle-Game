@@ -50,7 +50,7 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
   if (!list.length) list.push(h);
   let pen = gamePen * (T.kin ? Math.max(.6, 1 - dist / 2500) : 1), first = true, inside = null, lastEff = 1;
   R.pen = Math.round(pen);
-  const seen = new Set(), seenModules = new Set();
+  const seen = new Set(), seenModules = new Set(), seenWheelAxles = new Set();
   for (const x of list) {
     if (seen.has(x.object)) continue; seen.add(x.object);
     const P = plateInfo(unit, x, dir), eff = Math.round(T.flat ? P.mm : P.mm / Math.max(.1, Math.cos(P.angle * Math.PI / 180)));
@@ -67,7 +67,16 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
       if (seenModules.has(P.a.mod)) continue;
       seenModules.add(P.a.mod);
       if (P.a.mod._wheelDetached || P.a.mod.hp <= 0) continue;
-      unit.damageModule(P.a.mod, T.dmg * (T.small ? .55 : 1) * (T.splash ? 1.3 : 1), R);
+      const isWheel = P.a.mod.kind === 'wheel';
+      const axleKey = isWheel && Number.isFinite(Number(P.a.mod.axleZ))
+        ? Number(P.a.mod.axleZ).toFixed(3) : null;
+      const oppositeSideOfSameAxle = isWheel && axleKey !== null && seenWheelAxles.has(axleKey);
+      if (isWheel && axleKey !== null) seenWheelAxles.add(axleKey);
+      // A penetrating shot can intersect both tyres on one axle. Only detach
+      // the first wheel; the far-side tyre still absorbs penetration energy.
+      if (!oppositeSideOfSameAxle) {
+        unit.damageModule(P.a.mod, T.dmg * (T.small ? .55 : 1) * (T.splash ? 1.3 : 1), R);
+      }
       if (T.splash) { splash(unit, x.point, T, R, P.a.mod); R.kind = 'part'; R.zone = P.nm; unit.afterHit(R); return R; }
       pen -= P.mm + (P.a.mod.kind === 'track' ? 25 : P.a.mod.kind === 'wheel' ? 15 : 0);
       if (!T.kin) pen -= 80;
@@ -160,8 +169,14 @@ export function blast(unit, p, ammo) {
 
 function splash(unit, p, T, R, skip) {
   const rad = T.splash * .6;
+  const skipAxleZ = skip && skip.kind === 'wheel' && Number.isFinite(Number(skip.axleZ))
+    ? Number(skip.axleZ) : null;
   for (const md of unit.v.modules) {
     if (md === skip || !(md.kind === 'track' || md.kind === 'wheel' || md.kind === 'barrel' || md.kind === 'launcher')) continue;
+    // If the shell directly hits one tyre, its splash must not also detach the
+    // opposite tyre on that same axle at the same projected position.
+    if (skipAxleZ !== null && md.kind === 'wheel' && Number.isFinite(Number(md.axleZ)) &&
+        Math.abs(Number(md.axleZ) - skipAxleZ) < .001) continue;
     md.hb.getWorldPosition(V); const d = V.distanceTo(p);
     if (d < rad) unit.damageModule(md, T.dmg * .6 * (1 - d / rad), R);
   }
