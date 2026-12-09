@@ -83,7 +83,8 @@ const multiplayer = initMultiplayer({
   },
   onStartMatch: enterMultiplayerBattle,
   onMatchMessage: handleMultiplayerMessage,
-  onLeaveMatch: leaveMultiplayerBattle
+  onLeaveMatch: leaveMultiplayerBattle,
+  onLeaveTeamForBattle: leaveTeamAndStartBattle
 });
 const deployCam = new THREE.PerspectiveCamera(52, 1, .5, 24000);
 let deployOrbit = -Math.PI / 4;
@@ -581,7 +582,6 @@ $('menu').onclick = async (e) => {
   if (b.dataset.m === 'name') askName();
   if (b.dataset.m === 'help') flash({ title: 'Controls', text: CONTROLS });
   if (b.dataset.m === 'sound') { Sound.toggleMute(); sndUi(); return; }
-  if (b.dataset.m === 'reset' && await modal({ title: 'Reset progress', text: 'Delete all vehicles, Silver Lions, research and presets?', ok: 'Reset' })) { S.reset(); display(S.preset.slots.find(Boolean)); }
 };
 $('helpBtn').onclick = () => flash({ title: 'Controls', text: CONTROLS });
 $('pwrap').onclick = () => askName();
@@ -643,7 +643,11 @@ $('info').onclick = async (e) => {
     if (!p.slots.includes(sel) && empty >= 0) { S.setSlot(empty, sel); renderAll(); }
     else { assign = true; renderSlots(); }
   }
-  if (id === 'testD') { match = null; startBattle(sel, { test: true }); }
+  if (id === 'testD') {
+    if (!(await confirmLeaveMultiplayerTeam('start a test drive'))) return;
+    match = null;
+    startBattle(sel, { test: true });
+  }
 };
 $('camoCard').onclick = async (e) => {
   const b = e.target.closest('[data-c]'); if (!b || !sel) return; const i = +b.dataset.c, key = sel + ':' + i;
@@ -740,12 +744,40 @@ $('modePicker').onclick = () => {
   menu.hidden = !menu.hidden;
   $('modePicker').setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
 };
-$('toBattle').onclick = () => {
+async function confirmLeaveMultiplayerTeam(destination) {
+  const team = multiplayer.getLobbyState();
+  if (!team) return true;
+  const reason = team.waitingForFriend
+    ? 'Your friend has not accepted the invitation or is not ready yet.'
+    : 'You are currently in a team.';
+  const confirmed = await modal({
+    title: 'Leave team?',
+    text: reason + ' Leave the team and ' + destination + '?',
+    ok: 'Leave team',
+    cancel: 'Cancel'
+  });
+  if (!confirmed) return false;
+  await multiplayer.leaveLobby();
+  return true;
+}
+
+function startSinglePlayerBattle() {
   closeBattleModeMenu();
   activateModeSession('singlePlayer');
   match = { preset: S.N.cur, started: false, rules: selectedBattleRules };
   dead.clear();
   beginMapIntro();
+}
+
+async function leaveTeamAndStartBattle() {
+  if (!(await confirmLeaveMultiplayerTeam('enter battle'))) return false;
+  startSinglePlayerBattle();
+  return true;
+}
+
+$('toBattle').onclick = async () => {
+  if (!(await confirmLeaveMultiplayerTeam('enter battle'))) return;
+  startSinglePlayerBattle();
 };
 let dSel = null;
 let mapIntroTimer = null;
