@@ -534,6 +534,7 @@ function selectBattleDomain(domain) {
   const team = multiplayer.getLobbyState();
   if (team && !team.isHost) return;
   if (domain !== 'ground' && domain !== 'air') return;
+  void multiplayer.cancelMatchmaking(true);
   selectedBattleDomain = domain;
   selectedBattleMode = domain === 'air' ? 'air-arcade' : 'ground-realistic';
   selectedBattleRules = domain === 'air' ? 'wave' : 'realistic';
@@ -593,6 +594,7 @@ $('battleTypeMenu').onclick = (event) => {
   if (team && !team.isHost) return;
   const option = event.target.closest('[data-battle-mode]');
   if (!option || option.disabled) return;
+  if (option.dataset.battleMode !== 'online-1v1') void multiplayer.cancelMatchmaking(true);
   selectedBattleMode = option.dataset.battleMode;
   selectedBattleRules = selectedBattleMode === 'ground-wave' || selectedBattleMode === 'air-arcade' ? 'wave' : 'realistic';
   broadcastBattleSelection();
@@ -1003,8 +1005,14 @@ async function leaveTeamAndStartBattle() {
 
 $('toBattle').onclick = async () => {
   if (selectedBattleMode === 'online-1v1') {
-    if (!multiplayer.getLobbyState()) {
-      flash({ title: 'Team required', text: 'Invite a friend and create a team before starting Online · 1 vs 1.' });
+    if (multiplayer.getLobbyState()) {
+      flash({ title: 'Already in a team', text: 'Leave your current team before searching for a random 1 vs 1 opponent.' });
+      return;
+    }
+    try {
+      multiplayer.startMatchmaking();
+    } catch (error) {
+      flash({ title: 'Matchmaking unavailable', text: error?.message || 'Could not search for another player.' });
     }
     return;
   }
@@ -1565,6 +1573,7 @@ function enterMultiplayerBattle(payload = {}) {
     opponentVehicleName,
     opponentVehiclesRemaining: role === 'guest' && Number.isFinite(payload.playerVehiclesRemaining)
       ? payload.playerVehiclesRemaining : 0,
+    onlyPlayers: true,
     send: (packet) => multiplayer.sendMatchMessage(packet)
   };
   match = {
