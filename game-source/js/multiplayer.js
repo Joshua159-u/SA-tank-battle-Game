@@ -5,7 +5,7 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
 }[ch]));
 const initials = (value) => String(value || 'P').trim().split(/\s+/).slice(0, 2).map((part) => part[0] || '').join('').toUpperCase() || 'P';
 
-export function initMultiplayer({ userId, playerName, createStartPayload, getSelectedBattleMode, getBattleSelection, onLobbyChange, onStartMatch, onMatchMessage, onLeaveMatch, onLeaveTeamForBattle } = {}) {
+export function initMultiplayer({ userId, playerName, createStartPayload, getSelectedBattleMode, getBattleSelection, onLobbyChange, onStartMatch, onMatchMessage, onLeaveMatch, onLeaveTeamForBattle, onConfirmLeaveTeam } = {}) {
   if (!userId) return;
   const root = document.createElement('div');
   root.id = 'mpRoot';
@@ -840,6 +840,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         return;
       }
       if (action === 'leave-lobby') {
+        if (typeof onConfirmLeaveTeam === 'function' &&
+            !(await onConfirmLeaveTeam('return to the hangar'))) return;
         await leaveLobby();
         return;
       }
