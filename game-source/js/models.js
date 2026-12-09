@@ -1912,7 +1912,6 @@ export function paintDamage(v, hits, now = performance.now()) {
     const destroyed = f <= 0;
     const flashing = !hangarStyle && destroyed && now < (Number(md.destroyFlashUntil) || 0);
     const switching = md.kind === 'crew' && destroyed && switchingRoles.has(md.role);
-    const replacement = md.kind === 'crew' && md.hp > 0 && !!md.replacementFor;
     // Keep the knocked-out crew member visible beside the replacement.
     if (xray) md.vis.visible = true;
 
@@ -1949,7 +1948,7 @@ export function paintDamage(v, hits, now = performance.now()) {
       : destroyed && !flashing;
     setModuleOutline(md, xray && outlineVisible, destroyed, destroyed);
 
-    if (md.kind === 'crew' && xray && (switching || replacement)) {
+    if (md.kind === 'crew' && xray && switching) {
       if (!md.switchRing) {
         const ringMat = new THREE.MeshBasicMaterial({
           color: 0xffb020, transparent: true, opacity: .98,
@@ -1966,9 +1965,11 @@ export function paintDamage(v, hits, now = performance.now()) {
       md.switchRing.visible = true;
       // Start the ring at the crew knockout time and complete exactly one
       // revolution over the same ten seconds used by the station takeover.
-      const switchStartedAt = Number(md.destroyFlashUntil) > 0
-        ? Number(md.destroyFlashUntil) - 900
-        : now;
+      const switchStartedAt = Number(md.crewSwitchStartedAt) > 0
+        ? Number(md.crewSwitchStartedAt)
+        : Number(md.destroyFlashUntil) > 0
+          ? Number(md.destroyFlashUntil) - 900
+          : now;
       const switchElapsed = Math.min(10000, Math.max(0, now - switchStartedAt));
       md.switchRing.rotation.y = switchElapsed * (Math.PI * 2 / 10000);
     } else if (md.switchRing) {
