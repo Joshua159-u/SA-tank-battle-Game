@@ -1822,6 +1822,9 @@ const moduleOutlineMat = new THREE.LineBasicMaterial({
 const modulePenOutlineMat = new THREE.LineBasicMaterial({
   color: 0xff3038, transparent: false, opacity: 1, depthWrite: false
 });
+const moduleDamageOutlineMat = new THREE.LineBasicMaterial({
+  color: 0xffa51f, transparent: false, opacity: 1, depthWrite: false
+});
 // Dark wheel contour is easier to read against the translucent X-ray hull.
 const wheelOutlineMat = new THREE.LineBasicMaterial({
   color: 0x050607,
@@ -1845,14 +1848,15 @@ function inflatedGeometry(source) {
   g.computeBoundingSphere();
   return g;
 }
-function setModuleOutline(md, visible, penetration = false) {
+function setModuleOutline(md, visible, penetration = false, damaged = false) {
   for (const part of md.vis.children) {
     if (!part.isMesh || !part.geometry) continue;
     if (!part.userData.xrayOutline) {
       const wheel = md.kind === 'wheel';
-      const edgeMat = penetration ? modulePenOutlineMat : wheel ? wheelOutlineMat : moduleOutlineMat;
+      const edgeMat = penetration ? modulePenOutlineMat
+        : damaged ? moduleDamageOutlineMat
+        : wheel ? wheelOutlineMat : moduleOutlineMat;
       const edge = new THREE.LineSegments(new THREE.EdgesGeometry(part.geometry, 18), edgeMat);
-      // Expand the black wheel contour by roughly 1 cm in both X-ray views.
       const wheelRadius = wheel ? Math.max(.05, Math.min(md.size[1], md.size[2]) * .5) : 0;
       edge.scale.setScalar(wheel ? 1 + .01 / wheelRadius : 1.006);
       edge.raycast = () => {};
@@ -1861,7 +1865,9 @@ function setModuleOutline(md, visible, penetration = false) {
       part.add(edge);
       part.userData.xrayOutline = edge;
     }
-    part.userData.xrayOutline.material = penetration ? modulePenOutlineMat : md.kind === 'wheel' ? wheelOutlineMat : moduleOutlineMat;
+    part.userData.xrayOutline.material = penetration ? modulePenOutlineMat
+      : damaged ? moduleDamageOutlineMat
+      : md.kind === 'wheel' ? wheelOutlineMat : moduleOutlineMat;
     part.userData.xrayOutline.visible = visible;
   }
 }
@@ -1899,22 +1905,51 @@ export function paintDamage(v, hits, now = performance.now()) {
   const pen = v.view === 'pen';
   const xray = v.view === 'xray' || pen;
   const flashOn = Math.floor(now / 220) % 2 === 0;
+  const switchingRoles = v.crewSwitchingRoles instanceof Set
+    ? v.crewSwitchingRoles
+    : new Set(Array.isArray(v.crewSwitchingRoles) ? v.crewSwitchingRoles : []);
   for (const md of v.modules) {
     const f = md.hp / md.max, hit = hits && hits.has(md.id), def = MOD[md.kind];
-    const destroyed = f <= 0;
-    // Penetration X-ray uses a black fill for healthy modules; damaged modules
-    // keep their yellow/orange-red condition colours, while destroyed ones flash red.
+    const destroyed = f <= 0, damaged = destroyed || f < .99;
+    const switching = md.kind === 'crew' && destroyed && switchingRoles.has(md.role);
+    // Broken X-ray parts use amber/orange. A destroyed part pulses orange so
+    // its condition remains visible without looking like a healthy module.
     const col = pen ? 0x050505
-      : destroyed ? (flashOn ? 0xff0000 : 0x4a0000)
-      : f < .99 ? (f < .5 ? 0xff5a1a : 0xffb020)
-      : def.col;
-    md.mat.color.setHex(col);
-    // Penetration analysis keeps every module black; the red silhouette shows damage boundaries.
-    md.mat.emissive.setHex(pen ? 0x000000 : destroyed ? (flashOn ? 0xff0000 : 0x180000) : xray ? 0x000000 : col);
-    md.mat.emissiveIntensity = pen ? 0 : destroyed ? (flashOn ? 2.0 : .04) : xray ? 0 : hit ? .9 : .25;
+      : destroyed ? (flashOn ? 0xffa51f : 0x713607)
+      : f < .5 ? 0xff6a1a : f < .99 ? 0xffb020 : def.col;
+    md.mat.color.setHex(switching ? (flashOn ? 0xffb020 : 0x8b4808) : col);
+    md.mat.emissive.setHex(pen ? 0x000000
+      : switching ? (flashOn ? 0xffa51f : 0x3b1e03)
+      : destroyed ? (flashOn ? 0xff8a1a : 0x2d1603)
+      : damaged ? (xray ? 0x552704 : col)
+      : xray ? 0x000000 : col);
+    md.mat.emissiveIntensity = pen ? 0
+      : switching ? (flashOn ? 1.8 : .35)
+      : destroyed ? (flashOn ? 1.7 : .22)
+      : damaged ? (xray ? .9 : .25)
+      : xray ? 0 : hit ? .9 : .25;
     const fade = !xray && !hit && !!hits;
     md.mat.transparent = fade;
     md.mat.opacity = fade ? .35 : 1;
-    setModuleOutline(md, pen || (xray && !destroyed && f >= .99), pen);
+    setModuleOutline(md, xray, pen, damaged && !pen);
+
+    if (md.kind === 'crew' && xray && switching) {
+      if (!md.switchRing) {
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: 0xffb020, transparent: true, opacity: .98,
+          depthTest: false, depthWrite: false
+        });
+        md.switchRing = new THREE.Mesh(new THREE.TorusGeometry(.19, .025, 6, 24), ringMat);
+        md.switchRing.rotation.x = Math.PI / 2;
+        md.switchRing.raycast = () => {};
+        md.switchRing.renderOrder = 12;
+        md.switchRing.position.set(0, Math.max(.16, md.size[1] * .62), 0);
+        md.vis.add(md.switchRing);
+      }
+      md.switchRing.visible = true;
+      md.switchRing.rotation.y = now * .003;
+    } else if (md.switchRing) {
+      md.switchRing.visible = false;
+    }
   }
 }
