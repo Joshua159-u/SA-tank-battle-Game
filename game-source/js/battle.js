@@ -1602,7 +1602,7 @@ export class Battle {
           if (ob.k === 'tree') {
             // HE-style blast shells burst against trees rather than passing through them.
             this.knock(ob, from.x, from.z);
-            if (T.splash && !T.small) {
+            if (T.splash) {
               this.groundHit(s, to);
               s.life = 0;
               break;
@@ -2971,7 +2971,8 @@ export class Battle {
       const next = current ? current.target : this.repairTarget;
       const nextName = next === 'fire' ? 'Fire' : (next && next.nm);
       const speed = this.repairRate(p);
-      const remaining = Math.max(0, this.repairTotalSeconds - this.repairElapsed - this.repT) / speed;
+      const workLeft = (this.repairQueue || []).reduce((sum, entry) => sum + entry.seconds, 0);
+      const remaining = Math.max(0, workLeft - this.repT) / speed;
       rb.style.display = 'block';
       rb.innerHTML = '<div class="rt">🔧 REPAIRING</div>' + (nextName ? '<div class="rp">' + nextName + '</div>' : '') +
         '<div class="rbar"><i style="width:' + Math.min(100, this.repT / need * 100) + '%"></i></div>' +

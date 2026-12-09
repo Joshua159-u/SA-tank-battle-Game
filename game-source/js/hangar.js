@@ -741,18 +741,10 @@ sc.add(group);
       const reflected = R.refl.clone().transformDirection(u.g.matrixWorld);
       addProjectile(h.point, h.point.clone().addScaledVector(reflected, 5.5), 0xffdf75, .032, .38, .32);
     }
-    const marker = new THREE.Mesh(
-      new THREE.SphereGeometry(.075, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false })
-    );
-    marker.position.copy(h.point);
-    marker.visible = false;
-    marker.renderOrder = 10;
-    this.shots.add(marker);
     const duration = ammoDetonated ? 3.8 : 3;
     this.anim = {
       R, t: 0, at: h.point.clone(), dir, dur: duration, t0: performance.now(),
-      projectiles, marker, orbit: ammoDetonated, orbitStartYaw: this.yaw, orbitDuration: duration
+      projectiles, orbit: ammoDetonated, orbitStartYaw: this.yaw, orbitDuration: duration
     };
     $('tip').style.display = 'none';
     this.onResult && this.onResult(R);
@@ -784,7 +776,6 @@ sc.add(group);
       }
     }
     A.projectiles = (A.projectiles || []).filter((projectile) => !projectile.done);
-    if (A.marker) A.marker.visible = A.t > .35;
     if (A.orbit) {
       const progress = Math.min(1, A.t / A.orbitDuration);
       const eased = progress * progress * (3 - 2 * progress);
