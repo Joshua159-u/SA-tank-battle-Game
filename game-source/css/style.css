@@ -2487,3 +2487,45 @@ body.mp-freeplay .mp-freeplay-footer {
 }
 
 /* Rebuild after multiplayer team-roster and deployment updates. */
+
+
+/* ── launch loading screen ── */
+#bootLoading {
+  position: fixed; inset: 0; z-index: 20000; display: grid; place-items: center;
+  padding: 24px; color: #e9eee8;
+  background: radial-gradient(ellipse at 50% 34%, #26352f 0%, #121b1c 48%, #070b0e 100%);
+  transition: opacity .45s ease, visibility .45s ease;
+}
+#bootLoading.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+.boot-card { width: min(520px, 94vw); padding: 34px 30px; text-align: center; border: 1px solid #71806c66; background: linear-gradient(155deg,#1c2928ed,#0b1115f5); box-shadow: 0 22px 80px #000a; }
+.boot-mark { display: flex; align-items: center; justify-content: center; gap: 10px; color: #f2f0df; font-size: 16px; font-weight: 900; letter-spacing: .18em; }
+.boot-mark span { display: grid; place-items: center; width: 34px; height: 30px; color: #18211b; background: #c5b78c; font-size: 15px; }
+.boot-emblem { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 38px auto 24px; }
+.boot-emblem i { display: block; height: 5px; width: 42px; background: #77856a; transform: skewX(-28deg); animation: bootPulse 1.1s ease-in-out infinite alternate; }
+.boot-emblem i:nth-child(2) { width: 66px; background: #c6b984; animation-delay: .18s; }
+.boot-emblem i:nth-child(3) { animation-delay: .36s; }
+.boot-card h1 { margin: 0; color: #eee9d5; font-size: clamp(17px,3vw,22px); letter-spacing: .15em; }
+.boot-card p { margin: 12px 0 25px; color: #aeb9ad; font-size: 12px; line-height: 1.6; }
+.boot-track { height: 4px; overflow: hidden; background: #35423b; }
+.boot-track span { display: block; width: 36%; height: 100%; background: linear-gradient(90deg,#687b62,#e0d09a,#687b62); animation: bootSweep 1.4s ease-in-out infinite; }
+.boot-card small { display: block; margin-top: 18px; color: #89988b; font-size: 9px; font-weight: 800; letter-spacing: .2em; }
+@keyframes bootSweep { from { transform: translateX(-120%); } to { transform: translateX(300%); } }
+@keyframes bootPulse { to { opacity: .35; transform: skewX(-28deg) scaleY(.6); } }
+
+/* ── post-battle update prompt ── */
+#updateScreen {
+  position: fixed; inset: 0; z-index: 18000; display: none; place-items: center;
+  padding: 22px; color: #edf1e9;
+  background: radial-gradient(ellipse at 50% 35%, #26352fdd, #05090df5 78%);
+  backdrop-filter: blur(8px);
+}
+.update-card { width: min(480px,94vw); padding: 30px; text-align: center; border: 1px solid #8c9b7b66; background: linear-gradient(155deg,#1d2a28,#0b1216); box-shadow: 0 22px 80px #000b; }
+.update-kicker { color: #c9bb8b; font-size: 9px; font-weight: 900; letter-spacing: .2em; }
+.update-icon { display: grid; place-items: center; width: 54px; height: 54px; margin: 22px auto 14px; border: 1px solid #c6b883; border-radius: 50%; color: #e6d7a5; font-size: 34px; }
+.update-card h2 { margin: 0; color: #f1eedf; font-size: 22px; letter-spacing: .12em; }
+.update-card p { margin: 12px auto 24px; max-width: 360px; color: #b8c2b7; font-size: 13px; line-height: 1.65; }
+.update-actions { display: flex; justify-content: center; gap: 9px; }
+.update-actions button { min-width: 126px; padding: 10px 16px; border: 1px solid #bbad7e; border-radius: 3px; background: linear-gradient(#d1c08d,#a48c5c); color: #121914; font-weight: 900; }
+.update-actions #updateLater { border-color: #52615b; background: linear-gradient(#34423f,#1c2928); color: #dce3da; }
+.update-card small { display: block; margin-top: 20px; color: #87948b; font-size: 10px; line-height: 1.5; }
+@media(max-width:520px) { .boot-card,.update-card { padding: 25px 18px; } .update-actions { flex-direction: column; } .update-actions button { width: 100%; } }
