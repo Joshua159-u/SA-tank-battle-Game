@@ -1913,25 +1913,26 @@ export function paintDamage(v, hits, now = performance.now()) {
     const flashing = !hangarStyle && destroyed && now < (Number(md.destroyFlashUntil) || 0);
     const switching = md.kind === 'crew' && destroyed && switchingRoles.has(md.role);
     const replacement = md.kind === 'crew' && md.hp > 0 && !!md.replacementFor;
-    // The knocked-out crew member is moved beside the seat by Unit.switchCrewStation(),
-    // so keep their destroyed black/red module visible next to the replacement.
+    // Keep the knocked-out crew member visible beside the replacement.
     if (xray) md.vis.visible = true;
 
     let col;
-    if (pen) col = 0x050505;
-    else if (hangarStyle) {
-      // Preserve the Hangar's old X-ray colours. Only a destroyed part changes
-      // to black with a red edge; it never uses the battle destruction flash.
+    if (hangarStyle && !pen) {
+      // Ordinary Hangar X-ray: preserve the original component colours.
+      // Only destroyed modules turn black with a red outline.
       col = destroyed ? 0x050505
         : f < .5 ? 0xff6a1a
         : f < .99 ? 0xffb020
         : MOD[md.kind].col;
     } else {
+      // Pen X-ray (and the battlefield damage X-ray):
+      // untouched = black/no outline, then yellow, orange, red as damage increases.
+      // A destroyed module returns to black with a red outline.
       col = destroyed
         ? (flashing ? (flashOn ? 0xff3030 : 0xff941a) : 0x050505)
         : f < .34 ? 0xff302b
         : f < .67 ? 0xff791c
-        : f < .99 ? 0xffd21f
+        : f < (hangarStyle ? 1 : .99) ? 0xffd21f
         : 0x050505;
     }
     md.mat.color.setHex(col);
@@ -1941,12 +1942,12 @@ export function paintDamage(v, hits, now = performance.now()) {
     md.mat.transparent = fade;
     md.mat.opacity = fade ? .35 : 1;
 
-    const outlineVisible = pen
-      ? true
-      : hangarStyle
-        ? (destroyed || (!destroyed && f >= .99))
-        : destroyed && !flashing;
-    setModuleOutline(md, xray && outlineVisible, pen, destroyed);
+    // Hangar Pen X-ray shows a red outline only on destroyed parts;
+    // ordinary Hangar X-ray keeps its earlier neutral outlines.
+    const outlineVisible = hangarStyle && !pen
+      ? (destroyed || (!destroyed && f >= .99))
+      : destroyed && !flashing;
+    setModuleOutline(md, xray && outlineVisible, destroyed, destroyed);
 
     if (md.kind === 'crew' && xray && (switching || replacement)) {
       if (!md.switchRing) {
