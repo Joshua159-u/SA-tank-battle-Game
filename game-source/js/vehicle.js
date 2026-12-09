@@ -718,8 +718,10 @@ export class Unit {
         yaw = candidateYaw;
         // Re-measure pitch after applying the current traverse step so the
         // displayed barrel and its next movement are based on the same point.
-        const hr = Math.max(60, S.trav) * Math.PI / 180 * this.travMul();
-        tu.rotation.y += clamp(wrapA(yaw - tu.rotation.y), -hr * dt, hr * dt);
+        // The helicopter gun mount uses its vehicle's traverse drive instead
+        // of snapping to the camera direction.
+        const heliDriveRate = Math.max(8, Number(S.trav) || 18) * Math.PI / 180 * this.travMul();
+        tu.rotation.y += clamp(wrapA(yaw - tu.rotation.y), -heliDriveRate * dt, heliDriveRate * dt);
         this.g.updateMatrixWorld(true);
         const muzzlePosition = this.v.muzzle.getWorldPosition(new THREE.Vector3());
         const localDirection = playerAimPoint.clone().sub(muzzlePosition).applyQuaternion(parentRotation);
@@ -735,7 +737,10 @@ export class Unit {
       }
       const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
       const wantedPitch = clamp(pit, lo, hi);
-      this.gpit += clamp(wantedPitch - this.gpit, -dt * 2.5, dt * 2.5);
+      const pitchDriveRate = playerHeliAim
+        ? Math.max(8, Number(S.trav) || 18) * Math.PI / 180 * this.travMul()
+        : 2.5;
+      this.gpit += clamp(wantedPitch - this.gpit, -pitchDriveRate * dt, pitchDriveRate * dt);
       this.v.gp.rotation.x = -this.gpit;
       this.ty = this.hd + tu.rotation.y;
       this.aimErr = Math.abs(wrapA(yaw - tu.rotation.y)) + Math.abs(wantedPitch - this.gpit);
