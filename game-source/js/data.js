@@ -411,7 +411,7 @@ export const VEH = {
     crew: ['Commander', 'Gunner', 'Driver', 'Radio operator'], mass: 23,
     engine: { name: 'Bosvark V8 diesel (game unit)', hp: 620, rpm: 2200 }, trans: { name: 'Automatic gearbox', gears: '6F / 1R' }, fuel: 620,
     vmax: 68, vrev: 18, trav: 70, armor: { h: [55, 35, 25, 18, 15], t: [35, 28, 22, 18] },
-    gun: { name: 'Twin-barrel AA battery', reload: 5.0, dep: [-8, 85], mag: 50, rof: 22, ammo: [{ t: 'AC_HE', n: 'Arcade AA HE belt', pen: 6, c: 1000 }, { t: 'AC_AP', n: 'Arcade AA AP belt', pen: 42, c: 900 }] },
+    gun: { name: 'Twin-barrel AA battery', reload: 5.0, dep: [-8, 85], mag: 50, rof: 22, ammo: [{ t: 'AC_AP', n: 'Arcade AA AP belt', pen: 42, c: 900 }, { t: 'AC_HE', n: 'Arcade AA HE belt', pen: 6, c: 1000 }] },
     m: { kind: 'wheeled', L: 7.55, W: 2.55, H: 1.90, clr: .46, axles: [-2.25, -1.15, 2.35], wr: .61, engine: 'front', nose: 1.25,
       tur: { shape: 'marmon', z: -2.0, w: 1.1, l: 1.25, h: .36 }, gun: { len: 2.0, r: .022, brake: 0, dual: 1, mant: 'none' }, style: 'bosvark' },
   }),
