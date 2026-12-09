@@ -106,6 +106,32 @@ function appendHitcamProjectiles(scene, projectiles, R) {
     }
   }
 }
+function syncHitcamReplica(rep, source) {
+  rep.modules.forEach((module, i) => {
+    const original = source.modules[i];
+    if (!original) return;
+    module.hp = original.hp;
+    module.destroyFlashUntil = original.destroyFlashUntil || 0;
+    if (module.kind === 'crew') {
+      module.role = original.role;
+      module.originalRole = original.originalRole;
+      module.replacementFor = original.replacementFor || null;
+      module.reassignedFrom = original.reassignedFrom || null;
+      module.replacedBy = original.replacedBy || null;
+      module.stationAssignedAt = original.stationAssignedAt || 0;
+      module.nm = original.nm;
+      module.specs = { ...(original.specs || {}) };
+      module.hb.position.copy(original.hb.position);
+      module.vis.position.copy(original.vis.position);
+    }
+  });
+  rep.wheels.forEach((wheel, i) => { if (source.wheels[i]) wheel.g.visible = source.wheels[i].g.visible; });
+  rep.tracks.forEach((track, i) => { if (source.tracks[i]) track.mesh.visible = source.tracks[i].mesh.visible; });
+  if (rep.root && source.root) rep.root.quaternion.copy(source.root.quaternion);
+  if (rep.tu && source.tu) rep.tu.quaternion.copy(source.tu.quaternion);
+  if (rep.gp && source.gp) rep.gp.quaternion.copy(source.gp.quaternion);
+  rep.root.updateMatrixWorld(true);
+}
 export class Battle {
   constructor(renderer) {
     this.RN = renderer;
@@ -1236,7 +1262,11 @@ export class Battle {
       const z = clamp(home.z + fz * 150 + sz * offset, -AIR * .92, AIR * .92);
       const bomber = isBomberAircraft(name);
       const e = new Unit(name, this.scene, { x, z, hd: home.hd, team, camo: 0 });
-      e.y = hf(x, z) + (bomber ? 320 : 240);
+      // Unit positions use the aircraft CG, while the runway height is measured
+      // at the landing-gear reference point. Convert back to gear coordinates.
+      const cg = e.worldCgOffset();
+      const gearX = e.x - cg.x, gearZ = e.z - cg.z;
+      e.y = hf(gearX, gearZ) + (bomber ? 320 : 240) + cg.y;
       e.gearDown = false; e.landed = false;
       e.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), home.hd); e.hd = home.hd;
       e.place();
@@ -1746,11 +1776,11 @@ export class Battle {
     R.frags = R.kind === 'nopen' && R.refl ? Array.from({ length: 7 }, () => R.refl.clone().add(new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(1.1)).normalize()) : null;
     if (stack && H.rep && H.u === u && H.t < H.end - .5 && !H.still) {
       H.list.push({ R, t0: H.t }); if (H.list.length > 40) H.list.shift();
-      H.rep.modules.forEach((m, i) => { const src = u.v.modules[i]; if (src) { m.hp = src.hp; m.destroyFlashUntil = src.destroyFlashUntil || 0; } });
+      syncHitcamReplica(H.rep, u.v);
       H.rep.crewSwitchingRoles = new Set(u.getCrewSwitchingRoles());
       for (const id of R.hits) H.hits.add(id);
       paintDamage(H.rep, H.hits);
-      appendHitcamProjectiles(H.scene, H.projectiles, R);
+      appendHitcamProjectiles(H.rep.root, H.projectiles, R);
       H.end = H.t + 4;
       const n = H.list.length, pens = H.list.filter((x) => x.R.kind === 'pen').length;
       H.baseLabel = label + ' · ' + n + ' hits' + (pens ? ' (' + pens + ' pen.)' : '');
@@ -1762,15 +1792,11 @@ export class Battle {
     H.still = !!still;
     if (H.rep) H.scene.remove(H.rep.root);
     for (const projectile of H.projectiles || []) {
-      H.scene.remove(projectile.mesh); disposeHitcamProjectile(projectile.mesh);
+      projectile.mesh.removeFromParent(); disposeHitcamProjectile(projectile.mesh);
     }
     H.projectiles = [];
     const rep = buildVehicle(u.name, 0);
-    rep.modules.forEach((m, i) => { const src = u.v.modules[i]; if (src) { m.hp = src.hp; m.destroyFlashUntil = src.destroyFlashUntil || 0; } });
-    rep.wheels.forEach((w, i) => { if (u.v.wheels[i]) w.g.visible = u.v.wheels[i].g.visible; });
-    rep.tracks.forEach((t, i) => { if (u.v.tracks[i]) t.mesh.visible = u.v.tracks[i].mesh.visible; });
-    if (rep.tu && u.v.tu) rep.tu.rotation.y = u.v.tu.rotation.y;
-    if (rep.gp && u.v.gp) rep.gp.rotation.x = u.v.gp.rotation.x;
+    syncHitcamReplica(rep, u.v);
     H.hits = new Set(R.hits);
     rep.crewSwitchingRoles = new Set(u.getCrewSwitchingRoles());
     setView(rep, 'xray'); paintDamage(rep, H.hits);
@@ -1780,8 +1806,10 @@ export class Battle {
     const focus = R.focus || e;
     const side = new THREE.Vector3().crossVectors(dL, new THREE.Vector3(0, 1, 0)).normalize();
     if (side.lengthSq() < .1) side.set(1, 0, 0);
-    H.cam.position.copy(focus).addScaledVector(side, 6.5).addScaledVector(dL, -4).add(new THREE.Vector3(0, 3.2, 0));
-    H.look = focus.clone().addScaledVector(dL, 1);
+    const hullRotation = u.v.root.quaternion.clone();
+    H.cam.position.copy(focus).addScaledVector(side, 6.5).addScaledVector(dL, -4).add(new THREE.Vector3(0, 3.2, 0))
+      .applyQuaternion(hullRotation);
+    H.look = focus.clone().addScaledVector(dL, 1).applyQuaternion(hullRotation);
     H.baseLabel = label;
     const switching = u.getCrewSwitchingRoles();
     $('hctxt').textContent = label + (switching.length ? ' · ' + switching.map((role) => role.toUpperCase() + ' SWITCHING').join(' / ') : '');
@@ -1790,12 +1818,13 @@ export class Battle {
 
     const ammoDetonated = !!(R.killed && /^ammo rack detonated$/i.test(u.deathReason || ''));
     H.orbit = ammoDetonated;
-    H.orbitCenter = new THREE.Vector3(0, Math.max(.35, (rep.spec?.m?.H || 1) * .48), 0);
+    H.orbitCenter = new THREE.Vector3(0, Math.max(.35, (rep.spec?.m?.H || 1) * .48), 0)
+      .applyQuaternion(hullRotation);
     H.orbitRadius = Math.max(9, (rep.L || 5) * 1.8);
     H.orbitHeight = Math.max(4.5, (rep.spec?.m?.H || 1) * 1.15 + 2.5);
     H.orbitStartYaw = Math.atan2(H.cam.position.x - H.orbitCenter.x, H.cam.position.z - H.orbitCenter.z);
     H.orbitDuration = 3.8;
-    appendHitcamProjectiles(H.scene, H.projectiles, R);
+    appendHitcamProjectiles(H.rep.root, H.projectiles, R);
     $('hitcam').style.display = 'block';
   }
   stepHitcam(dt) {
@@ -1803,7 +1832,7 @@ export class Battle {
     if (H.t > H.end) {
       $('hitcam').style.display = 'none';
       for (const projectile of H.projectiles || []) {
-        H.scene.remove(projectile.mesh); disposeHitcamProjectile(projectile.mesh);
+        projectile.mesh.removeFromParent(); disposeHitcamProjectile(projectile.mesh);
       }
       H.projectiles = [];
       return;
@@ -1890,9 +1919,13 @@ export class Battle {
       return;
     }
     const old = this.remotePlayer;
-    const x = old ? old.x : (this.playerTeam === 0 ? this.enemySpawnPoint.x : this.friendlySpawnPoint.x);
-    const z = old ? old.z : (this.playerTeam === 0 ? this.enemySpawnPoint.z : this.friendlySpawnPoint.z);
-    const y = old ? old.y : hf(x, z);
+    // Existing aircraft coordinates are CG-based. Convert them to the common
+    // gear/base reference before constructing the replacement vehicle, otherwise
+    // a second aircraft replacement accumulates the CG offset.
+    const oldCg = old && old.air === 'plane' ? old.worldCgOffset() : new THREE.Vector3();
+    const x = old ? old.x - oldCg.x : (this.playerTeam === 0 ? this.enemySpawnPoint.x : this.friendlySpawnPoint.x);
+    const z = old ? old.z - oldCg.z : (this.playerTeam === 0 ? this.enemySpawnPoint.z : this.friendlySpawnPoint.z);
+    const y = old ? old.y - oldCg.y : hf(x, z);
     const heading = old ? old.hd : (this.playerTeam === 0 ? -Math.PI / 2 : Math.PI / 2);
     if (old) {
       this.scene.remove(old.g);
@@ -1907,7 +1940,7 @@ export class Battle {
     unit.networkId = 'player-' + opponentRole;
     unit.displayName = this.networkOpponentName;
     if (unit.air === 'plane') {
-      unit.y = Math.max(y, hf(x, z) + 240);
+      unit.y = Math.max(y, hf(x, z) + 240) + unit.worldCgOffset().y;
       unit.gearDown = false; unit.landed = false;
       unit.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading);
       unit.place();
