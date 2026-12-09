@@ -2782,7 +2782,7 @@ body.mp-joining-active .mp-joining-card button {
   .mp-joining-spinner { animation-duration: 2.5s; }
 }
 
-/* Keep the green Ready button full-size; make only the status caption one-quarter as wide. */
+/* Keep both action buttons full-size; widen the status caption and shorten it by one-quarter. */
 .mp-battle-controls > .mp-ready-btn {
   flex: 0 0 180px;
   width: 180px;
@@ -2791,11 +2791,13 @@ body.mp-joining-active .mp-joining-card button {
   font-size: 17px;
 }
 .mp-battle-controls > .mp-battle-caption {
-  flex: 0 0 45px;
-  width: 45px;
-  min-height: 42px;
+  flex: 0 0 90px;
+  width: 90px;
+  height: 31.5px;
+  min-height: 31.5px;
+  align-self: center;
   box-sizing: border-box;
-  padding: 2px;
+  padding: 2px 4px;
   font-size: 7px;
   line-height: 1.05;
   letter-spacing: 0;
@@ -2809,8 +2811,9 @@ body.mp-joining-active .mp-joining-card button {
     font-size: 15px;
   }
   .mp-battle-controls > .mp-battle-caption {
-    flex-basis: 37.5px;
-    width: 37.5px;
-    min-height: 40px;
+    flex-basis: 75px;
+    width: 75px;
+    height: 30px;
+    min-height: 30px;
   }
 }
