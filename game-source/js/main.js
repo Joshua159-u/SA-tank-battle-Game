@@ -201,14 +201,16 @@ const multiplayer = initMultiplayer({
   getBattleSelection: () => ({ domain: selectedBattleDomain, mode: selectedBattleMode }),
   onLobbyChange: () => { if (typeof mode !== 'undefined' && mode === 'hangar') renderTop(); },
   createStartPayload: () => {
-    const vehicleName = multiplayerVehicleForActivePreset() || firstMultiplayerVehicle() || 'Vehicle';
-    // Choose a fresh ground map when the Host starts each multiplayer match.
-    // The selected ID is sent to the Guest, so both computers load the same map.
+    const vehicleName = multiplayerGroundVehicleForOnlineMatch();
+    if (!vehicleName) {
+      throw new Error('Choose a ground vehicle in your Army preset before starting Online · 1 vs 1.');
+    }
+    // Choose one ground map for both players at the start of the 1 vs 1 match.
     return {
       mapId: battle.mapForVehicle(vehicleName, 'ground'),
       vehicleName,
       playerName: ACTIVE_ACCOUNT.displayName,
-      playerVehiclesRemaining: S.preset.slots.filter(Boolean).length,
+      playerVehiclesRemaining: S.preset.slots.filter((name) => name && VEH[name] && !isAir(name)).length,
       rules: 'realistic'
     };
   },
@@ -299,6 +301,34 @@ function multiplayerVehicleForActivePreset() {
   const ownedGroundVehicle = (S.N && Array.isArray(S.N.owned) ? S.N.owned : [])
     .find((name) => name && VEH[name] && !VEH[name].plane);
   return ownedGroundVehicle || firstMultiplayerVehicle();
+}
+
+function multiplayerGroundVehicleForOnlineMatch() {
+  const isGroundVehicle = (name) => Boolean(name && VEH[name] && VEH[name].cat === 'army' && !isAir(name));
+  const presets = S.N && Array.isArray(S.N.presets) ? S.N.presets : [];
+  let presetIndex = Number.isInteger(S.N.cur) ? S.N.cur : 0;
+  let preset = presets[presetIndex];
+
+  if (!preset || preset.cat !== 'army' || !Array.isArray(preset.slots) || !preset.slots.some(isGroundVehicle)) {
+    presetIndex = presets.findIndex((item) =>
+      item && item.cat === 'army' && Array.isArray(item.slots) && item.slots.some(isGroundVehicle)
+    );
+  }
+  if (presetIndex < 0) return null;
+
+  if (S.N.cur !== presetIndex) {
+    S.N.cur = presetIndex;
+    S.save();
+    catView = 'army';
+  }
+
+  const slots = Array.isArray(S.preset && S.preset.slots) ? S.preset.slots : [];
+  const vehicleName = sel && slots.includes(sel) && isGroundVehicle(sel)
+    ? sel
+    : slots.find(isGroundVehicle);
+  if (!vehicleName) return null;
+  if (sel !== vehicleName) display(vehicleName);
+  return vehicleName;
 }
 
 
@@ -1559,10 +1589,10 @@ function enterMultiplayerBattle(payload = {}) {
   if (mode === 'battle' && battle.networkMode) return;
   activateModeSession('multiplayerBattle');
   const role = payload.role === 'guest' ? 'guest' : 'host';
-  const localVehicle = multiplayerVehicleForActivePreset() || firstMultiplayerVehicle() || payload.vehicleName || '';
-  if (!VEH[localVehicle]) {
-    flash({ title: 'No vehicle selected', text: 'Choose a vehicle in your preset before starting a multiplayer battle.' });
-    throw new Error('No valid vehicle is selected for this battle.');
+  const localVehicle = multiplayerGroundVehicleForOnlineMatch();
+  if (!VEH[localVehicle] || isAir(localVehicle)) {
+    flash({ title: 'Ground vehicle required', text: 'Online · 1 vs 1 needs a ground vehicle in your Army preset.' });
+    throw new Error('Online · 1 vs 1 is a ground-only mode. Choose a ground vehicle in your Army preset.');
   }
   const mapId = typeof payload.mapId === 'string' ? payload.mapId : (battle.mapId || 'bushveld');
   const opponentVehicleName = VEH[payload.vehicleName] ? payload.vehicleName : localVehicle;
@@ -1601,6 +1631,7 @@ function enterMultiplayerBattle(payload = {}) {
       mode: 'ground',
       camo: curCamo(localVehicle),
       loadout: S.N.load[localVehicle],
+      playerVehiclesRemaining: S.preset.slots.filter((name) => name && VEH[name] && !isAir(name)).length,
       multiplayer: multiplayerOptions,
       awaitingSpawn: true
     });
@@ -1637,8 +1668,8 @@ async function leaveMultiplayerBattle() {
   leavingMultiplayerBattle = true;
   const completedBattle = !!(match && match.started);
   bank();
-  // Send the leave notice before stopping the channel-backed battle. This lets
-  // the remaining player detect the departure and, when needed, take over AI.
+  // Notify the other player before stopping the shared session so the 1 vs 1
+  // can end immediately without replacing the missing player with AI.
   await battle.sendNetworkPacket({ type: 'battle-player-left', role: battle.networkRole, playerName: ACTIVE_ACCOUNT.displayName });
   multiplayer.endMatch();
   battle.stop();
