@@ -746,7 +746,7 @@ export class Unit {
         // displayed barrel and its next movement are based on the same point.
         // The helicopter gun mount uses its vehicle's traverse drive instead
         // of snapping to the camera direction.
-        const heliDriveRate = Math.max(45, Number(S.trav) || 0) * Math.PI / 180 * this.travMul();
+        const heliDriveRate = Math.max(540, Number(S.trav) || 0) * Math.PI / 180;
         const currentYaw = Number.isFinite(tu.rotation.y) ? tu.rotation.y : 0;
         // Keep yaw continuous through the rear-facing ±180° boundary. Clamping
         // the absolute angle here makes the gun stick when it crosses that point.
