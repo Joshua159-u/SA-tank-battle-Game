@@ -332,7 +332,7 @@ export class Battle {
     this.ay = this.pl.hd; this.cpn = V.plane ? 0 : .05; this.zoom = false; this.full = false;
     this.spawnT = 6; this.flash = null; this.flashT = 0; this.over = false; this.deadT = 0; this.result = null; this.endReason = '';
     this.kc = null; this.planeDeathT = null; this.killer = null; this.killR = null; document.body.classList.remove('killcam'); $('kcam').style.display = 'none';
-    this.repairing = false; this.repT = 0; this.ext = 0; this.resT = 0; this.prevP = new THREE.Vector3(this.pl.x, this.pl.y, this.pl.z); this.plVel = new THREE.Vector3();
+    this.repairing = false; this.repairTarget = null; this.repT = 0; this.ext = 0; this.resT = 0; this.prevP = new THREE.Vector3(this.pl.x, this.pl.y, this.pl.z); this.plVel = new THREE.Vector3();
     this.active = true; this.hc.t = 99; $('hitcam').style.display = 'none'; $('fullmap').style.display = 'none'; $('over').style.display = 'none';
     this.say(V.plane ? (airSpawn === 'ground' ? 'Runway start – W to accelerate, pull up to take off' : airSpawn === 'bomber' ? 'High bomber spawn – mouse to steer, W/S throttle' : 'Air spawn – mouse to steer, W/S throttle') : V.heli ? 'W/S fly, A/D turn, E/Q climb' : 'Battle started', 2);
   }
@@ -418,6 +418,7 @@ export class Battle {
     this.killer = null;
     this.killR = null;
     this.repairing = false;
+    this.repairTarget = null;
     this.repT = 0;
     this.ext = 0;
     this.resT = 0;
@@ -456,6 +457,7 @@ export class Battle {
   startKillcam() {
     const p = this.pl, k = this.killer;
     this.repairing = false;
+    this.repairTarget = null;
     if (p.air === 'plane') {
       // Keep the normal chase camera: planes do not enter the in-world kill/hit camera.
       this.kc = null;
@@ -661,7 +663,7 @@ export class Battle {
       if (k === 'shift' || k === 'z') this.zoom = !this.zoom;
       if (k === 'f') {
         if (this.pl.air && !airService(this.pl)) this.say('Return to your own airfield and land to repair');
-        else if (!this.repairing) { if (this.pl.needsRepair() && this.pl.alive) { this.repairing = true; this.repT = 0; this.fHold = null; } else this.say('Nothing to repair'); }
+        else if (!this.repairing) { if (this.pl.needsRepair() && this.pl.alive) { this.repairing = true; this.repairTarget = this.pl.getRepairTarget(); this.repT = 0; this.fHold = null; } else this.say('Nothing to repair'); }
         else this.fHold = performance.now();
       }
       if (k === '6' || k === 'x') this.extinguish();
@@ -2287,7 +2289,7 @@ export class Battle {
       if (inp.thr || inp.steer) { this.noMoveT = (this.noMoveT || 0) - dt; if (this.noMoveT <= 0) { this.say("You can't move while repairing", 1.5, true); this.noMoveT = 1.5; } }
       inp.thr = 0; inp.steer = 0; inp.brake = true;
     }
-    if (this.repairing && this.fHold && performance.now() - this.fHold >= 3000) { this.repairing = false; this.fHold = null; this.say('Repair stopped', 1.6, true); }
+    if (this.repairing && this.fHold && performance.now() - this.fHold >= 3000) { this.repairing = false; this.repairTarget = null; this.repT = 0; this.fHold = null; this.say('Repair stopped', 1.6, true); }
     if (p.air === 'plane') { inp.aimDir = cf; inp.roll = (K.d ? 1 : 0) - (K.a ? 1 : 0); inp.steer = 0; inp.yaw = (K.q ? 1 : 0) - (K.e ? 1 : 0); }
     if (!this.over) {
       // The player's temporary vehicle stays parked while selecting; AI units still fight.
@@ -2424,7 +2426,7 @@ export class Battle {
     if (p.alive && airService(p)) {
       this.svcT = (this.svcT || 0) + dt;
       if (p.shp < p.shpMax) p.shp = Math.min(p.shpMax, p.shp + p.shpMax * dt / 8);
-      if (this.svcT > 1.5) { this.svcT = 0; const r = p.repairStep(); if (r) { this.feed('🔧 ' + r, '#86efac'); sUi('wrench'); }
+      if (this.svcT > 1.5) { this.svcT = 0; if (!this.repairing) { const r = p.repairStep(); if (r) { this.feed('🔧 ' + r, '#86efac'); sUi('wrench'); } }
         for (const a of p.ammo) a.c = Math.min(a.max, a.c + Math.ceil(a.max / 4)); if (p.mg) p.mg.c = Math.min(p.mg.max, p.mg.c + Math.ceil(p.mg.max / 4)); if (p.sec) p.sec.c = Math.min(p.sec.max, p.sec.c + Math.ceil(p.sec.max / 4)); if (p.mag !== undefined && p.spec.gun.mag) p.mag = p.spec.gun.mag; }
     } else this.svcT = 0;
     for (const aiAircraft of this.units) {
@@ -2441,12 +2443,35 @@ export class Battle {
     }
     if (this.ext > 0) { this.ext -= dt; if (this.ext <= 0) { p.fire = 0; this.say('Fire extinguished'); } }
     if (this.repairing && p.air && !airService(p)) {
-      this.repairing = false; this.repT = 0; this.say('Return to your own airfield to repair', 2);
+      this.repairing = false; this.repairTarget = null; this.repT = 0; this.say('Return to your own airfield to repair', 2);
     }
     if (this.repairing && p.alive && (!p.air || airService(p))) {
       const crewF = p.crewAlive().length / Math.max(1, p.crewN), need = 7 / Math.max(.4, crewF);
-      this.repT += dt * (atDepot || airService(p) ? 3 : 1);
-      if (this.repT >= need) { this.repT = 0; const r = p.repairStep(); if (r) { this.feed('🔧 ' + r, '#86efac'); sUi('wrench'); } if (!p.needsRepair()) { this.repairing = false; this.say('Repairs complete'); } }
+      const targetStillDamaged = this.repairTarget === 'fire'
+        ? p.fire > 0
+        : !!(this.repairTarget && p.v.modules.includes(this.repairTarget) && this.repairTarget.hp < this.repairTarget.max);
+      // A new fire takes priority. If the selected part was repaired elsewhere, choose the next target.
+      if ((p.fire > 0 && this.repairTarget !== 'fire') || !targetStillDamaged) {
+        this.repairTarget = p.getRepairTarget();
+        this.repT = 0;
+      }
+      if (!this.repairTarget) {
+        this.repairing = false;
+        this.repT = 0;
+      } else {
+        this.repT += dt * (atDepot || airService(p) ? 3 : 1);
+        if (this.repT >= need) {
+          this.repT = 0;
+          const r = p.repairStep(this.repairTarget);
+          if (r) { this.feed('🔧 ' + r, '#86efac'); sUi('wrench'); }
+          this.repairTarget = p.getRepairTarget();
+          if (!p.needsRepair()) {
+            this.repairing = false;
+            this.repairTarget = null;
+            this.say('Repairs complete');
+          }
+        }
+      }
     }
     if (atDepot && Math.abs(p.spd) < 2) { this.resT += dt; if (this.resT > .6) { this.resT = 0; const a = p.ammo.find((x) => x.c < x.max); if (a) a.c++; else if (p.mg && p.mg.c < p.mg.max) p.mg.c++; else if (p.sec && p.sec.c < p.sec.max) p.sec.c++; if (p.extg < 2) p.extg++; } }
     // Waves increase by one enemy each round. Realistic Battles use finite team reserves.
@@ -2755,9 +2780,10 @@ export class Battle {
     const rb = $('brep');
     if (this.repairing && p.alive) {
       const need = 7 / Math.max(.4, p.crewAlive().length / Math.max(1, p.crewN)), hold = this.fHold ? Math.min(1, (performance.now() - this.fHold) / 3000) : 0;
-      const next = p.v.modules.find((m) => m.kind !== 'crew' && m.hp < m.max);
+      const next = this.repairTarget || p.getRepairTarget();
+      const nextName = next === 'fire' ? 'Fire' : (next && next.nm);
       rb.style.display = 'block';
-      rb.innerHTML = '<div class="rt">🔧 REPAIRING</div>' + (next ? '<div class="rp">' + next.nm + '</div>' : '') + '<div class="rbar"><i style="width:' + Math.min(100, this.repT / need * 100) + '%"></i></div><div class="rs">' + Math.max(0, need - this.repT).toFixed(1) + ' s' + (p.v.modules.filter((m) => m.kind !== 'crew' && m.hp < m.max).length > 1 ? ' · ' + p.v.modules.filter((m) => m.kind !== 'crew' && m.hp < m.max).length + ' parts left' : '') + '</div>' +
+      rb.innerHTML = '<div class="rt">🔧 REPAIRING</div>' + (nextName ? '<div class="rp">' + nextName + '</div>' : '') + '<div class="rbar"><i style="width:' + Math.min(100, this.repT / need * 100) + '%"></i></div><div class="rs">' + Math.max(0, need - this.repT).toFixed(1) + ' s' + (p.v.modules.filter((m) => m.kind !== 'crew' && m.hp < m.max).length > 1 ? ' · ' + p.v.modules.filter((m) => m.kind !== 'crew' && m.hp < m.max).length + ' parts left' : '') + '</div>' +
         '<div class="rh">' + (hold ? 'Stopping repair… <span class="rbar sm"><i style="width:' + hold * 100 + '%"></i></span>' : 'Hold F for 3 s to stop repairing') + '</div>';
     } else rb.style.display = 'none';
     if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) $('bmsg').textContent = ''; }
