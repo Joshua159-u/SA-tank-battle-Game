@@ -2817,3 +2817,9 @@ body.mp-joining-active .mp-joining-card button {
     min-height: 30px;
   }
 }
+
+/* Slightly raise and shift the lobby status + action controls left. */
+.mp-battle-controls {
+  left: calc(50% - 12px);
+  top: -4px;
+}
