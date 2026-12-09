@@ -548,9 +548,13 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
             </svg>
           </button>`;
         profileDock.hidden = false;
+        const readinessStatus = guestReady
+          ? `<div class="mp-readiness-status"><span>${isHost ? 'Guest' : 'You'}:</span> <strong class="mp-readiness-value is-ready">Ready</strong></div>`
+          : `<div class="mp-readiness-status"><span>${isHost ? 'Guest' : 'You'}:</span> <strong class="mp-readiness-value is-not-ready">Not ready</strong></div>`;
         battleControls.innerHTML = `
-          <button type="button" class="mp-to-battle" disabled>To Battle</button>
-          <div class="mp-battle-caption">FOUND BATTLE</div>`;
+          <button type="button" class="mp-to-battle" data-mp-action="start-match" ${(!matchChannelReady || matchStarted || isStarting) ? 'disabled' : ''}>To Battle</button>
+          <div class="mp-battle-caption">FOUND BATTLE</div>
+          ${readinessStatus}`;
         battleControls.hidden = false;
         document.body.classList.add('mp-lobby-active');
         setJoiningBattle(true, isHost
@@ -615,9 +619,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         ? 'To Battle'
         : (guestReady ? 'Ready ✓' : 'Ready');
     const actionClass = isHost ? 'mp-to-battle' : ('mp-ready-btn' + (guestReady ? ' is-ready' : ''));
-    // Random matchmaking must pause in the squad until the Guest explicitly presses Ready.
+    const readinessStatus = `<div class="mp-readiness-status"><span>${isHost ? 'Guest' : 'You'}:</span> <strong class="mp-readiness-value ${guestReady ? 'is-ready' : 'is-not-ready'}">${guestReady ? 'Ready' : 'Not ready'}</strong></div>`;
     const actionDisabled = randomMatch
-      ? (!matchChannelReady || matchStarted || isStarting || (isHost && !guestReady))
+      ? (!matchChannelReady || matchStarted || isStarting)
       : (isHost && invitePending)
         ? (matchStarted || isStarting)
         : (!matchChannelReady || matchStarted || (isHost ? isStarting : (invitePending || isStarting)));
@@ -644,7 +648,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     } else {
       battleControls.innerHTML = `
       <button type="button" class="${actionClass}" data-mp-action="${actionName}" ${actionDisabled ? 'disabled' : ''}>${actionLabel}</button>
-      <div class="mp-battle-caption">${caption}</div>`;
+      <div class="mp-battle-caption">${caption}</div>
+      ${readinessStatus}`;
 
       battleControls.hidden = false;
       document.body.classList.add('mp-lobby-active');
@@ -874,9 +879,14 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
           }
           throw new Error('Choose Online · 1 vs 1 to start a team battle.');
         }
-        // Never fall through into a solo map when the squad is not ready.
-        // The Guest must explicitly press Ready before the Host can start.
+        // The small squad To Battle button must offer the same Leave Team
+        // confirmation as the large hangar button if the Guest is not Ready.
+        // Only enter a 1 vs 1 match when both players have explicitly readied.
         if (lobby.status !== 'ready' || lobby.guest_ready !== true) {
+          if (typeof onLeaveTeamForBattle === 'function') {
+            await onLeaveTeamForBattle();
+            return;
+          }
           throw new Error('The Guest must press Ready in the squad before the Host can start the 1 vs 1 battle.');
         }
         if (matchStarted && document.body.classList.contains('battle')) {
