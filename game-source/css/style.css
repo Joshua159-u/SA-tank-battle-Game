@@ -1941,6 +1941,18 @@ body.hangar.mp-lobby-active #battleWrap #modePicker {
   border: 1px solid #90cf7f;
   box-shadow: 0 0 14px rgba(70,160,70,.3);
 }
+.mp-battle-controls > .mp-ready-btn.is-not-ready {
+  color: #eef2f5;
+  background: linear-gradient(#707a83, #454e57);
+  border: 1px solid #aeb8c2;
+  box-shadow: 0 0 8px rgba(120,135,148,.16);
+}
+.mp-battle-controls > .mp-ready-btn.is-ready {
+  color: #f2ffe9;
+  background: linear-gradient(#4c8f44, #285526);
+  border: 1px solid #90cf7f;
+  box-shadow: 0 0 14px rgba(70,160,70,.3);
+}
 .mp-battle-controls > .mp-ready-btn {
   flex-direction: column;
   gap: 1px;
@@ -2866,11 +2878,11 @@ body.mp-joining-active .mp-joining-card button {
 /* Keep the existing To Battle / Ready strip above the joining overlay.
    Do not create a second action panel inside the joining dialog. */
 body.mp-joining-active #mpRoot {
-  z-index: 10060 !important;
+  z-index: 10100 !important;
   pointer-events: auto !important;
 }
 body.mp-joining-active #mpBattleControls {
-  z-index: 10070 !important;
+  z-index: 10110 !important;
   pointer-events: auto !important;
 }
 body.mp-joining-active #mpBattleControls > button {
@@ -2878,12 +2890,11 @@ body.mp-joining-active #mpBattleControls > button {
   cursor: pointer;
   touch-action: manipulation;
 }
-/* The full-screen backdrop passes clicks through to the lobby controls.
-   Only the joining card itself catches clicks, so its Cancel button remains
-   above the controls and can always be pressed. */
+/* The joining card sits above the hangar; the existing battle controls sit
+   above its backdrop. This keeps Cancel and Guest Ready separately clickable. */
 #mpJoiningBattle.mp-joining-battle {
   z-index: 10080 !important;
-  pointer-events: none !important;
+  pointer-events: auto !important;
 }
 #mpJoiningBattle .mp-joining-card {
   position: relative;
