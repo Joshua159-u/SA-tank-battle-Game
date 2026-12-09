@@ -21,17 +21,27 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     </section>
     <section id="mpToast" class="mp-toast" hidden aria-live="assertive"></section>
     <section id="mpMatchmakingStatus" class="mp-matchmaking-status" hidden aria-live="polite"></section>
-    <section id="mpJoiningBattle" class="mp-joining-battle" hidden role="dialog" aria-modal="true" aria-labelledby="mpJoiningTitle">
-      <div class="mp-joining-card">
-        <div class="mp-joining-kicker">ONLINE · 1 VS 1</div>
-        <div class="mp-joining-spinner" aria-hidden="true"></div>
-        <h2 id="mpJoiningTitle">JOINING BATTLE</h2>
-        <p id="mpJoiningDetail">Connecting to your opponent and preparing the battlefield.</p>
-        <button type="button" data-mp-action="cancel-joining">Cancel</button>
-      </div>
-    </section>
     <div id="mpBattleControls" class="mp-battle-controls" hidden></div>`;
   document.body.append(root);
+
+  // Keep the full-screen joining dialog outside #mpRoot. The multiplayer dock
+  // is hidden in some scenes; nesting the dialog there can hide it as well.
+  const joiningScreen = document.createElement('section');
+  joiningScreen.id = 'mpJoiningBattle';
+  joiningScreen.className = 'mp-joining-battle';
+  joiningScreen.hidden = true;
+  joiningScreen.setAttribute('role', 'dialog');
+  joiningScreen.setAttribute('aria-modal', 'true');
+  joiningScreen.setAttribute('aria-labelledby', 'mpJoiningTitle');
+  joiningScreen.innerHTML = `
+    <div class="mp-joining-card">
+      <div class="mp-joining-kicker">ONLINE · 1 VS 1</div>
+      <div class="mp-joining-spinner" aria-hidden="true"></div>
+      <h2 id="mpJoiningTitle">JOINING BATTLE</h2>
+      <p id="mpJoiningDetail">Connecting to your opponent and preparing the battlefield.</p>
+      <button type="button" data-mp-action="cancel-joining">Cancel</button>
+    </div>`;
+  document.body.append(joiningScreen);
 
   const $ = (id) => root.querySelector('#' + id);
   let friends = [];
@@ -231,6 +241,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
             opponentName: isHost ? lobby.guest_name : lobby.host_name
           });
           matchStarted = true;
+          // Both players dismiss the joining dialog once the battle is open.
+          setJoiningBattle(false);
+          stopJoiningPoll();
           renderLobby();
         } catch (error) {
           matchStarted = false;
@@ -305,9 +318,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   function setJoiningBattle(visible, detail) {
     joiningBattleActive = Boolean(visible);
     document.body.classList.toggle('mp-joining-active', joiningBattleActive);
-    const screen = $('mpJoiningBattle');
-    if (screen) screen.hidden = !joiningBattleActive;
-    const copy = $('mpJoiningDetail');
+    const screen = joiningScreen;
+    screen.hidden = !joiningBattleActive;
+    const copy = joiningScreen.querySelector('#mpJoiningDetail');
     if (copy && detail) copy.textContent = detail;
   }
 
@@ -886,7 +899,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     renderPanel();
     $('mpPanel').hidden = false;
   });
-  const joiningCancelButton = $('mpJoiningBattle')?.querySelector('[data-mp-action="cancel-joining"]');
+  const joiningCancelButton = joiningScreen.querySelector('[data-mp-action="cancel-joining"]');
   joiningCancelButton?.addEventListener('click', async (event) => {
     event.preventDefault();
     event.stopPropagation();
