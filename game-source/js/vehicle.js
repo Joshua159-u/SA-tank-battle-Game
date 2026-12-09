@@ -384,7 +384,13 @@ export class Unit {
         this.v.tu.rotation.y = want - this.hd;
         this.g.updateMatrixWorld(true);
         const pivot = this.v.gp.getWorldPosition(new THREE.Vector3());
-        want = Math.atan2(pt.x - pivot.x, pt.z - pivot.z);
+        const pivotYaw = Math.atan2(pt.x - pivot.x, pt.z - pivot.z);
+        // Tiny horizontal trim only: front/left had a slight left offset,
+        // while right/back had the opposite offset. Keep pitch and follow speed unchanged.
+        const relativeYaw = wrapA(pivotYaw - this.hd);
+        const horizontalTrim = (0.2 * Math.PI / 180)
+          * Math.cos(relativeYaw + Math.PI / 4) * Math.SQRT2;
+        want = wrapA(pivotYaw + horizontalTrim);
       }
     }
     const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
