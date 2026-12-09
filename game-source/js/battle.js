@@ -2640,7 +2640,7 @@ export class Battle {
     for (const u of this.units) {
       if (u.sAlive && !u.alive) {
         // Keep local destroyed vehicles as battlefield wrecks briefly, then remove them.
-        u.wreckDespawnAt = performance.now() + 45000;
+        u.wreckDespawnAt = performance.now() + 15000;
         const at = new THREE.Vector3(u.x, u.y + 1.2, u.z);
         if (this.rules === 'realistic' && this.mode === 'ground' && u !== p && !u.lossCounted) {
           u.lossCounted = true;
@@ -2677,7 +2677,7 @@ export class Battle {
       }
       u.sAlive = u.alive;
     }
-    // Despawn local wrecks after 45 seconds. Network players and replicated AI
+    // Despawn local wrecks after 15 seconds. Network players and replicated AI
     // remain owned by their existing multiplayer synchronization lifecycle.
     const wreckNow = performance.now();
     this.units = this.units.filter((u) => {
@@ -2894,6 +2894,9 @@ export class Battle {
         o.restore();
       }
     }
+    // Aiming marker stays yellow when every ammunition store is empty.
+    const outOfAmmo = !p.ammo.some((a) => a.c > 0)
+      && !(p.mg && p.mg.c > 0) && !(p.sec && p.sec.c > 0);
     // crosshair
     const cx = vw / 2, cy = vh / 2;
     if (sniper) {
@@ -2995,7 +2998,7 @@ export class Battle {
       if (marker && markerInFront && Number.isFinite(marker[0]) && Number.isFinite(marker[1])) {
         // Draw the marker at the current barrel direction without smoothing lag.
         const markerX = marker[0], markerY = marker[1];
-        o.strokeStyle = p.rl > 0 ? 'rgba(255,190,60,.9)' : 'rgba(120,255,140,.95)';
+        o.strokeStyle = (p.rl > 0 || outOfAmmo) ? 'rgba(255,190,60,.9)' : 'rgba(120,255,140,.95)';
         o.lineWidth = 2;
         o.beginPath();
         o.arc(markerX, markerY, 6, 0, 6.3);
@@ -3011,7 +3014,7 @@ export class Battle {
       const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(p.q);
       const s = proj(new THREE.Vector3(p.x, p.y, p.z).addScaledVector(nose, 300));
       if (s) {
-        o.strokeStyle = '#7dff8f';
+        o.strokeStyle = outOfAmmo ? '#fbbf24' : '#7dff8f';
         o.lineWidth = 2;
         o.beginPath();
         o.arc(s[0], s[1], 9, 0, 6.3);
@@ -3067,6 +3070,7 @@ export class Battle {
       else if (p.air === 'plane' && p.alive && onRunway(p.x, p.z, 120) && p.y - hf(p.x, p.z) < 60) st.push(p.gearDown ? '<span class="ok">Landing: throttle down (S), keep the wings level and descend gently</span>' : '<span class="bad">Lower the landing gear (G) to land</span>');
       else if (p.air && p.alive && (p.shp < p.shpMax * .7 || p.ammo.some((a) => a.c < a.max * .3) || (p.mg && p.mg.c < p.mg.max * .3))) st.push('<span>Land on the airfield (✈ on the map) to repair and rearm</span>');
       $('bammo').innerHTML = am;
+      $('ammoWarning').style.display = p.alive && outOfAmmo ? 'block' : 'none';
       $('bstate').innerHTML = st.join('');
       $('bspd').innerHTML = '<b>' + Math.round(Math.abs(sp) * 3.6) + '</b> km/h' + (p.air ? ' · ALT ' + Math.round(p.y - hf(p.x, p.z)) + ' m' + (p.air === 'plane' ? ' · THR ' + Math.round(p.thr * 100) + '% · GEAR ' + (p.gearDown ? 'DOWN' : 'UP') : '') : p.spd < -.3 ? ' · R' : '') + ' · Crew ' + p.crewAlive().length + '/' + p.crewN;
       $('bcaps').innerHTML = this.caps.map((c) => {
