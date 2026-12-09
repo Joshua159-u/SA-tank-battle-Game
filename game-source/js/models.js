@@ -1959,6 +1959,14 @@ export function paintDamage(v, hits, now = performance.now()) {
         md.switchRing.raycast = () => {};
         md.switchRing.renderOrder = 12;
         md.switchRing.position.set(0, Math.max(.16, md.size[1] * .62), 0);
+        const markerMat = new THREE.MeshBasicMaterial({
+          color: 0xfff2c2, depthTest: false, depthWrite: false
+        });
+        md.switchRingMarker = new THREE.Mesh(new THREE.SphereGeometry(.045, 8, 6), markerMat);
+        md.switchRingMarker.position.set(.19, 0, 0);
+        md.switchRingMarker.raycast = () => {};
+        md.switchRingMarker.renderOrder = 13;
+        md.switchRing.add(md.switchRingMarker);
         md.vis.add(md.switchRing);
       }
       md.switchRing.material.color.setHex(switching ? 0xffb020 : 0x54e0a5);
