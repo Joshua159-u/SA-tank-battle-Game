@@ -387,12 +387,13 @@ export function mapImage(obs, px = 512) {
   return c;
 }
 
-// Capture point badges for the minimap / full map. own: 0 neutral, 1 ours, -1 enemy.
-export function drawCaps(ctx, caps, tx, scale) {
+// Capture point badges are coloured from the local player's team perspective.
+export function drawCaps(ctx, caps, tx, scale, playerTeam = 0) {
   for (const c of caps || []) {
     const [x, y] = tx(c.x, c.z), r = Math.max(7, c.r * scale);
-    ctx.fillStyle = c.own > 0 ? 'rgba(74,222,128,.35)' : c.own < 0 ? 'rgba(239,68,68,.35)' : 'rgba(255,255,255,.22)';
-    ctx.strokeStyle = c.own > 0 ? '#4ade80' : c.own < 0 ? '#ef4444' : '#fff'; ctx.lineWidth = 2;
+    const owner = playerTeam === 1 ? -c.own : c.own;
+    ctx.fillStyle = owner > 0 ? 'rgba(74,222,128,.35)' : owner < 0 ? 'rgba(239,68,68,.35)' : 'rgba(255,255,255,.22)';
+    ctx.strokeStyle = owner > 0 ? '#4ade80' : owner < 0 ? '#ef4444' : '#fff'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill(); ctx.stroke();
     if (c.prog > 0 && c.prog < 1) { ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, y, r + 2, -Math.PI / 2, -Math.PI / 2 + c.prog * 6.283); ctx.stroke(); }
     ctx.fillStyle = '#fff'; ctx.font = '800 ' + Math.round(Math.max(10, r * .9)) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.id, x, y + 1); ctx.textBaseline = 'alphabetic';
