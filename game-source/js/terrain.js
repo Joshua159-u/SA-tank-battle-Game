@@ -318,23 +318,6 @@ function markers(scene, obs) {
   });
   obs.caps = caps;
 
-  // Repair / resupply depot.
-  // The pad follows the ground (it used to be a flat disc that sank into slopes and road ruts),
-  // and the shed and crate stand on a foundation that reaches down to the lowest corner.
-  if (DEPOT.r > 0) {
-    const pg = new THREE.CircleGeometry(DEPOT.r, 40, 0, Math.PI * 2).rotateX(-Math.PI / 2), pp = pg.attributes.position;
-    for (let i = 0; i < pp.count; i++) pp.setY(i, hf(DEPOT.x + pp.getX(i), DEPOT.z + pp.getZ(i)) + .12);
-    pg.computeVertexNormals();
-    const pad = new THREE.Mesh(pg, new THREE.MeshLambertMaterial({ color: 0x38bdf8, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-    pad.position.set(DEPOT.x, 0, DEPOT.z); pad.renderOrder = 2; scene.add(pad);
-    const grounded = (x, z, w, d, h, mat) => {
-      const ys = [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].map(([a, b]) => hf(x + a * w / 2, z + b * d / 2));
-      const lo = Math.min(...ys) - .3, top = Math.max(...ys) + h;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, top - lo, d), mat); m.position.set(x, (top + lo) / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m;
-    };
-    grounded(DEPOT.x - 6, DEPOT.z - 6, 4, 3, 2.4, new THREE.MeshLambertMaterial({ color: 0x55603f }));
-    grounded(DEPOT.x - 3, DEPOT.z - 7, 1, 1, .8, new THREE.MeshLambertMaterial({ color: 0xfbbf24 }));
-  }
 }
 
 
@@ -361,7 +344,6 @@ export function mapImage(obs, px = 512) {
     g.fillStyle = o.k === 'tree' ? '#3d5220' : o.k === 'wall' ? '#8f8678' : '#a39e94';
     g.beginPath(); g.arc(X, Y, o.k === 'tree' ? 2.6 : o.k === 'wall' ? 1.6 : Math.max(1.5, o.r * k * .7), 0, 6.3); g.fill();
   });
-  g.fillStyle = 'rgba(56,189,248,.55)'; g.beginPath(); g.arc((DEPOT.x + HS) * k, (DEPOT.z + HS) * k, DEPOT.r * k, 0, 6.3); g.fill();
   // Both airfields and their AA positions appear on the full map.
   for (const [rw, sites, tint, label] of [
     [CUR.runway, aaSitesFor(CUR.runway), '#86efac', '✈ Friendly Airfield'],
