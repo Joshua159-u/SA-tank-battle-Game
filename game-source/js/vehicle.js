@@ -245,9 +245,11 @@ export class Unit {
     if (dead('ammo') && Math.random() < .72) return this.kill('Ammo rack detonated', R);
     if (dead('launcher') && Math.random() < .3) return this.kill('Missiles detonated', R);
     if (!this.fire && ((dead('fuel') && Math.random() < .6) || (this.mods('engine').some((m) => R.hits.has(m.id)) && Math.random() < .22))) { this.fire = 16; R.events.push('FIRE'); }
-    // A vehicle needs at least two living crew members to remain operational.
-    // If damage leaves fewer than two, the vehicle is knocked out immediately.
-    if (this.crewAlive().length < 2) return this.kill('Crew knocked out', R);
+    // Vehicles designed for two or more crew are knocked out as soon as
+    // fewer than two remain. Single-seat vehicles remain usable until that
+    // sole crew member is knocked out.
+    const requiredCrew = Math.min(2, this.crewN);
+    if (this.crewAlive().length < requiredCrew) return this.kill('Crew knocked out', R);
     if (this.air && !this.station('Pilot')) return this.kill('Pilot killed', R);
     if (this.air === 'heli' && this.mods('rotor').some((m) => m.hp <= 0)) return this.kill('Rotor destroyed', R);
     if (this.air === 'plane' && this.mods('wing').some((m) => m.hp <= 0)) return this.kill('Wing torn off', R);
