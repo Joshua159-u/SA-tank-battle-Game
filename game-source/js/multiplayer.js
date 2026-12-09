@@ -235,9 +235,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         if (matchStarted) return;
         const isHost = lobby.host_user_id === userId;
         try {
+          joiningCancelRequested = false;
           setJoiningBattle(true, 'The Host has started the battle. Loading the battlefield...');
           await waitForJoiningPanelPaint();
-          if (lobby?.id !== lobbyId || matchStarted) {
+          if (joiningCancelRequested || lobby?.id !== lobbyId || matchStarted) {
             setJoiningBattle(false);
             return;
           }
@@ -861,6 +862,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         // leave the session flag stuck in "running" after a failed callback.
         matchStarted = false;
         const lobbyId = lobby.id;
+        joiningCancelRequested = false;
         const details = typeof createStartPayload === 'function' ? createStartPayload() : {};
         const packet = { type: 'start', mode: 'battle', ...details };
         if (typeof onStartMatch !== 'function') throw new Error('The multiplayer battle screen is not available.');
@@ -868,7 +870,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
           // Show the joining card on the Host before the battle scene replaces the hangar.
           setJoiningBattle(true, 'Guest is ready. Loading the 1 vs 1 battlefield...');
           await waitForJoiningPanelPaint();
-          if (!lobby || lobby.id !== lobbyId || matchStarted) {
+          if (joiningCancelRequested || !lobby || lobby.id !== lobbyId || matchStarted) {
             setJoiningBattle(false);
             return;
           }
@@ -923,6 +925,14 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   joiningCancelButton?.addEventListener('click', async (event) => {
     event.preventDefault();
     event.stopPropagation();
+    // Random matchmaking has its own queue cleanup. A team-lobby start is
+    // cancelled by leaving that lobby before either client opens the battle.
+    if (lobby && lobby.match_type !== 'random' && lobby.status !== 'closed' && !matchStarted) {
+      joiningCancelRequested = true;
+      setJoiningBattle(false);
+      await leaveLobby();
+      return;
+    }
     await cancelMatchmaking();
   });
 
