@@ -372,16 +372,24 @@ export class Unit {
     if (!this.alive || this.air === 'plane') return;
     const S = this.spec, G = S.gun;
     this.g.updateMatrixWorld(true);
-    // Horizontal traverse is measured from the turret's rotation centre.
-    // Using the offset gun pivot for yaw makes the aim drift sideways as the turret turns.
     const turretOrigin = this.v.tu.getWorldPosition(new THREE.Vector3());
     const dx = pt.x - turretOrigin.x, dz = pt.z - turretOrigin.z;
     const dd = Math.hypot(dx, dz), dh = pt.y - turretOrigin.y;
-    const want = Math.atan2(dx, dz);
+    let want = Math.atan2(dx, dz);
+    const playerMechanicalAim = this.isPlayer && !this.air;
+    if (playerMechanicalAim && this.v.gp) {
+      // The gun pivot is offset from the turret centre and moves around it as the turret turns.
+      // Iterate the yaw solution so the actual barrel pivot points at the sight target.
+      for (let i = 0; i < 6; i++) {
+        this.v.tu.rotation.y = want - this.hd;
+        this.g.updateMatrixWorld(true);
+        const pivot = this.v.gp.getWorldPosition(new THREE.Vector3());
+        want = Math.atan2(pt.x - pivot.x, pt.z - pivot.z);
+      }
+    }
     const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
     // Keep AI traverse unchanged. The local player's horizontal and vertical
     // turret drives use the same crew-adjusted mechanical speed and acceleration.
-    const playerMechanicalAim = this.isPlayer && !this.air;
     const maxAimSpeed = playerMechanicalAim
       ? Math.max(5, Number(S.trav) || 18) * Math.PI / 180
         * this.travMul() * (this.station('Gunner') ? 1 : .5)
