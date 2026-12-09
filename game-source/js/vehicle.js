@@ -232,12 +232,29 @@ export class Unit {
     // Remove every armour raycast surface belonging to this wheel module.
     // This also catches wheel meshes that are not direct children of the spin group.
     md._wheelDetached = true;
+    md._wheelDetachedArmor = this.v.armor.filter((part) => part.userData?.armor?.mod === md);
     this.v.armor = this.v.armor.filter((part) => part.userData?.armor?.mod !== md);
     if (w.spin) w.spin.traverse((part) => { if (part.isMesh) part.visible = false; });
     w.g.visible = false;
     const side = new THREE.Vector3(w.side, 0, 0).applyQuaternion(this.g.quaternion);
     const fwd = new THREE.Vector3(Math.sin(this.hd), 0, Math.cos(this.hd));
     this.onDebris && this.onDebris({ m: clone, r: w.r, vel: fwd.multiplyScalar(this.spd).addScaledVector(side, 3 + Math.random() * 2).add(new THREE.Vector3(0, 2.5, 0)), spin: 0, lean: 0, life: 30 });
+  }
+  restoreWheel(md) {
+    const wheel = this.v.wheels.find((item) => item.mod === md);
+    if (!wheel) return false;
+    const wasHidden = !wheel.g.visible;
+    wheel.g.visible = true;
+    if (wheel.spin) wheel.spin.traverse((part) => { if (part.isMesh) part.visible = true; });
+    if (Array.isArray(md._wheelDetachedArmor)) {
+      for (const part of md._wheelDetachedArmor) {
+        if (!this.v.armor.includes(part)) this.v.armor.push(part);
+      }
+      md._wheelDetachedArmor = null;
+    }
+    md._wheelDetached = false;
+    if (wasHidden) this.lost[wheel.side] = Math.max(0, (this.lost[wheel.side] || 0) - 1);
+    return true;
   }
   afterHit(R) {
     if (!this.alive) return;
@@ -321,7 +338,7 @@ export class Unit {
     const k = m.kind;
     m.hp = m.max;
     if (k === 'track') { const t = this.v.tracks.find((t) => t.mod === m); if (t) t.mesh.visible = true; }
-    if (k === 'wheel') { const w = this.v.wheels.find((w) => w.mod === m); if (w && !w.g.visible) { w.g.visible = true; this.lost[w.side]--; } }
+    if (k === 'wheel') this.restoreWheel(m);
     if (k === 'engine' || k === 'trans') this.locked = false;
     return m.nm + ' repaired';
   }
@@ -701,8 +718,9 @@ export class Unit {
         const parentRotation = par.getWorldQuaternion(new THREE.Quaternion()).invert();
         let candidateYaw = tu.rotation.y, candidatePitch = this.gpit;
         const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
-        const heliYawLeftLimit = 30 * Math.PI / 180;
-        const heliYawRightLimit = 30 * Math.PI / 180;
+        // Let the helicopter door gun traverse from directly ahead to directly behind.
+        const heliYawLeftLimit = Math.PI;
+        const heliYawRightLimit = Math.PI;
         const heliPitchLimit = 15 * Math.PI / 180;
         const aimPitchMin = Math.max(lo, -heliPitchLimit);
         const aimPitchMax = Math.min(hi, heliPitchLimit);
@@ -990,6 +1008,15 @@ export class Unit {
     dir.normalize();
     const v = SHELL[a.t].v + (this.air === 'plane' ? this.spd : 0);
     return { pos, dir, a, v, from: this };
+  }
+  animateAirVisuals(dt) {
+    if (!this.v || !Number.isFinite(dt) || dt <= 0) return;
+    if (this.air === 'heli') {
+      if (this.v.rotor) this.v.rotor.rotation.y += dt * (this.alive ? 22 : 4);
+      if (this.v.tailRotor) this.v.tailRotor.rotation.x += dt * 40;
+    } else if (this.air === 'plane' && this.v.prop) {
+      this.v.prop.rotation.z += dt * (this.alive ? 20 + Math.max(0, Number(this.thr) || 0) * 40 : 3);
+    }
   }
   tick(dt) {
     this.rl = Math.max(0, this.rl - dt); this.srl = Math.max(0, this.srl - dt); this.mgRl = Math.max(0, this.mgRl - dt);
