@@ -620,7 +620,7 @@ c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
       const pivot = new THREE.Group(); pivot.position.set(sd * (W / 2 - ww / 2 - .02), M.wr, z); hull.add(pivot);
       const spin = new THREE.Group(); pivot.add(spin);
       c.mesh(spin, cylX(M.wr * 1.035, ww, 22), RUBBER);
-      c.mesh(spin, cylX(M.wr * .97, ww * .7, 22), std(0x1d2024, { roughness: .95 }));
+      c.mesh(spin, cylX(M.wr * .68, ww * .7, 22), std(0x1d2024, { roughness: .95 }));
       c.mesh(spin, cylX(M.wr * .58, ww + .02, 12), c.acc);
       c.mesh(spin, cylX(M.wr * .2, ww + .08, 8), STEEL);
       for (let j = 0; j < 8; j++) c.mesh(spin, box(.04, .05, .05), DARK, sd * (ww / 2 + .02), Math.cos(j * .785) * M.wr * .42, Math.sin(j * .785) * M.wr * .42);
