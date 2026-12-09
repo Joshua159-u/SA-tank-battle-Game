@@ -1964,7 +1964,7 @@ export function paintDamage(v, hits, now = performance.now()) {
       }
       md.switchRing.material.color.setHex(switching ? 0xffb020 : 0x54e0a5);
       md.switchRing.visible = true;
-      md.switchRing.rotation.y = now * .003;
+      md.switchRing.rotation.y = now * (Math.PI * 2 / 10000);
     } else if (md.switchRing) {
       md.switchRing.visible = false;
     }
