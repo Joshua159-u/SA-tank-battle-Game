@@ -284,19 +284,44 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   }
 
   async function cancelMatchmaking(silent = false) {
-    if (!matchmakingActive) return false;
+    const wasActive = matchmakingActive;
+    const hadPendingRequest = Boolean(matchmakingRequestPromise);
+    const knownRandomLobby = Boolean(lobby && lobby.match_type === 'random' && lobby.status !== 'closed');
+    if (!wasActive && !hadPendingRequest && !knownRandomLobby) return false;
+
     matchmakingActive = false;
     if (matchmakingTimer) clearTimeout(matchmakingTimer);
     matchmakingTimer = null;
     renderMatchmakingStatus();
     if (matchmakingRequestPromise) await matchmakingRequestPromise.catch(() => {});
+
     try {
+      // Clear the queue first, then check whether a match was created while the
+      // last search request was in flight. This prevents a cancelled search
+      // from leaving either player stuck in an unseen random lobby.
       await call('cancel_matchmaking');
-      if (!silent) notify('Matchmaking cancelled.', 'info');
+      let currentLobby = knownRandomLobby ? lobby : null;
+      if (!currentLobby && (wasActive || hadPendingRequest)) {
+        const data = await call('get_lobby');
+        currentLobby = data.lobby || null;
+      }
+
+      let closedRandomLobby = false;
+      if (currentLobby && currentLobby.match_type === 'random' &&
+          currentLobby.status !== 'closed' && !matchStarted) {
+        await call('leave_lobby', { lobby_id: currentLobby.id });
+        if (lobby && lobby.id === currentLobby.id) lobby = null;
+        await ensureMatchChannel();
+        renderLobby();
+        closedRandomLobby = true;
+      }
+
+      if (!silent && (wasActive || closedRandomLobby)) notify('Matchmaking cancelled.', 'info');
+      return wasActive || closedRandomLobby;
     } catch (error) {
       if (!silent) notify(error.message, 'error');
+      return false;
     }
-    return true;
   }
 
   async function pollMatchmaking() {
