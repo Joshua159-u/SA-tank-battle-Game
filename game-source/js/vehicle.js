@@ -372,8 +372,13 @@ export class Unit {
     if (!this.alive || this.air === 'plane') return;
     const S = this.spec, G = S.gun;
     this.g.updateMatrixWorld(true);
-    const mz = new THREE.Vector3(); this.v.tu.getWorldPosition(mz);
-    const dx = pt.x - mz.x, dz = pt.z - mz.z, dd = Math.hypot(dx, dz), dh = pt.y - mz.y;
+    // Aim player-controlled ground guns from the actual muzzle, where the shot begins.
+    // AI and aircraft retain their existing turret-origin calculations.
+    const aimOrigin = new THREE.Vector3();
+    if (this.isPlayer && !this.air && this.v.muzzle) this.v.muzzle.getWorldPosition(aimOrigin);
+    else this.v.tu.getWorldPosition(aimOrigin);
+    const dx = pt.x - aimOrigin.x, dz = pt.z - aimOrigin.z;
+    const dd = Math.hypot(dx, dz), dh = pt.y - aimOrigin.y;
     const want = Math.atan2(dx, dz);
     const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
     // Keep AI traverse unchanged. The local player's horizontal and vertical
