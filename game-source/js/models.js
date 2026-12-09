@@ -627,7 +627,7 @@ c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
       // tread blocks
       for (let j = 0; j < 14; j++) { const a = j / 14 * Math.PI * 2; c.mesh(spin, box(ww * .9, .05, .1), RUBBER, 0, Math.cos(a) * M.wr, Math.sin(a) * M.wr, -a); }
       const mod = c.module(hull, 'wheel', (sd > 0 ? 'Left ' : 'Right ') + ['rear', 'middle', 'front', 'front'][Math.min(3, Math.round(ai / Math.max(1, M.axles.length - 1) * 2))] + ' wheel', [ww, M.wr * 2.07, M.wr * 2.07], [sd * (W / 2 - ww / 2 - .02), M.wr, z],
-        { Tyre: M.wr > .6 ? '14.00 × 20 run-flat' : '11.00 × 16 run-flat', Diameter: Math.round(M.wr * 2000) + ' mm' }, { side: sd });
+        { Tyre: M.wr > .6 ? '14.00 × 20 run-flat' : '11.00 × 16 run-flat', Diameter: Math.round(M.wr * 2000) + ' mm' }, { side: sd, axleZ: z });
       c.wheels.push({ g: pivot, spin, r: M.wr, side: sd, steer, mod, z });
       spin.children.forEach((ch) => { ch.userData.armor = { mm: 15, nm: mod.nm, frame: 'hull', mod }; c.armor.push(ch); });
       // wheel arch / mudguard
@@ -1898,7 +1898,7 @@ function armorOverlayGeometry(v, m) {
 
 // Hangar keeps its earlier module palette. The in-game replay uses its separate
 // black/yellow/orange/red condition display.
-export function paintDamage(v, hits, now = performance.now()) {
+export function paintDamage(v, hits, now = performance.now(), switchTime = null) {
   const xray = v.view === 'xray' || v.view === 'pen';
   const pen = v.view === 'pen';
   const hangarStyle = v.xrayStyle === 'hangar';
@@ -1973,12 +1973,10 @@ export function paintDamage(v, hits, now = performance.now()) {
       md.switchRing.visible = true;
       // Start the ring at the crew knockout time and complete exactly one
       // revolution over the same ten seconds used by the station takeover.
-      const switchStartedAt = Number(md.crewSwitchStartedAt) > 0
-        ? Number(md.crewSwitchStartedAt)
-        : Number(md.destroyFlashUntil) > 0
-          ? Number(md.destroyFlashUntil) - 900
-          : now;
-      const switchElapsed = Math.min(10000, Math.max(0, now - switchStartedAt));
+      const hasSimulationClock = Number.isFinite(switchTime) && Number.isFinite(Number(md.crewSwitchStartedAt));
+      const switchElapsed = Math.min(10000, Math.max(0, hasSimulationClock
+        ? (switchTime - Number(md.crewSwitchStartedAt)) * 1000
+        : now - (Number(md.crewSwitchStartedAtReal) || now)));
       md.switchRing.rotation.y = switchElapsed * (Math.PI * 2 / 10000);
     } else if (md.switchRing) {
       md.switchRing.visible = false;
