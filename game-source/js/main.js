@@ -506,7 +506,7 @@ Mouse aims the turret · <kbd>LMB</kbd>/<kbd>Space</kbd> fire · <kbd>RMB</kbd>/
 Aircraft fire all mounted gun calibres together (including 7.62 mm). Land at your own airfield to repair and rearm.
 <kbd>M</kbd> full battlefield map · <kbd>Esc</kbd> pause
 
-<b>Helicopter</b>: <kbd>W</kbd>/<kbd>S</kbd> forward/back, <kbd>A</kbd>/<kbd>D</kbd> yaw, <kbd>←</kbd>/<kbd>→</kbd> strafe left/right, <kbd>E</kbd>/<kbd>Q</kbd> climb/descend, mouse aims the chin gun.
+<b>Helicopter</b>: <kbd>W</kbd>/<kbd>S</kbd> forward/back, <kbd>A</kbd>/<kbd>D</kbd> yaw, <kbd>E</kbd>/<kbd>Q</kbd> climb/descend, mouse aims the chin gun.
 <b>Aircraft</b>: mouse points where to fly, <kbd>W</kbd>/<kbd>S</kbd> throttle, <kbd>A</kbd>/<kbd>D</kbd> roll, <kbd>Q</kbd>/<kbd>E</kbd> rudder.
 
 When the engine is destroyed you coast and slow down, you cannot speed up again, and once you brake to a stop you stay there until you repair it.
@@ -1094,10 +1094,6 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBattleModeMenu
 async function confirmLeaveMultiplayerTeam(destination) {
   const team = multiplayer.getLobbyState();
   if (!team) return true;
-  // A pending invitation must not trap either player in the hangar.
-  // Keep the invitation open while the player enters a normal solo battle.
-  // If the friend accepts during that battle, the lobby will still be ready later.
-  if (team.invitePending) return true;
   const reason = team.waitingForFriend
     ? 'Your friend has not accepted the invitation or is not ready yet.'
     : 'You are currently in a team.';
