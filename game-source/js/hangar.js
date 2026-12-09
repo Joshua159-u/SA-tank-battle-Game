@@ -165,10 +165,9 @@ sc.add(group);
     // Build the next vehicle first. If its model throws, keep the previous
     // hangar vehicle visible instead of leaving the scene empty.
     const u = new Unit(name, this.scene, { camo });
-    // Hangar inspection retains the original module colours; battle hitcam uses
+    // Ordinary Hangar X-ray keeps its original module palette. Pen X-ray has
     // its own black/yellow/orange/red damage-state palette.
     u.v.xrayStyle = 'hangar';
-    this.buildAmmoStand(u);
     if (this.unit) this.scene.remove(this.unit.g);
     this.fx.clear(); this.clearShots();
     this.unit = u;
@@ -183,6 +182,17 @@ sc.add(group);
       }
     }
     u.place();
+    if (u.air === 'plane') {
+      // The aircraft model uses its CG as the root origin. Use the actual
+      // rotated model bounds so every aircraft's landing gear rests on y=0.
+      u.g.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(u.g);
+      if (Number.isFinite(bounds.min.y)) {
+        u.y -= bounds.min.y;
+        u.place();
+      }
+    }
+    this.buildAmmoStand(u);
     const V = VEH[name];
     this.focusY = V.plane ? .15 : V.heli ? 2 : (V.m.clr + V.m.H) * .8;
     this.tgtDist = V.plane || V.heli ? Math.max(15, Math.max(u.v.L, u.v.W) * 2.2) : Math.max(9.5, V.m.L * 1.75);
@@ -421,17 +431,28 @@ sc.add(group);
     });
 
     unit.g.add(this.ammoDisplay);
-    this.ammoDisplay.position.set((unit.v.W || 3) * .5 + .42, 0, 0);
-    // Counter the model's tail-dragger ground pitch so aircraft ammo rests level on the floor.
-    const levelPitch = unit.air === 'plane' && unit.spec?.m?.gear === 'tail'
-      ? (unit.v.root.userData.restPitch || 0) : 0;
-    this.ammoDisplay.rotation.set(levelPitch, Math.PI, 0);
+    this.positionAmmoStand();
   }
 
   positionAmmoStand() {
     if (!this.unit || !this.ammoDisplay || !this.ammoStandWidth) return;
     if (this.ammoDisplay.parent !== this.unit.g) this.unit.g.add(this.ammoDisplay);
-    this.ammoDisplay.position.set((this.unit.v.W || 3) * .5 + .42, 0, 0);
+    const sideOffset = (this.unit.v.W || 3) * .5 + .42;
+    if (this.unit.air === 'plane') {
+      // The display sits beside the aircraft at floor height, not at its elevated CG root.
+      this.unit.g.updateMatrixWorld(true);
+      const rootQ = this.unit.g.getWorldQuaternion(new THREE.Quaternion());
+      const side = new THREE.Vector3(sideOffset, 0, 0).applyQuaternion(rootQ);
+      const floorPoint = new THREE.Vector3(
+        this.unit.x + side.x,
+        0,
+        this.unit.z + side.z
+      );
+      this.ammoDisplay.position.copy(this.unit.g.worldToLocal(floorPoint));
+    } else {
+      this.ammoDisplay.position.set(sideOffset, 0, 0);
+    }
+    // Counter the model's tail-dragger pitch so the ammunition stand remains level.
     const levelPitch = this.unit.air === 'plane' && this.unit.spec?.m?.gear === 'tail'
       ? (this.unit.v.root.userData.restPitch || 0) : 0;
     this.ammoDisplay.rotation.set(levelPitch, Math.PI, 0);
@@ -733,9 +754,9 @@ sc.add(group);
       this.fx.puff(blastPoint, 0x242424, 6, 2.8, 1.25);
     }
     if (R.kind === 'pen' || ammoDetonated) {
-      // Stay in the Hangar inspection palette: destroyed parts turn black/red,
-      // while the other modules keep their original Hangar condition colours.
-      setView(u.v, 'xray');
+      // A successful penetration switches to the separate Pen X-ray palette.
+      // The normal Hangar X-ray remains unchanged.
+      setView(u.v, 'pen');
       paintDamage(u.v, R.hits);
     } else {
       setView(u.v, 'armor');
