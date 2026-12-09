@@ -2562,11 +2562,7 @@ export class Battle {
     const cf = fwdOf(this.ay, this.cpn);
     // player input
     const inp = { thr: (K.w || K.arrowup ? 1 : 0) - (K.s || K.arrowdown ? 1 : 0), steer: (K.a || K.arrowleft ? 1 : 0) - (K.d || K.arrowright ? 1 : 0), brake: !!K[' '] && p.air !== 'plane' && false };
-    if (p.air === 'heli') {
-      inp.steer = (K.a ? 1 : 0) - (K.d ? 1 : 0);
-      inp.strafe = (K.arrowright ? 1 : 0) - (K.arrowleft ? 1 : 0);
-      inp.lift = (K.e ? 1 : 0) - (K.q ? 1 : 0);
-    }
+    if (p.air === 'heli') { inp.lift = (K.e ? 1 : 0) - (K.q ? 1 : 0); }
     // Start a repair only after F has remained down for one full second.
     if (this.repairStartHold && !this.repairing) {
       const canStartRepair = p.alive && p.needsRepair() && (!p.air || airService(p));
