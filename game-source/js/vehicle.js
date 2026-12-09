@@ -389,7 +389,7 @@ export class Unit {
         // while right/back had the opposite offset. Keep pitch and follow speed unchanged.
         const relativeYaw = wrapA(pivotYaw - this.hd);
         const horizontalTrim = (0.2 * Math.PI / 180)
-          * Math.cos(relativeYaw + Math.PI / 4) * Math.SQRT2;
+          * Math.cos(relativeYaw - Math.PI / 4) * Math.SQRT2;
         want = wrapA(pivotYaw + horizontalTrim);
       }
     }
