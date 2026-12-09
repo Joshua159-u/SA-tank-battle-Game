@@ -2901,6 +2901,34 @@ body.mp-joining-active .mp-joining-card button {
   display: none !important;
 }
 
+/* Keep the existing To Battle / Ready strip above the joining overlay.
+   Do not create a second action panel inside the joining dialog. */
+body.mp-joining-active #mpRoot {
+  z-index: 10060 !important;
+  pointer-events: auto !important;
+}
+body.mp-joining-active #mpBattleControls {
+  z-index: 10070 !important;
+  pointer-events: auto !important;
+}
+body.mp-joining-active #mpBattleControls > button {
+  pointer-events: auto !important;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+body.mp-joining-active #mpJoiningBattle .mp-joining-card,
+body.mp-joining-active #mpJoiningBattle [data-mp-action="cancel-joining"] {
+  pointer-events: auto !important;
+}
+#mpJoiningBattle [data-mp-action="cancel-joining"] {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto !important;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+
 
 /* Explicit Guest/You readiness label in the compact 1 vs 1 controls. */
 .mp-readiness-status {
