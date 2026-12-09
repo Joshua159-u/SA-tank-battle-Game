@@ -1805,8 +1805,22 @@ body.hangar:not(.inspect) #mpRoot { display: block; }
 
 /* Multiplayer lobby: temporarily replace the single-player battle controls. */
 body.hangar.mp-lobby-active #battleWrap {
-  visibility: hidden !important;
-  pointer-events: none !important;
+  /* Keep the battle-mode selector available while the team controls are active. */
+  visibility: visible !important;
+  pointer-events: auto !important;
+  position: fixed;
+  left: 50%;
+  top: 54px;
+  transform: translateX(-50%);
+  z-index: 103;
+}
+body.hangar.mp-lobby-active #battleWrap #toBattle {
+  /* The multiplayer panel already owns the team's To Battle / Ready action. */
+  display: none !important;
+}
+body.hangar.mp-lobby-active #battleWrap #modePicker {
+  display: block !important;
+  pointer-events: auto !important;
 }
 #mpDock {
   position: fixed;
@@ -2135,8 +2149,22 @@ body.hangar.mp-lobby-active #battleWrap {
   box-shadow: 0 0 7px #d8b35f88;
 }
 body.hangar.mp-lobby-active #battleWrap {
-  visibility: hidden !important;
-  pointer-events: none !important;
+  /* Keep the battle-mode selector available while the team controls are active. */
+  visibility: visible !important;
+  pointer-events: auto !important;
+  position: fixed;
+  left: 50%;
+  top: 54px;
+  transform: translateX(-50%);
+  z-index: 103;
+}
+body.hangar.mp-lobby-active #battleWrap #toBattle {
+  /* The multiplayer panel already owns the team's To Battle / Ready action. */
+  display: none !important;
+}
+body.hangar.mp-lobby-active #battleWrap #modePicker {
+  display: block !important;
+  pointer-events: auto !important;
 }
 body.battle #mpBattleControls {
   display: none !important;
