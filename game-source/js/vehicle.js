@@ -147,18 +147,36 @@ export class Unit {
     for (const m of this.v.ext) if (m.material && !m.material.transparent) m.material = burnt;
   }
 
-  // Repair one thing at a time (hold F). Returns a label of what was fixed or null.
-  repairStep() {
-    if (this.fire > 0) { this.fire = 0; return 'Fire extinguished'; }
+  // Pick one exact repair target in priority order. The HUD and repair action both use this.
+  getRepairTarget() {
+    if (this.fire > 0) return 'fire';
     const order = ['trans', 'engine', 'track', 'wheel', 'breech', 'barrel', 'tdrive', 'radiator', 'fuel', 'ammo', 'launcher', 'wing', 'rotor', 'tail'];
-    for (const k of order) for (const m of this.mods(k)) if (m.hp < m.max) {
-      m.hp = m.max;
-      if (k === 'track') { const t = this.v.tracks.find((t) => t.mod === m); if (t) t.mesh.visible = true; }
-      if (k === 'wheel') { const w = this.v.wheels.find((w) => w.mod === m); if (w && !w.g.visible) { w.g.visible = true; this.lost[w.side]--; } }
-      if (k === 'engine' || k === 'trans') this.locked = false;
-      return m.nm + ' repaired';
+    for (const k of order) {
+      const damaged = this.mods(k).find((m) => m.hp < m.max);
+      if (damaged) return damaged;
     }
-    return null;
+    // Keep uncommon module types repairable too, even if they are not in the priority list.
+    return this.v.modules.find((m) => m.kind !== 'crew' && m.hp < m.max) || null;
+  }
+
+  // Repair the supplied target, not a second independently selected module.
+  // Returns a label of what was fixed or null.
+  repairStep(target = this.getRepairTarget()) {
+    if (target === 'fire') {
+      if (this.fire <= 0) return null;
+      this.fire = 0;
+      return 'Fire extinguished';
+    }
+    const m = target && this.v.modules.includes(target) && target.kind !== 'crew' && target.hp < target.max
+      ? target
+      : null;
+    if (!m) return null;
+    const k = m.kind;
+    m.hp = m.max;
+    if (k === 'track') { const t = this.v.tracks.find((t) => t.mod === m); if (t) t.mesh.visible = true; }
+    if (k === 'wheel') { const w = this.v.wheels.find((w) => w.mod === m); if (w && !w.g.visible) { w.g.visible = true; this.lost[w.side]--; } }
+    if (k === 'engine' || k === 'trans') this.locked = false;
+    return m.nm + ' repaired';
   }
 
   // ── ground physics ──
