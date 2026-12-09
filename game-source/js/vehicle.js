@@ -790,6 +790,16 @@ export class Unit {
     v.tu.rotation.y = ty0; v.gp.rotation.x = gx0; this.g.updateMatrixWorld(true);
     return (this._mp[k] = res);
   }
+  nextAmmoIndex(afterIndex = this.loaded) {
+    const count = this.ammo.length;
+    if (!count) return -1;
+    const start = Number.isInteger(afterIndex) ? afterIndex : -1;
+    for (let step = 1; step <= count; step++) {
+      const index = ((start + step) % count + count) % count;
+      if (this.ammo[index] && this.ammo[index].c > 0) return index;
+    }
+    return -1;
+  }
   curAmmo() {
     if (this.dualPrimary) {
       const group = this.linkedAmmoGroups.find((entry) => entry.indices.some((i) => this.ammo[i].c > 0));
@@ -827,7 +837,7 @@ export class Unit {
           if (index == null) continue;
           group.selected = index;
         }
-        ready.push({ ammo: this.ammo[index], count: Math.min(group.barrels, this.ammo[index].c) });
+        ready.push({ group, index, ammo: this.ammo[index], count: Math.min(group.barrels, this.ammo[index].c) });
       }
       if (!ready.length) return null;
       const totalBarrels = ready.reduce((sum, item) => sum + item.count, 0);
@@ -842,7 +852,25 @@ export class Unit {
         shot.pos.addScaledVector(right, (barrelIndex - (totalBarrels - 1) / 2) * spacing);
         shots.push(shot); barrelIndex++;
       }
-      if (G.mag) {
+      // Move an exhausted aircraft belt to the next available type in the same calibre group.
+      for (const item of ready) {
+        if (item.ammo.c > 0) continue;
+        const position = item.group.indices.indexOf(item.index);
+        let next = -1;
+        for (let step = 1; step <= item.group.indices.length; step++) {
+          const candidate = item.group.indices[(position + step) % item.group.indices.length];
+          if (this.ammo[candidate]?.c > 0) { next = candidate; break; }
+        }
+        if (next >= 0) {
+          item.group.selected = next;
+          if (this.sel === item.index) this.sel = this.loaded = next;
+        }
+      }
+      const ammoAvailable = this.ammo.some((item) => item.c > 0);
+      if (!ammoAvailable) {
+        this.rl = 0;
+        if (G.mag) this.mag = 0;
+      } else if (G.mag) {
         this.mag--;
         this.rl = 1 / G.rof;
         if (this.mag <= 0) { this.mag = G.mag; this.rl = G.reload * this.reloadMul(); }
@@ -850,12 +878,43 @@ export class Unit {
       else this.rl = G.reload * this.reloadMul();
       return shots;
     }
-    let a = this.ammo[this.loaded];
-    if (!a || a.c <= 0) { const i = this.ammo.findIndex((x) => x.c > 0); if (i < 0) return null; this.loaded = this.sel = i; a = this.ammo[i]; }
+    let index = Number.isInteger(this.loaded) ? this.loaded : 0;
+    let a = this.ammo[index];
+    if (!a || a.c <= 0) {
+      index = this.nextAmmoIndex(index);
+      if (index < 0) {
+        this.rl = 0;
+        if (G.mag) this.mag = 0;
+        return null;
+      }
+      this.loaded = this.sel = index;
+      a = this.ammo[index];
+    }
     a.c--;
-    if (G.mag) { this.mag--; this.rl = 1 / G.rof; if (this.mag <= 0) { this.mag = G.mag; this.rl = G.reload * this.reloadMul(); this.loaded = this.sel; } }
-    else if (G.rof && !G.reload) this.rl = 1 / G.rof;
-    else { this.rl = G.reload * this.reloadMul(); this.loaded = this.ammo[this.sel].c > 0 ? this.sel : this.loaded; }
+    if (a.c <= 0) {
+      const next = this.nextAmmoIndex(index);
+      if (next < 0) {
+        // No primary rounds remain: do not start a reload cycle for an empty weapon.
+        this.rl = 0;
+        if (G.mag) this.mag = 0;
+      } else {
+        // Switch immediately to the next available shell and load that type.
+        this.loaded = this.sel = next;
+        if (G.mag) {
+          this.mag = G.mag;
+          this.rl = G.reload * this.reloadMul();
+        } else if (G.rof && !G.reload) this.rl = 1 / G.rof;
+        else this.rl = G.reload * this.reloadMul();
+      }
+    } else if (G.mag) {
+      this.mag--;
+      this.rl = 1 / G.rof;
+      if (this.mag <= 0) { this.mag = G.mag; this.rl = G.reload * this.reloadMul(); }
+    } else if (G.rof && !G.reload) this.rl = 1 / G.rof;
+    else {
+      this.rl = G.reload * this.reloadMul();
+      this.loaded = this.ammo[this.sel].c > 0 ? this.sel : this.loaded;
+    }
     return this.muzzleShot(a, this.v.muzzle);
   }
   tryFireMG() {
