@@ -55,6 +55,10 @@ export class Unit {
     this.sel = 0; this.loaded = 0; this.rl = 0; this.mag = G.mag || 0;
     this.sec = this.spec.sec ? { ...this.spec.sec, c: ld && ld[G.ammo.length] != null ? ld[G.ammo.length] : this.spec.sec.c, max: this.spec.sec.c } : null; this.srl = 0;
     this.crewN = this.v.modules.filter((m) => m.kind === 'crew').length;
+    this.v.modules.filter((m) => m.kind === 'crew').forEach((m) => {
+      m.originalRole = m.role;
+      m.stationAssignedAt = 0;
+    });
     // Aircraft also have a structural damage pool: enough hits anywhere and the airframe breaks up.
     if (this.air) this.shp = this.shpMax = 45 + this.spec.mass * 12;
     if (this.air) {
@@ -84,38 +88,90 @@ export class Unit {
   mods(k) { return this.v.modules.filter((m) => m.kind === k); }
   ok(k) { const l = this.mods(k); return !l.length || l.some((m) => m.hp > 0); }
   crewAlive() { return this.v.modules.filter((m) => m.kind === 'crew' && m.hp > 0); }
+  crewAtStation(role) {
+    const crew = this.v.modules.filter((m) => m.kind === 'crew' && m.role === role);
+    return crew.find((m) => m.hp > 0)
+      || crew.reduce((latest, m) => !latest || (m.stationAssignedAt || 0) > (latest.stationAssignedAt || 0) ? m : latest, null);
+  }
   isCrewSwitching(role) {
-    const assigned = this.v.modules.filter((m) => m.kind === 'crew' && m.role === role);
-    if (!assigned.length || assigned.some((m) => m.hp > 0)) return false;
-    if (!this.replacementCrew(role)) return false;
+    const assigned = this.crewAtStation(role);
+    if (!assigned || assigned.hp > 0 || !this.replacementCrew(role)) return false;
     return this.time - (this.deadT[role] || 0) < 10;
   }
   getCrewSwitchingRoles() {
     return [...new Set(this.v.modules.filter((m) => m.kind === 'crew').map((m) => m.role))]
       .filter((role) => this.isCrewSwitching(role));
   }
+  getCrewReassignedRoles() {
+    return [...new Set(this.v.modules.filter((m) => m.kind === 'crew' && m.hp > 0 && m.replacementFor).map((m) => m.replacementFor))];
+  }
   replacementCrew(role) {
-    const available = this.crewAlive().filter((m) => m.role !== 'Driver');
-    if (role === 'Gunner') {
-      // Commander is preferred for the gunner station; the driver stays at the controls.
-      return available.find((m) => m.role === 'Commander')
-        || available.find((m) => ['Loader', 'Radio operator', 'Machine gunner', 'Instructor'].includes(m.role))
-        || null;
+    const current = this.crewAtStation(role);
+    const protectedRoles = role === 'Gunner' ? ['Driver', 'Pilot']
+      : role === 'Driver' ? ['Gunner', 'Pilot']
+      : ['Driver', 'Pilot'];
+    const available = this.crewAlive().filter((m) =>
+      m !== current && m.role !== role && !protectedRoles.includes(m.role)
+    );
+    const priority = role === 'Gunner'
+      ? ['Commander', 'Loader', 'Radio operator', 'Machine gunner', 'Instructor']
+      : role === 'Driver'
+        ? ['Commander', 'Radio operator', 'Loader', 'Machine gunner', 'Instructor']
+        : ['Commander', 'Loader', 'Radio operator', 'Machine gunner', 'Instructor'];
+    for (const candidateRole of priority) {
+      const candidate = available.find((m) => m.role === candidateRole);
+      if (candidate) return candidate;
     }
-    return available.find((m) => SPARE.includes(m.role) && m.role !== role) || null;
+    return available.find((m) => SPARE.includes(m.role)) || null;
+  }
+  switchCrewStation(role, knockedOut, replacement) {
+    if (!knockedOut || !replacement || knockedOut === replacement) return false;
+    const targetHb = knockedOut.hb.getWorldPosition(new THREE.Vector3());
+    const targetVis = knockedOut.vis.getWorldPosition(new THREE.Vector3());
+    replacement.hb.parent.updateWorldMatrix(true, false);
+    replacement.vis.parent.updateWorldMatrix(true, false);
+    replacement.hb.position.copy(replacement.hb.parent.worldToLocal(targetHb));
+    replacement.vis.position.copy(replacement.vis.parent.worldToLocal(targetVis));
+
+    // Keep the knocked-out crew member visible in the diagram, offset beside
+    // their old station; the replacement now occupies the actual seat.
+    const side = knockedOut.hb.position.x >= 0 ? -1 : 1;
+    knockedOut.hb.position.x += side * .62;
+    knockedOut.vis.position.x += side * .62;
+
+    const oldRole = replacement.role;
+    replacement.reassignedFrom = oldRole;
+    replacement.replacementFor = role;
+    replacement.role = role;
+    replacement.nm = role;
+    replacement.specs = { ...(replacement.specs || {}), Role: role };
+    replacement.stationAssignedAt = this.time;
+    knockedOut.replacedBy = replacement.id;
+    this.crewSwitches = this.crewSwitches || {};
+    this.crewSwitches[role] = { from: oldRole, crewId: replacement.id, time: this.time };
+    return true;
   }
   station(role) {
-    const l = this.v.modules.filter((m) => m.kind === 'crew' && m.role === role);
-    if (!l.length || l.some((m) => m.hp > 0)) return true;
-    return !!this.replacementCrew(role) && this.time - (this.deadT[role] || 0) >= 10;
+    const assigned = this.crewAtStation(role);
+    if (!assigned) return true;
+    if (assigned.hp > 0) return true;
+    if (this.time - (this.deadT[role] || 0) < 10) return false;
+    const replacement = this.replacementCrew(role);
+    return !!replacement && this.switchCrewStation(role, assigned, replacement);
   }
   canDrive() {
     if (this.air) return this.ok('engine') && this.station('Pilot');
     return this.mods('engine').some((m) => m.hp > 0) && this.ok('trans') && this.station('Driver');
   }
-  canFire() { return this.ok('breech') && this.ok('barrel') && (this.station('Gunner') || this.station('Pilot')); }
+  canFire() {
+    if (!this.ok('breech') || !this.ok('barrel')) return false;
+    const crew = this.v.modules.filter((m) => m.kind === 'crew');
+    const operatorRole = crew.some((m) => m.role === 'Gunner') ? 'Gunner'
+      : crew.some((m) => m.role === 'Pilot') ? 'Pilot' : null;
+    return !operatorRole || this.station(operatorRole);
+  }
   reloadMul() {
-    const loader = this.v.modules.find((m) => m.kind === 'crew' && m.role === 'Loader');
+    const loader = this.crewAtStation('Loader');
     return (loader && loader.hp <= 0 ? 1.45 : 1) * (this.crewAlive().length < this.crewN - 1 ? 1.15 : 1);
   }
   travMul() { const d = this.mods('tdrive')[0]; return !d ? 1 : d.hp <= 0 ? .15 : d.hp < d.max * .6 ? .55 : 1; }
@@ -144,7 +200,11 @@ export class Unit {
     md.hp = Math.max(0, md.hp - dmg); R && R.hits.add(md.id);
     if (md.hp <= 0) md.destroyFlashUntil = performance.now() + 900;
     if (md.hp > 0) { R && R.events.push(md.nm + ' damaged'); return; }
-    if (md.kind === 'crew') { this.deadT[md.role] = this.time; R && R.events.push(md.nm + ' knocked out'); return; }
+    if (md.kind === 'crew') {
+      this.deadT[md.role] = this.time;
+      R && R.events.push(md.nm + ' knocked out');
+      return;
+    }
     R && R.events.push(md.nm + ' destroyed');
     if (md.kind === 'track') { const t = this.v.tracks.find((t) => t.mod === md); if (t) t.mesh.visible = false; }
     if (md.kind === 'wheel') this.loseWheel(md);
@@ -185,7 +245,9 @@ export class Unit {
     if (dead('ammo') && Math.random() < .72) return this.kill('Ammo rack detonated', R);
     if (dead('launcher') && Math.random() < .3) return this.kill('Missiles detonated', R);
     if (!this.fire && ((dead('fuel') && Math.random() < .6) || (this.mods('engine').some((m) => R.hits.has(m.id)) && Math.random() < .22))) { this.fire = 16; R.events.push('FIRE'); }
-    if (this.crewAlive().length < Math.min(2, this.crewN)) return this.kill('Crew knocked out', R);
+    // Keep the vehicle alive while one crew member remains so they can take over
+    // the gunner/driver station after the ten-second switching interval.
+    if (this.crewAlive().length < 1) return this.kill('Crew knocked out', R);
     if (this.air && !this.station('Pilot')) return this.kill('Pilot killed', R);
     if (this.air === 'heli' && this.mods('rotor').some((m) => m.hp <= 0)) return this.kill('Rotor destroyed', R);
     if (this.air === 'plane' && this.mods('wing').some((m) => m.hp <= 0)) return this.kill('Wing torn off', R);
@@ -266,6 +328,14 @@ export class Unit {
   drive(dt, inp, world) {
     const S = this.spec, M = S.m, L = this.v.L, W = this.v.W;
     this.time += dt;
+    // Complete any eligible takeover automatically after its ten-second delay,
+    // so the replacement physically occupies the station before it is used.
+    for (const role of ['Gunner', 'Driver', 'Pilot']) {
+      const assigned = this.crewAtStation(role);
+      if (assigned && assigned.hp <= 0 && this.time - (this.deadT[role] || 0) >= 10) {
+        this.station(role);
+      }
+    }
     if (this.air) return this.fly(dt, inp, world);
     const tracked = M.kind === 'tracked', mass = S.mass * 1000;
     const canDrive = this.alive && this.canDrive() && !this.locked;
@@ -275,7 +345,8 @@ export class Unit {
     const wheelF = tracked ? 1 : Math.max(.25, 1 - lost / (nW * 2) * 1.4);
     const vF = S.vmax / 3.6 * wheelF, vR = S.vrev / 3.6 * wheelF;
     const P = S.engine.hp * 745.7 * .62 * engHP * (.7 + .3 * radOK) * (this.fire > 0 ? .6 : 1);
-    let thr = canDrive ? inp.thr : 0, steer = this.alive ? inp.steer : 0;
+    // A knocked-out driver cannot steer while the vehicle is coasting or waiting for a replacement.
+    let thr = canDrive ? inp.thr : 0, steer = canDrive ? inp.steer : 0;
 
     // Track damage → differential drive.
     const bL = tracked && this.trackBroken(1), bR = tracked && this.trackBroken(-1);
@@ -626,8 +697,11 @@ export class Unit {
     const rel = this.ty - this.hd;
     const hp = this.air ? 0 : (-this.g.rotation.x) * Math.cos(rel) + this.g.rotation.z * Math.sin(rel);
     const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
+    // The screen-centre ray is already in the vehicle's local frame.
+    // Apply only a tiny fixed upward calibration so the sight no longer sits low;
+    // this does not select or track any target.
     const local = clamp(
-      playerMechanicalAim ? p : p - hp,
+      playerMechanicalAim ? p + (0.15 * Math.PI / 180) : p - hp,
       G.hi ? .5 : Math.max(lo, this.minPitch(rel)),
       hi
     );
@@ -735,9 +809,9 @@ export class Unit {
   }
   tryFireMG() {
     if (!this.mg || !this.alive || this.mg.c <= 0 || this.mgRl > 0) return null;
-    // A main-mounted machine gun is the primary gun (e.g. BRDM-2), so it
-    // must obey the vehicle's breech, barrel and gunner checks.
-    if (this.air !== 'plane' && this.mg.mount === 'main' && !this.canFire()) return null;
+    // The main gun and every coaxial/secondary gun share the same crew-control
+    // station: no ground vehicle can fire while its gunner is knocked out.
+    if (this.air !== 'plane' && !this.canFire()) return null;
     const aircraftBattery = this.air === 'plane' && this.mg.mount === 'paired';
     const countMatch = aircraftBattery ? this.mg.name.match(/(\\d+)\\s*[×x]/i) : null;
     const barrels = countMatch ? Math.max(1, Number(countMatch[1]) || 1) : 1;
