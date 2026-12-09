@@ -1498,6 +1498,7 @@ let leavingMultiplayerBattle = false;
 async function leaveMultiplayerBattle() {
   if (!battle.networkMode || (mode !== 'battle' && mode !== 'deploy') || leavingMultiplayerBattle) return;
   leavingMultiplayerBattle = true;
+  const completedBattle = !!(match && match.started);
   bank();
   // Send the leave notice before stopping the channel-backed battle. This lets
   // the remaining player detect the departure and, when needed, take over AI.
@@ -1517,6 +1518,11 @@ async function leaveMultiplayerBattle() {
   $('fullmap').style.display = 'none';
   setInfoCollapsed(readInfoCollapsed());
   display(sel || S.preset.slots.find(Boolean) || S.N.owned[0]);
+  if (completedBattle) {
+    battleFinishedSinceLoad = true;
+    checkForGameUpdate().finally(maybeShowGameUpdate);
+    maybeShowGameUpdate();
+  }
   leavingMultiplayerBattle = false;
 }
 
