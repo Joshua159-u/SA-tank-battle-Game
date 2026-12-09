@@ -397,12 +397,10 @@ export class Unit {
     const maxAimAccel = playerMechanicalAim
       ? Math.max(25 * Math.PI / 180, maxAimSpeed * 7)
       : 0;
-    const stepMechanicalAxis = (error, velocity) => {
+    const stepMechanicalAxis = (error, velocity, settleAngle = 0.002, settleSpeed = 0.012) => {
       // Settle cleanly once the gun is effectively on the sight centre.
-      // This small deadband prevents tiny frame-to-frame aim changes from
-      // making the turret hunt back and forth around the target.
-      const settleAngle = 0.002;
-      const settleSpeed = 0.012;
+      // Horizontal yaw uses a tighter tolerance to remove the small left/right offset;
+      // vertical pitch keeps its previous tolerance unchanged.
       if (Math.abs(error) <= settleAngle && Math.abs(velocity) <= settleSpeed) {
         return { delta: error, velocity: 0 };
       }
@@ -419,7 +417,9 @@ export class Unit {
     if (playerMechanicalAim) {
       const yawMotion = stepMechanicalAxis(
         wrapA(want - this.ty),
-        Number(this.playerTurretYawVelocity) || 0
+        Number(this.playerTurretYawVelocity) || 0,
+        0.00025,
+        0.001
       );
       this.playerTurretYawVelocity = yawMotion.velocity;
       this.ty += yawMotion.delta;
