@@ -1619,7 +1619,12 @@ function plane(c) {
     const mainB = gearY - .3, tailB = ty - .12, th = Math.atan2(tailB - mainB, mz - tz);
     r.userData.restPitch = th; hy = -(mz * Math.tan(th)) - mainB;
   }
-  hull.position.y = hy;
+  // Move the aircraft model origin to a practical centre-of-gravity point:
+  // near the wing / fuselage centre (about 25% chord), well above the wheel hubs.
+  // Physics positions and rotations now refer to this point, not the landing gear.
+  const cgOffset = new THREE.Vector3(0, hy, Wg.z - Wg.cr * .25);
+  hull.position.sub(cgOffset);
+  c.cgOffset = cgOffset;
   c.gear = hull.children.slice(g0);
   const tu = new THREE.Group(); hull.add(tu); c.tu = tu; const gp = new THREE.Group(); tu.add(gp); c.gp = gp;
   c.muzzle = new THREE.Object3D(); c.muzzle.position.set(0, prop ? 0 : -R0 * .4, Lh + .5); gp.add(c.muzzle);
@@ -1674,6 +1679,7 @@ export function buildVehicle(name, camo = 0) {
     name, spec: c.spec, kind: k, root: c.root, hull: c.hull, tu: c.tu, gp: c.gp, muzzle: c.muzzle, mgMuzzle,
     armor: c.armor, modules: c.modules, ext: c.ext, wheels: c.wheels, tracks: c.tracks, rotor: c.rotor, tailRotor: c.tailRotor, prop: c.prop, outline: c.outline, rotorR: c.rotorR, rotorZ: c.rotorZ, gear: c.gear,
     L: c.L, W: c.W, tw: c.tw, Wi: c.Wi,
+    cgOffset: c.cgOffset || null,
   };
   c.root.userData.v = v;
   return v;
