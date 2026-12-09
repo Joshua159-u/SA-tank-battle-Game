@@ -285,21 +285,22 @@ export class Battle {
         this.aiTeamPools = this.playerTeam === 0 ? rosters.pools : { 0: rosters.pools[1], 1: rosters.pools[0] };
         this.unusedNation = rosters.unusedId;
         this.aiPool = this.aiTeamPools[1 - this.playerTeam];
-        if (this.rules === 'realistic') {
+        if (this.networkMode && this.networkOnlyPlayers) {
+          // Online 1 vs 1 is always player-only, regardless of other battle-rule
+          // defaults. No AI roster or delayed AI spawn queue is created.
+          this.aiBots = { 0: [], 1: [] };
+          this.friendlyBotsTotal = 0; this.friendlyBotsLost = 0;
+          this.friendlyBotVehiclesTotal = 0; this.friendlyBotVehiclesLost = 0;
+          this.enemyBotsLost = 0;
+          this.enemyTanksTotal = 0; this.enemyTanksSpawned = 0; this.enemyTanksLost = 0;
+          this.pendingAIBotSpawns = [];
+          this.pendingAIBotSpawnTimer = 0;
+        } else if (this.rules === 'realistic') {
           this.aiTeamAirPools = {
             0: this.makeTeamAirPool(name, [...this.teamNations[0]]),
             1: this.makeTeamAirPool(name, [...this.teamNations[1]])
           };
-          // Online 1 vs 1 contains only the two human-controlled vehicles.
-          // Do not create, mirror, or respawn AI units in this mode.
-          if (this.networkMode && this.networkOnlyPlayers) {
-            this.aiBots = { 0: [], 1: [] };
-            this.friendlyBotsTotal = 0; this.friendlyBotsLost = 0;
-            this.friendlyBotVehiclesTotal = 0; this.friendlyBotVehiclesLost = 0;
-            this.enemyTanksTotal = 0; this.enemyTanksSpawned = 0; this.enemyTanksLost = 0;
-            this.pendingAIBotSpawns = [];
-            this.pendingAIBotSpawnTimer = 0;
-          } else if (this.networkMode && this.networkRole === 'guest') {
+          if (this.networkMode && this.networkRole === 'guest') {
             // The Host creates and controls the shared AI roster; the Guest only mirrors it.
             this.aiBots = { 0: [], 1: [] };
             this.friendlyBotsTotal = 0; this.friendlyBotsLost = 0;
@@ -911,6 +912,7 @@ export class Battle {
     }));
   }
   deployAIBotRoster(team) {
+    if (this.networkOnlyPlayers) return;
     const bots = this.aiBots[team] || [];
     const groundBots = bots.filter((bot) => bot.lineup.length && !VEH[bot.lineup[0]].plane);
     const airBots = bots.filter((bot) => bot.lineup.length && !!VEH[bot.lineup[0]].plane);
@@ -919,6 +921,7 @@ export class Battle {
     this.spawnAir(this.aiTeamAirPools[team], airBots.length, team, true, airBots);
   }
   spawnAIBotVehicle(bot) {
+    if (this.networkOnlyPlayers) return 0;
     if (!bot || bot.active || bot.eliminated || bot.nextIndex >= bot.lineup.length) return 0;
     const name = bot.lineup[bot.nextIndex];
     if (VEH[name].plane) return this.spawnAir([name], 1, bot.team, true, [bot]);
@@ -926,6 +929,7 @@ export class Battle {
     return this.spawnGround([name], 1, base, bot.team, true, [bot]);
   }
   updateAIBotRespawns(dt = 0) {
+    if (this.networkOnlyPlayers) return;
     // Create at most one detailed AI vehicle per short interval. The match and
     // player start immediately, while the rest of the team joins progressively.
     if (this.pendingAIBotSpawns && this.pendingAIBotSpawns.length) {
@@ -1032,7 +1036,15 @@ export class Battle {
   }
   finishBattle(result, reason) {
     if (this.over) return;
-    if (this.networkMode && !(this.localPlayerOut && (this.networkOpponentOut || this.networkOpponentLeft))) return;
+    if (this.networkMode) {
+      if (this.networkOnlyPlayers) {
+        // A player-only match ends when the opponent leaves, or when both players
+        // have exhausted their vehicles. Never leave an empty battlefield running.
+        if (!this.networkOpponentLeft && !(this.localPlayerOut && this.networkOpponentOut)) return;
+      } else if (!(this.localPlayerOut && (this.networkOpponentOut || this.networkOpponentLeft))) {
+        return;
+      }
+    }
     this.over = true; this.deploySelectionOpen = false; this.awaitingSpawn = false; document.body.classList.remove('deploy-open'); this.result = result; this.endReason = reason || '';
     document.body.classList.remove('killcam'); $('kcam').style.display = 'none'; $('hitcam').style.display = 'none';
     try { document.exitPointerLock(); } catch (_) {}
@@ -1040,6 +1052,7 @@ export class Battle {
     this.showOver(true);
   }
   spawnWave() {
+    if (this.networkOnlyPlayers) return 0;
     this.wave++;
     const pbr = VEH[this.pl.name].br, nat = VEH[this.pl.name].nat;
     const air = this.mode === 'air', ok = (n) => VEH[n].nat !== nat && (air ? VEH[n].plane : VEH[n].cat === 'army' && !isAir(n));
@@ -1765,6 +1778,7 @@ export class Battle {
   }
   receiveMultiplayerPacket(packet) {
     if (!this.networkMode || !packet || typeof packet !== 'object') return;
+    if (this.networkOnlyPlayers && typeof packet.type === 'string' && packet.type.startsWith('battle-ai-')) return;
     if (packet.type === 'battle-player-shots') { if (packet.role !== this.networkRole) this.receiveNetworkPlayerShots(packet); return; }
     if (packet.type === 'battle-ai-state') { if (this.networkRole === 'guest') this.receiveNetworkAIState(packet); return; }
     if (packet.type === 'battle-ai-damage') { if (this.networkRole === 'host' && packet.role !== this.networkRole) this.receiveNetworkAIDamage(packet); return; }
@@ -2136,7 +2150,7 @@ export class Battle {
     this.addShell({ pos, dir, v: clamp(packet.speed,1,3000), a: ammo, from: unit, flak: !!packet.flak });
   }
   sendNetworkAIDamage(unit, result) {
-    if (!this.networkMode || this.networkRole !== 'guest' || !unit?.networkAI || !unit.networkAIId || !result) return;
+    if (!this.networkMode || this.networkOnlyPlayers || this.networkRole !== 'guest' || !unit?.networkAI || !unit.networkAIId || !result) return;
     this.networkAIDamageSequence = (this.networkAIDamageSequence || 0) + 1;
     this.sendNetworkPacket({ type:'battle-ai-damage', role:this.networkRole, aiId:unit.networkAIId,
       sequence:this.networkAIDamageSequence,
