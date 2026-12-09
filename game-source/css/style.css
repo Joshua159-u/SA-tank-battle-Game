@@ -2818,8 +2818,13 @@ body.mp-joining-active .mp-joining-card button {
   }
 }
 
-/* Slightly raise and shift the lobby status + action controls left. */
+/* Shift only the lobby status caption and Guest Ready button left. Keep To Battle and the Joining Battle overlay untouched. */
 .mp-battle-controls {
-  left: calc(50% - 12px);
+  left: 50%;
   top: -4px;
+}
+.mp-battle-controls > .mp-battle-caption,
+.mp-battle-controls > .mp-ready-btn {
+  position: relative;
+  left: -12px;
 }
