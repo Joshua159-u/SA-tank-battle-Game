@@ -2764,7 +2764,6 @@ export class Battle {
         }
       }
     }
-    if (atDepot && Math.abs(p.spd) < 2) { this.resT += dt; if (this.resT > .6) { this.resT = 0; const a = p.ammo.find((x) => x.c < x.max); if (a) a.c++; else if (p.mg && p.mg.c < p.mg.max) p.mg.c++; else if (p.sec && p.sec.c < p.sec.max) p.sec.c++; if (p.extg < 2) p.extg++; } }
     // Waves increase by one enemy each round. Realistic Battles use finite team reserves.
     if (this.rules === 'wave') {
       const enemies = this.units.filter((u) => u.team === 1 && u.alive && (this.mode === 'air' ? u.air === 'plane' : !u.air)).length;
