@@ -701,11 +701,12 @@ export class Unit {
         const parentRotation = par.getWorldQuaternion(new THREE.Quaternion()).invert();
         let candidateYaw = tu.rotation.y, candidatePitch = this.gpit;
         const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
-        const heliYawLimit = 30 * Math.PI / 180;
+        const heliYawLeftLimit = 30 * Math.PI / 180;
+        const heliYawRightLimit = 30 * Math.PI / 180;
         const heliPitchLimit = 15 * Math.PI / 180;
         const aimPitchMin = Math.max(lo, -heliPitchLimit);
         const aimPitchMax = Math.min(hi, heliPitchLimit);
-        candidateYaw = clamp(candidateYaw, -heliYawLimit, heliYawLimit);
+        candidateYaw = clamp(candidateYaw, -heliYawLeftLimit, heliYawRightLimit);
         candidatePitch = clamp(candidatePitch, aimPitchMin, aimPitchMax);
         for (let i = 0; i < 8; i++) {
           tu.rotation.y = candidateYaw;
@@ -714,24 +715,24 @@ export class Unit {
           const muzzlePosition = this.v.muzzle.getWorldPosition(new THREE.Vector3());
           const localDirection = playerAimPoint.clone().sub(muzzlePosition).applyQuaternion(parentRotation);
           const horizontalDistance = Math.hypot(localDirection.x, localDirection.z);
-          candidateYaw = clamp(Math.atan2(localDirection.x, localDirection.z), -heliYawLimit, heliYawLimit);
+          candidateYaw = clamp(Math.atan2(localDirection.x, localDirection.z), -heliYawLeftLimit, heliYawRightLimit);
           candidatePitch = clamp(
             Math.atan2(localDirection.y, Math.max(.05, horizontalDistance)),
             aimPitchMin,
             aimPitchMax
           );
         }
-        yaw = clamp(candidateYaw, -heliYawLimit, heliYawLimit);
+        yaw = clamp(candidateYaw, -heliYawLeftLimit, heliYawRightLimit);
         // Re-measure pitch after applying the current traverse step so the
         // displayed barrel and its next movement are based on the same point.
         // The helicopter gun mount uses its vehicle's traverse drive instead
         // of snapping to the camera direction.
         const heliDriveRate = 15 * Math.PI / 180 * this.travMul();
-        const currentYaw = clamp(tu.rotation.y, -heliYawLimit, heliYawLimit);
+        const currentYaw = clamp(tu.rotation.y, -heliYawLeftLimit, heliYawRightLimit);
         tu.rotation.y = clamp(
           currentYaw + clamp(wrapA(yaw - currentYaw), -heliDriveRate * dt, heliDriveRate * dt),
-          -heliYawLimit,
-          heliYawLimit
+          -heliYawLeftLimit,
+          heliYawRightLimit
         );
         this.g.updateMatrixWorld(true);
         const muzzlePosition = this.v.muzzle.getWorldPosition(new THREE.Vector3());
