@@ -767,16 +767,17 @@ export class Battle {
       const scale = this.zoom ? .0009 : .0028;
       const yawDelta = -dx * scale;
       const pitchDelta = -dy * scale;
-      this.ay = wrapA(this.ay + yawDelta);
       const p = this.pl;
       const plane = p && p.air === 'plane';
-      const aimPitchMin = this.zoom && p && !p.air
-        ? p.spec.gun.dep[0] * Math.PI / 180
-        : plane ? -1.4 : -.45;
-      const aimPitchMax = this.zoom && p && !p.air
-        ? p.spec.gun.dep[1] * Math.PI / 180
-        : plane ? 1.4 : .75;
-      this.cpn = clamp(this.cpn + pitchDelta, aimPitchMin, aimPitchMax);
+      // In a ground-vehicle scope, the camera is not a second aiming system:
+      // its direction is read from the actual barrel after manual turret input.
+      // Outside scope and in aircraft, keep the normal mouse-controlled camera.
+      if (!(this.zoom && p && !p.air)) {
+        this.ay = wrapA(this.ay + yawDelta);
+        const aimPitchMin = plane ? -1.4 : -.45;
+        const aimPitchMax = plane ? 1.4 : .75;
+        this.cpn = clamp(this.cpn + pitchDelta, aimPitchMin, aimPitchMax);
+      }
 
       // Direct manual input only: the turret moves with the mouse while aiming.
       // No stored target, target chasing, lead solver or automatic correction.
@@ -1624,9 +1625,9 @@ export class Battle {
           const tg = s.target ? new THREE.Vector3(s.target.x, s.target.y + 1.3, s.target.z) : null;
           if (tg) s.vel.lerp(tg.sub(s.m.position).setLength(T.v), Math.min(1, 2.5 * h));
           if (Math.random() < .3) this.fx.puff(s.m.position, 0xcfcfcf, 1.5, .8, .3);
-        } else if (!(s.from && (s.from.isPlayer || s.from.networkPlayer) && !T.rocket)) {
-          // Player direct-fire rounds fly straight in this arcade mode so the
-          // zero-centred sight and predicted impact stay aligned. AI still drops.
+        } else {
+          // Every non-guided round, including player rounds, follows the same
+          // gravity drop so the impact marker remains a truthful prediction.
           s.vel.y -= 9.81 * h * (T.rocket ? .3 : 1);
         }
         const from = s.m.position.clone(), step = s.vel.clone().multiplyScalar(h), len = step.length(), dir = step.clone().normalize();
@@ -2484,7 +2485,7 @@ export class Battle {
     this.fallTrees(dt);
     const world = { units: this.units, obs: this.obs, knock: (o, x, z) => this.knock(o, x, z) };
     // camera direction & aim point
-    const cf = fwdOf(this.ay, this.cpn);
+    let cf = fwdOf(this.ay, this.cpn);
     // player input
     const inp = { thr: (K.w || K.arrowup ? 1 : 0) - (K.s || K.arrowdown ? 1 : 0), steer: (K.a || K.arrowleft ? 1 : 0) - (K.d || K.arrowright ? 1 : 0), brake: !!K[' '] && p.air !== 'plane' && false };
     if (p.air === 'heli') { inp.lift = (K.e ? 1 : 0) - (K.q ? 1 : 0); }
@@ -2516,6 +2517,20 @@ export class Battle {
       p.v.gp.rotation.x = -p.gpit;
       p.ty = p.hd + p.v.tu.rotation.y;
       p.g.updateMatrixWorld(true);
+    }
+
+    // While scoped, derive the camera direction from the actual selected barrel.
+    // Manual mouse input alone rotates the turret; there is no ballistic solver,
+    // automatic target correction, or enemy tracking for the local player.
+    if (this.zoom && p.alive && !p.air && p.v && p.v.tu && p.v.gp && p.v.muzzle) {
+      p.g.updateMatrixWorld(true);
+      const sightMuzzle = K[' '] && p.v.mgMuzzle ? p.v.mgMuzzle : p.v.muzzle;
+      const sightQ = sightMuzzle.getWorldQuaternion(new THREE.Quaternion());
+      const bore = new THREE.Vector3(0, 0, 1).applyQuaternion(sightQ).normalize();
+      this.ay = Math.atan2(bore.x, bore.z);
+      this.cpn = Math.atan2(bore.y, Math.hypot(bore.x, bore.z));
+      this.aimHullHeading = p.hd;
+      cf = bore;
     }
 
     if (this.rules === 'realistic' && this.mode === 'ground') this.battleTime += dt;
