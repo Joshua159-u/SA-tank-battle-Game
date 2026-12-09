@@ -240,7 +240,8 @@ const multiplayer = initMultiplayer({
   onStartMatch: enterMultiplayerBattle,
   onMatchMessage: handleMultiplayerMessage,
   onLeaveMatch: leaveMultiplayerBattle,
-  onLeaveTeamForBattle: leaveTeamAndStartBattle
+  onLeaveTeamForBattle: leaveTeamAndStartBattle,
+  onConfirmLeaveTeam: (destination) => confirmLeaveMultiplayerTeam(destination)
 });
 const deployCam = new THREE.PerspectiveCamera(52, 1, .5, 24000);
 let deployOrbit = -Math.PI / 4;
