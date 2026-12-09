@@ -202,6 +202,7 @@ export class Unit {
     if (md.hp > 0) { R && R.events.push(md.nm + ' damaged'); return; }
     if (md.kind === 'crew') {
       this.deadT[md.role] = this.time;
+      md.crewSwitchStartedAt = performance.now();
       R && R.events.push(md.nm + ' knocked out');
       return;
     }
