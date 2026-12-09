@@ -376,7 +376,45 @@ export class Unit {
     const dx = pt.x - mz.x, dz = pt.z - mz.z, dd = Math.hypot(dx, dz), dh = pt.y - mz.y;
     const want = Math.atan2(dx, dz);
     const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
-    this.ty += clamp(wrapA(want - this.ty), -rate * dt, rate * dt);
+    // Keep AI traverse unchanged. The local player's horizontal and vertical
+    // turret drives use the same crew-adjusted mechanical speed and acceleration.
+    const playerMechanicalAim = this.isPlayer && !this.air;
+    const maxAimSpeed = playerMechanicalAim
+      ? Math.max(5, Number(S.trav) || 18) * Math.PI / 180
+        * this.travMul() * (this.station('Gunner') ? 1 : .5)
+      : 0;
+    const maxAimAccel = playerMechanicalAim
+      ? Math.max(25 * Math.PI / 180, maxAimSpeed * 7)
+      : 0;
+    const stepMechanicalAxis = (error, velocity) => {
+      // Settle cleanly once the gun is effectively on the sight centre.
+      // This small deadband prevents tiny frame-to-frame aim changes from
+      // making the turret hunt back and forth around the target.
+      const settleAngle = 0.002;
+      const settleSpeed = 0.012;
+      if (Math.abs(error) <= settleAngle && Math.abs(velocity) <= settleSpeed) {
+        return { delta: error, velocity: 0 };
+      }
+
+      const acceleration = clamp(error * 25 - velocity * 10, -maxAimAccel, maxAimAccel);
+      const nextVelocity = clamp(velocity + acceleration * dt, -maxAimSpeed, maxAimSpeed);
+      const delta = nextVelocity * dt;
+      const isMovingTowardTarget = Math.sign(delta) === Math.sign(error);
+      return isMovingTowardTarget && Math.abs(delta) >= Math.abs(error)
+        ? { delta: error, velocity: 0 }
+        : { delta, velocity: nextVelocity };
+    };
+
+    if (playerMechanicalAim) {
+      const yawMotion = stepMechanicalAxis(
+        wrapA(want - this.ty),
+        Number(this.playerTurretYawVelocity) || 0
+      );
+      this.playerTurretYawVelocity = yawMotion.velocity;
+      this.ty += yawMotion.delta;
+    } else {
+      this.ty += clamp(wrapA(want - this.ty), -rate * dt, rate * dt);
+    }
     const am = this.curAmmo() || { t: 'MG' }, vel = SHELL[am.t].v;
     if (this.air === 'heli') {
       // Helicopter guns aim in the airframe's own frame, so body pitch and roll are taken into account.
@@ -398,7 +436,16 @@ export class Unit {
     const hp = this.air ? 0 : (-this.g.rotation.x) * Math.cos(rel) + this.g.rotation.z * Math.sin(rel);
     const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
     const local = clamp(p - hp, G.hi ? .5 : Math.max(lo, this.minPitch(rel)), hi);
-    this.gpit += clamp(local - this.gpit, -dt * 1.6, dt * 1.6);
+    if (playerMechanicalAim) {
+      const pitchMotion = stepMechanicalAxis(
+        local - this.gpit,
+        Number(this.playerTurretPitchVelocity) || 0
+      );
+      this.playerTurretPitchVelocity = pitchMotion.velocity;
+      this.gpit += pitchMotion.delta;
+    } else {
+      this.gpit += clamp(local - this.gpit, -dt * 1.6, dt * 1.6);
+    }
     this.v.tu.rotation.y = this.air === 'heli' ? this.ty - this.hd : rel;
     this.v.gp.rotation.x = -this.gpit;
     this.aimErr = Math.abs(wrapA(want - this.ty));
