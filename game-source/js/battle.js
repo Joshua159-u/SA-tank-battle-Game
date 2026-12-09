@@ -2574,6 +2574,11 @@ export class Battle {
   // ───────────── HUD ─────────────
   hud(dt, vw, vh, sniper) {
     const p = this.pl, o = this.ov, c = o.canvas;
+    // Use the selected mode ID, not the shared combat-rules engine: Ground
+    // Arcade currently shares realistic damage rules but must keep Arcade HUD intel.
+    const realisticBattle = this.battleModeId
+      ? this.battleModeId.endsWith('-realistic')
+      : this.rules === 'realistic';
     if (c.width !== vw || c.height !== vh) { c.width = vw; c.height = vh; }
     o.clearRect(0, 0, vw, vh);
     const proj = (v) => { const q = v.clone().project(this.cam); return q.z < 1 ? [(q.x + 1) / 2 * vw, (1 - q.y) / 2 * vh] : null; };
@@ -2586,8 +2591,7 @@ export class Battle {
       const d = u.air ? Math.hypot(u.x - p.x, u.y - p.y, u.z - p.z) : Math.hypot(u.x - p.x, u.z - p.z);
       // Realistic battles only reveal friendly contacts. Enemy vehicles have
       // no marker or nameplate, so they can use concealment and cover.
-      const realisticLabels = this.battleModeId.endsWith('-realistic') ||
-        (!this.battleModeId && this.rules === 'realistic');
+      const realisticLabels = realisticBattle;
       const arcadeLabels = this.battleModeId.endsWith('-arcade') ||
         (!this.battleModeId && this.rules !== 'realistic' && this.rules !== 'wave');
       const showFriendlyContact = !realisticLabels || friendly;
@@ -2746,7 +2750,9 @@ export class Battle {
       const shotSpeed = Math.max(40, (SHELL[ammoType] || SHELL.MG).v + p.spd);
       const playerPos = new THREE.Vector3(p.x, p.y, p.z);
       for (const u of this.units) {
-        if (u === p || !u.alive || (u.team || 0) === (p.team || 0)) continue;
+        // Realistic air combat has no enemy lead/impact hints. Arcade keeps
+        // the predictive marker for enemy aircraft and ground vehicles.
+        if (realisticBattle || u === p || !u.alive || (u.team || 0) === (p.team || 0)) continue;
         const targetHeight = u.air ? 1.5 : (u.spec.m.clr + u.spec.m.H * .65);
         const tp = new THREE.Vector3(u.x, u.y + targetHeight, u.z);
         const d = tp.distanceTo(playerPos);
@@ -2874,8 +2880,8 @@ export class Battle {
     // damage diagram (bottom right), minimap, full map
     if (this.flashT > 0) this.flashT -= dt; else this.flash = null;
     drawDamage(this.dmgCtx, p, this.flash);
-    drawMini(this.miniCtx, this.mapImg, p, this.units, p.air ? (AIR > 1000 ? 900 : 480) : 120, this.mode === 'air' ? [] : this.caps, runway());
-    if (this.full) drawFull(this.fullCtx, this.mapImg, p, this.units, this.wave, this.caps);
+    drawMini(this.miniCtx, this.mapImg, p, this.units, p.air ? (AIR > 1000 ? 900 : 480) : 120, this.mode === 'air' ? [] : this.caps, runway(), realisticBattle);
+    if (this.full) drawFull(this.fullCtx, this.mapImg, p, this.units, this.wave, this.caps, realisticBattle);
   }
   showOver(final) {
     $('over').style.display = 'flex';
