@@ -332,7 +332,7 @@ export class Battle {
     this.ay = this.pl.hd; this.cpn = V.plane ? 0 : .05; this.zoom = false; this.full = false;
     this.spawnT = 6; this.flash = null; this.flashT = 0; this.over = false; this.deadT = 0; this.result = null; this.endReason = '';
     this.kc = null; this.planeDeathT = null; this.killer = null; this.killR = null; document.body.classList.remove('killcam'); $('kcam').style.display = 'none';
-    this.repairing = false; this.repairTarget = null; this.repT = 0; this.ext = 0; this.resT = 0; this.prevP = new THREE.Vector3(this.pl.x, this.pl.y, this.pl.z); this.plVel = new THREE.Vector3();
+    this.repairing = false; this.repairTarget = null; this.repairStartHold = null; this.repT = 0; this.ext = 0; this.resT = 0; this.prevP = new THREE.Vector3(this.pl.x, this.pl.y, this.pl.z); this.plVel = new THREE.Vector3();
     this.active = true; this.hc.t = 99; $('hitcam').style.display = 'none'; $('fullmap').style.display = 'none'; $('over').style.display = 'none';
     this.say(V.plane ? (airSpawn === 'ground' ? 'Runway start – W to accelerate, pull up to take off' : airSpawn === 'bomber' ? 'High bomber spawn – mouse to steer, W/S throttle' : 'Air spawn – mouse to steer, W/S throttle') : V.heli ? 'W/S fly, A/D turn, E/Q climb' : 'Battle started', 2);
   }
@@ -419,6 +419,7 @@ export class Battle {
     this.killR = null;
     this.repairing = false;
     this.repairTarget = null;
+    this.repairStartHold = null;
     this.repT = 0;
     this.ext = 0;
     this.resT = 0;
@@ -458,6 +459,7 @@ export class Battle {
     const p = this.pl, k = this.killer;
     this.repairing = false;
     this.repairTarget = null;
+    this.repairStartHold = null;
     if (p.air === 'plane') {
       // Keep the normal chase camera: planes do not enter the in-world kill/hit camera.
       this.kc = null;
@@ -663,8 +665,12 @@ export class Battle {
       if (k === 'shift' || k === 'z') this.zoom = !this.zoom;
       if (k === 'f') {
         if (this.pl.air && !airService(this.pl)) this.say('Return to your own airfield and land to repair');
-        else if (!this.repairing) { if (this.pl.needsRepair() && this.pl.alive) { this.repairing = true; this.repairTarget = this.pl.getRepairTarget(); this.repT = 0; this.fHold = null; } else this.say('Nothing to repair'); }
-        else this.fHold = performance.now();
+        else if (!this.repairing) {
+          if (this.pl.needsRepair() && this.pl.alive) {
+            this.repairStartHold = performance.now();
+            this.say('Hold F for 1 second to start repairing', 1.2, true);
+          } else this.say('Nothing to repair');
+        } else this.fHold = performance.now();
       }
       if (k === '6' || k === 'x') this.extinguish();
       if (k === 'enter' && this.over) this.onDeath && this.onDeath();
@@ -677,12 +683,14 @@ export class Battle {
         this.full = false;
         $('fullmap').style.display = 'none';
       }
-      if (k === 'f') this.fHold = null;
+      if (k === 'f') { this.fHold = null; this.repairStartHold = null; }
       if (e.code && e.code.startsWith('Control')) this.K.ctrl = false;
     }, true);
     addEventListener('blur', () => {
       this.K = Object.create(null);
       this.mouse.l = 0;
+      this.fHold = null;
+      this.repairStartHold = null;
       this.lastPointerPosition = null;
       this.full = false;
       $('fullmap').style.display = 'none';
@@ -2284,12 +2292,26 @@ export class Battle {
     // player input
     const inp = { thr: (K.w || K.arrowup ? 1 : 0) - (K.s || K.arrowdown ? 1 : 0), steer: (K.a || K.arrowleft ? 1 : 0) - (K.d || K.arrowright ? 1 : 0), brake: !!K[' '] && p.air !== 'plane' && false };
     if (p.air === 'heli') { inp.lift = (K.e ? 1 : 0) - (K.q ? 1 : 0); }
+    // Start a repair only after F has remained down for one full second.
+    if (this.repairStartHold && !this.repairing) {
+      const canStartRepair = p.alive && p.needsRepair() && (!p.air || airService(p));
+      if (!canStartRepair) this.repairStartHold = null;
+      else if (performance.now() - this.repairStartHold >= 1000) {
+        this.repairStartHold = null;
+        this.repairing = true;
+        this.repairTarget = p.getRepairTarget();
+        this.repT = 0;
+        this.fHold = null;
+        if (this.repairTarget) this.say('Repairing started', 1.2, true);
+        else { this.repairing = false; this.say('Nothing to repair'); }
+      }
+    }
     // No driving while the crew repairs (ground vehicles). Trying to move only shows a warning.
     if (this.repairing && !p.air) {
       if (inp.thr || inp.steer) { this.noMoveT = (this.noMoveT || 0) - dt; if (this.noMoveT <= 0) { this.say("You can't move while repairing", 1.5, true); this.noMoveT = 1.5; } }
       inp.thr = 0; inp.steer = 0; inp.brake = true;
     }
-    if (this.repairing && this.fHold && performance.now() - this.fHold >= 3000) { this.repairing = false; this.repairTarget = null; this.repT = 0; this.fHold = null; this.say('Repair stopped', 1.6, true); }
+    if (this.repairing && this.fHold && performance.now() - this.fHold >= 2000) { this.repairing = false; this.repairTarget = null; this.repT = 0; this.fHold = null; this.say('Repair stopped', 1.6, true); }
     if (p.air === 'plane') { inp.aimDir = cf; inp.roll = (K.d ? 1 : 0) - (K.a ? 1 : 0); inp.steer = 0; inp.yaw = (K.q ? 1 : 0) - (K.e ? 1 : 0); }
     if (!this.over) {
       // The player's temporary vehicle stays parked while selecting; AI units still fight.
@@ -2443,7 +2465,7 @@ export class Battle {
     }
     if (this.ext > 0) { this.ext -= dt; if (this.ext <= 0) { p.fire = 0; this.say('Fire extinguished'); } }
     if (this.repairing && p.air && !airService(p)) {
-      this.repairing = false; this.repairTarget = null; this.repT = 0; this.say('Return to your own airfield to repair', 2);
+      this.repairing = false; this.repairTarget = null; this.repairStartHold = null; this.repT = 0; this.fHold = null; this.say('Return to your own airfield to repair', 2);
     }
     if (this.repairing && p.alive && (!p.air || airService(p))) {
       const crewF = p.crewAlive().length / Math.max(1, p.crewN), need = 7 / Math.max(.4, crewF);
@@ -2457,6 +2479,7 @@ export class Battle {
       }
       if (!this.repairTarget) {
         this.repairing = false;
+        this.repairStartHold = null;
         this.repT = 0;
       } else {
         this.repT += dt * (atDepot || airService(p) ? 3 : 1);
@@ -2468,6 +2491,7 @@ export class Battle {
           if (!p.needsRepair()) {
             this.repairing = false;
             this.repairTarget = null;
+            this.repairStartHold = null;
             this.say('Repairs complete');
           }
         }
@@ -2778,13 +2802,17 @@ export class Battle {
     this.log.forEach((l) => (l.time -= dt)); this.log = this.log.filter((l) => l.time > 0);
     // big repair banner, centre of the screen a bit high
     const rb = $('brep');
-    if (this.repairing && p.alive) {
-      const need = 7 / Math.max(.4, p.crewAlive().length / Math.max(1, p.crewN)), hold = this.fHold ? Math.min(1, (performance.now() - this.fHold) / 3000) : 0;
+    if (this.repairStartHold && !this.repairing && p.alive) {
+      const startHold = Math.min(1, (performance.now() - this.repairStartHold) / 1000);
+      rb.style.display = 'block';
+      rb.innerHTML = '<div class="rt">PREPARING REPAIR</div><div class="rp">Keep holding F</div><div class="rbar"><i style="width:' + startHold * 100 + '%"></i></div><div class="rs">' + Math.max(0, 1 - (performance.now() - this.repairStartHold) / 1000).toFixed(1) + ' s</div>';
+    } else if (this.repairing && p.alive) {
+      const need = 7 / Math.max(.4, p.crewAlive().length / Math.max(1, p.crewN)), hold = this.fHold ? Math.min(1, (performance.now() - this.fHold) / 2000) : 0;
       const next = this.repairTarget || p.getRepairTarget();
       const nextName = next === 'fire' ? 'Fire' : (next && next.nm);
       rb.style.display = 'block';
       rb.innerHTML = '<div class="rt">🔧 REPAIRING</div>' + (nextName ? '<div class="rp">' + nextName + '</div>' : '') + '<div class="rbar"><i style="width:' + Math.min(100, this.repT / need * 100) + '%"></i></div><div class="rs">' + Math.max(0, need - this.repT).toFixed(1) + ' s' + (p.v.modules.filter((m) => m.kind !== 'crew' && m.hp < m.max).length > 1 ? ' · ' + p.v.modules.filter((m) => m.kind !== 'crew' && m.hp < m.max).length + ' parts left' : '') + '</div>' +
-        '<div class="rh">' + (hold ? 'Stopping repair… <span class="rbar sm"><i style="width:' + hold * 100 + '%"></i></span>' : 'Hold F for 3 s to stop repairing') + '</div>';
+        '<div class="rh">' + (hold ? 'Stopping repair… <span class="rbar sm"><i style="width:' + hold * 100 + '%"></i></span>' : 'Hold F for 2 s to stop repairing') + '</div>';
     } else rb.style.display = 'none';
     if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) $('bmsg').textContent = ''; }
     // damage diagram (bottom right), minimap, full map

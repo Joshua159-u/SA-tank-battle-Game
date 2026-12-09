@@ -121,12 +121,11 @@ function restoreInterruptedBattleProgress() {
       S.addRP(recoveryNation, earnRP);
       S.lastBattleRecoveryId = recoveryId;
       S.save();
-      const killText = kills + (kills === 1 ? ' tank destroyed' : ' tanks destroyed');
-      recoveredBattleNotice = {
-        title: 'Battle Progress Recovered',
-        text: 'The previous battle ended unexpectedly. Your saved progress has been restored: ' +
-          killText + ' · +' + fmt(earnSL) + ' SL · +' + fmt(earnRP) + ' RP.'
-      };
+      const wave = Math.max(0, Math.min(100000, Math.floor(Number(record.wave) || 0)));
+      const resultText = record.multiplayer
+        ? 'You earned ' + fmt(earnSL) + ' SL and ' + fmt(earnRP) + ' RP (' + kills + ' multiplayer kills).'
+        : 'You earned ' + fmt(earnSL) + ' SL and ' + fmt(earnRP) + ' RP (' + kills + ' kills, wave ' + wave + ').';
+      recoveredBattleNotice = { title: 'Battle results', text: resultText };
     }
   }
   try { localStorage.removeItem(BATTLE_RECOVERY_KEY); } catch (_) {}
@@ -152,6 +151,7 @@ function storeBattleRecovery() {
     earnSL: Math.max(0, Math.floor(Number(battle.earnSL) || 0)),
     earnRP: Math.max(0, Math.floor(Number(battle.earnRP) || 0)),
     wave: Math.max(0, Math.floor(Number(battle.wave) || 0)),
+    multiplayer: !!battle.networkMode,
     savedAt: Date.now()
   };
   if (!record.kills && !record.earnSL && !record.earnRP) {

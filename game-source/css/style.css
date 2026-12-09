@@ -2493,11 +2493,12 @@ body.mp-freeplay .mp-freeplay-footer {
 #bootLoading {
   position: fixed; inset: 0; z-index: 20000; display: grid; place-items: center;
   padding: 24px; color: #e9eee8;
-  background: radial-gradient(ellipse at 50% 34%, #26352f 0%, #121b1c 48%, #070b0e 100%);
+  background: linear-gradient(145deg, rgba(5,9,11,.58), rgba(5,9,11,.74)), radial-gradient(ellipse at 50% 34%, rgba(38,53,47,.68) 0%, rgba(18,27,28,.72) 48%, rgba(7,11,14,.78) 100%);
+  backdrop-filter: blur(1.5px);
   transition: opacity .45s ease, visibility .45s ease;
 }
 #bootLoading.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
-.boot-card { width: min(520px, 94vw); padding: 34px 30px; text-align: center; border: 1px solid #71806c66; background: linear-gradient(155deg,#1c2928ed,#0b1115f5); box-shadow: 0 22px 80px #000a; }
+.boot-card { width: min(520px, 94vw); padding: 34px 30px; text-align: center; border: 1px solid #71806c66; background: linear-gradient(155deg,rgba(28,41,40,.82),rgba(11,17,21,.86)); box-shadow: 0 22px 80px #000a; }
 .boot-mark { display: flex; align-items: center; justify-content: center; gap: 10px; color: #f2f0df; font-size: 16px; font-weight: 900; letter-spacing: .18em; }
 .boot-mark span { display: grid; place-items: center; width: 34px; height: 30px; color: #18211b; background: #c5b78c; font-size: 15px; }
 .boot-emblem { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 38px auto 24px; }
