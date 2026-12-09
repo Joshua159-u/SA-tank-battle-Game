@@ -208,7 +208,8 @@ const multiplayer = initMultiplayer({
     activeLobbyState = lobbyState;
     if (typeof mode !== 'undefined' && mode === 'hangar') {
       if (lobbyState && !lobbyState.isHost && isOnline1v1Mode(lobbyState.battleMode)) {
-        selectedBattleDomain = 'ground';
+        // Keep the Host's selected Ground/Air 1 vs 1 domain after it arrives over the lobby channel.
+        selectedBattleDomain = selectedBattleDomain === 'air' || S.preset?.cat === 'air' ? 'air' : 'ground';
         selectedBattleMode = lobbyState.battleMode;
         selectedBattleRules = 'realistic';
       }
@@ -217,16 +218,21 @@ const multiplayer = initMultiplayer({
     }
   },
   createStartPayload: () => {
-    const vehicleName = multiplayerGroundVehicleForOnlineMatch();
+    const domain = selectedBattleDomain === 'air' ? 'air' : 'ground';
+    const vehicleName = domain === 'air'
+      ? multiplayerAirVehicleForOnlineMatch()
+      : multiplayerGroundVehicleForOnlineMatch();
     if (!vehicleName) {
-      throw new Error('Choose a ground vehicle in your Army preset before starting Online · 1 vs 1.');
+      throw new Error(domain === 'air'
+        ? 'Choose an aircraft or helicopter in an Aviation preset before starting Online Air · 1 vs 1.'
+        : 'Choose a ground vehicle in your Army preset before starting Online · 1 vs 1.');
     }
-    // Choose one ground map for both players at the start of the 1 vs 1 match.
     return {
-      mapId: battle.mapForVehicle(vehicleName, 'ground'),
+      domain,
+      mapId: battle.mapForVehicle(vehicleName, domain),
       vehicleName,
       playerName: ACTIVE_ACCOUNT.displayName,
-      playerVehiclesRemaining: S.preset.slots.filter((name) => name && VEH[name] && !isAir(name)).length,
+      playerVehiclesRemaining: S.preset.slots.filter((name) => name && VEH[name] && (domain === 'air' ? isAir(name) : !isAir(name))).length,
       rules: 'realistic',
       battleModeId: selectedBattleMode
     };
@@ -352,6 +358,34 @@ function multiplayerGroundVehicleForOnlineMatch() {
 }
 
 
+
+function multiplayerAirVehicleForOnlineMatch() {
+  const presets = S.N && Array.isArray(S.N.presets) ? S.N.presets : [];
+  const hasAirVehicle = (preset) => Boolean(
+    preset && Array.isArray(preset.slots) && preset.slots.some((name) => name && VEH[name] && isAir(name))
+  );
+  let presetIndex = Number.isInteger(S.N.cur) ? S.N.cur : 0;
+
+  if (!hasAirVehicle(presets[presetIndex])) {
+    presetIndex = presets.findIndex((preset) => preset && preset.cat === 'air' && hasAirVehicle(preset));
+    if (presetIndex < 0) presetIndex = presets.findIndex(hasAirVehicle);
+  }
+  if (presetIndex < 0) return null;
+
+  if (S.N.cur !== presetIndex) {
+    S.N.cur = presetIndex;
+    S.save();
+    catView = S.preset.cat;
+  }
+
+  const slots = Array.isArray(S.preset && S.preset.slots) ? S.preset.slots : [];
+  const vehicleName = sel && slots.includes(sel) && isAir(sel)
+    ? sel
+    : slots.find((name) => name && VEH[name] && isAir(name));
+  if (!vehicleName) return null;
+  if (sel !== vehicleName) display(vehicleName);
+  return vehicleName;
+}
 
 // ───────────── thumbnails (rendered from the real models) ─────────────
 const thumbs = {};
@@ -531,7 +565,7 @@ function defaultBattleModeForPreset(preset) {
   return preset && preset.cat === 'air' ? 'air-arcade' : 'ground-arcade';
 }
 function battleModeFitsPreset(preset, modeId) {
-  const airModes = ['air-arcade', 'air-realistic'];
+  const airModes = ['air-arcade', 'air-realistic', 'online-1v1-arcade', 'online-1v1-realistic'];
   const groundModes = [
     'ground-arcade', 'ground-realistic', 'ground-wave',
     'online-1v1-arcade', 'online-1v1-realistic', 'online-pvp'
@@ -564,7 +598,9 @@ function rulesForBattleMode(modeId) {
 function battleModeOptions() {
   if (selectedBattleDomain === 'air') return [
     { id: 'air-arcade', label: 'Air Arcade Battles' },
-    { id: 'air-realistic', label: 'Air Realistic Battles · Coming Later', disabled: true }
+    { id: 'air-realistic', label: 'Air Realistic Battles · Coming Later', disabled: true },
+    { id: 'online-1v1-arcade', label: 'Online Air · 1 vs 1 Arcade' },
+    { id: 'online-1v1-realistic', label: 'Online Air · 1 vs 1 Realistic' }
   ];
   return [
     { id: 'ground-arcade', label: 'Ground Arcade Battles' },
@@ -1653,18 +1689,24 @@ function enterMultiplayerBattle(payload = {}) {
   if (mode === 'battle' && battle.networkMode) return;
   activateModeSession('multiplayerBattle');
   const role = payload.role === 'guest' ? 'guest' : 'host';
-  const localVehicle = multiplayerGroundVehicleForOnlineMatch();
-  if (!VEH[localVehicle] || isAir(localVehicle)) {
-    flash({ title: 'Ground vehicle required', text: 'Online · 1 vs 1 needs a ground vehicle in your Army preset.' });
-    throw new Error('Online · 1 vs 1 is a ground-only mode. Choose a ground vehicle in your Army preset.');
+  const domain = payload.domain === 'air' ? 'air' : 'ground';
+  const localVehicle = domain === 'air'
+    ? multiplayerAirVehicleForOnlineMatch()
+    : multiplayerGroundVehicleForOnlineMatch();
+  if (!VEH[localVehicle] || (domain === 'air' ? !isAir(localVehicle) : isAir(localVehicle))) {
+    const message = domain === 'air'
+      ? 'Online Air · 1 vs 1 needs an aircraft or helicopter in an Aviation preset.'
+      : 'Online · 1 vs 1 needs a ground vehicle in an Army preset.';
+    flash({ title: domain === 'air' ? 'Aircraft required' : 'Ground vehicle required', text: message });
+    throw new Error(message);
   }
   const battleModeId = isOnline1v1Mode(payload.battleModeId)
     ? payload.battleModeId
     : (isOnline1v1Mode(selectedBattleMode) ? selectedBattleMode : 'online-1v1-arcade');
-  selectedBattleDomain = 'ground';
+  selectedBattleDomain = domain;
   selectedBattleMode = battleModeId;
   selectedBattleRules = 'realistic';
-  const mapId = typeof payload.mapId === 'string' ? payload.mapId : (battle.mapId || 'bushveld');
+  const mapId = typeof payload.mapId === 'string' ? payload.mapId : battle.mapForVehicle(localVehicle, domain);
   const opponentVehicleName = VEH[payload.vehicleName] ? payload.vehicleName : localVehicle;
   const multiplayerOptions = {
     role,
@@ -1701,10 +1743,10 @@ function enterMultiplayerBattle(payload = {}) {
       map: mapId,
       rules: 'realistic',
       battleModeId,
-      mode: 'ground',
+      mode: domain,
       camo: curCamo(localVehicle),
       loadout: S.N.load[localVehicle],
-      playerVehiclesRemaining: S.preset.slots.filter((name) => name && VEH[name] && !isAir(name)).length,
+      playerVehiclesRemaining: S.preset.slots.filter((name) => name && VEH[name] && (domain === 'air' ? isAir(name) : !isAir(name))).length,
       multiplayer: multiplayerOptions,
       awaitingSpawn: true
     });
@@ -1713,15 +1755,15 @@ function enterMultiplayerBattle(payload = {}) {
     updatePromptDeferred = false;
     battleFinishedSinceLoad = false;
     battle.networkLocalName = ACTIVE_ACCOUNT.displayName;
-    battle.say('2 PLAYER BATTLE · HIT THE OTHER PLAYER TO DEAL DAMAGE', 2, true);
+    battle.say(domain === 'air'
+      ? '2 PLAYER AIR BATTLE · HIT THE OTHER PLAYER TO DEAL DAMAGE'
+      : '2 PLAYER BATTLE · HIT THE OTHER PLAYER TO DEAL DAMAGE', 2, true);
     mode = 'battle';
     body.className = 'battle';
     $('pause').style.display = 'none';
     $('over').style.display = 'none';
     $('deploy').style.display = 'none';
     $('fullmap').style.display = 'none';
-    // Enter the active battlefield without spawning a player vehicle yet.
-    // The normal Single Player deployment panel is then shown over the live world.
     openDeploy();
   } catch (error) {
     console.error('Could not start multiplayer Battle:', error);
@@ -1734,7 +1776,6 @@ function enterMultiplayerBattle(payload = {}) {
     throw new Error('Battle could not start: ' + (error?.message || String(error)));
   }
 }
-
 let leavingMultiplayerBattle = false;
 async function leaveMultiplayerBattle() {
   if (!battle.networkMode || (mode !== 'battle' && mode !== 'deploy') || leavingMultiplayerBattle) return;
@@ -1775,7 +1816,7 @@ function handleMultiplayerMessage(packet) {
       const domain = packet.domain === 'air' ? 'air' : 'ground';
       const modeId = String(packet.mode || '');
       const validModes = domain === 'air'
-        ? ['air-arcade', 'air-realistic']
+        ? ['air-arcade', 'air-realistic', 'online-1v1-arcade', 'online-1v1-realistic']
         : ['ground-arcade', 'ground-realistic', 'ground-wave', 'online-1v1-arcade', 'online-1v1-realistic', 'online-pvp'];
       if (validModes.includes(modeId)) {
         selectedBattleDomain = domain;
