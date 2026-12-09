@@ -1964,7 +1964,13 @@ export function paintDamage(v, hits, now = performance.now()) {
       }
       md.switchRing.material.color.setHex(switching ? 0xffb020 : 0x54e0a5);
       md.switchRing.visible = true;
-      md.switchRing.rotation.y = now * (Math.PI * 2 / 10000);
+      // Start the ring at the crew knockout time and complete exactly one
+      // revolution over the same ten seconds used by the station takeover.
+      const switchStartedAt = Number(md.destroyFlashUntil) > 0
+        ? Number(md.destroyFlashUntil) - 900
+        : now;
+      const switchElapsed = Math.min(10000, Math.max(0, now - switchStartedAt));
+      md.switchRing.rotation.y = switchElapsed * (Math.PI * 2 / 10000);
     } else if (md.switchRing) {
       md.switchRing.visible = false;
     }
