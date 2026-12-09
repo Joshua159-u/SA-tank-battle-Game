@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tank Battle – South African Forces</title>
-  <script type="module" crossorigin src="/SA-tank-battle-Game/assets/main-lGvo_3bC.js"></script>
+  <script type="module" crossorigin src="/SA-tank-battle-Game/assets/main-BF_VZMtq.js"></script>
   <link rel="modulepreload" crossorigin href="/SA-tank-battle-Game/assets/supabaseClient-C4gRWU_b.js">
   <link rel="stylesheet" crossorigin href="/SA-tank-battle-Game/assets/main-CONKOm9i.css">
 </head>
@@ -22,16 +22,29 @@
 <script>
 (() => {
   const sceneCount = 15;
-  let scene = Math.floor(Math.random() * sceneCount) + 1;
+  const storageKey = 'saTankBattleBootScene_v2';
+  let scene = 1;
   try {
-    const previous = Number(sessionStorage.getItem('saTankBattleBootScene_v1')) || 0;
-    if (scene === previous) scene = (scene % sceneCount) + 1;
-    sessionStorage.setItem('saTankBattleBootScene_v1', String(scene));
-  } catch (_) {}
+    // Move through all 15 backgrounds in order so every new launch changes.
+    const previous = Number(localStorage.getItem(storageKey)) || 0;
+    scene = (previous % sceneCount) + 1;
+    localStorage.setItem(storageKey, String(scene));
+  } catch (_) {
+    scene = Math.floor(Math.random() * sceneCount) + 1;
+  }
+
   const number = String(scene).padStart(2, '0');
-  const sceneUrl = new URL('loading-scenes/scene-' + number + '.svg', document.baseURI).href;
-  // Use a fully-qualified URL so CSS cannot resolve the scene under /assets/ or /css/.
-  document.documentElement.style.setProperty('--boot-scene', 'url("' + sceneUrl + '")');
+  const sceneUrl = new URL('loading-scenes/scene-' + number + '.svg?scene=' + number, document.baseURI).href;
+  const loadingScreen = document.getElementById('bootLoading');
+  if (loadingScreen) {
+    // Set the background directly on the visible loading screen element.
+    loadingScreen.style.backgroundImage =
+      'linear-gradient(110deg, rgba(3,7,11,.24), rgba(3,7,11,.12)), url("' + sceneUrl + '")';
+    loadingScreen.style.backgroundSize = 'cover, cover';
+    loadingScreen.style.backgroundPosition = 'center, center';
+    loadingScreen.style.backgroundRepeat = 'no-repeat';
+  }
+  document.documentElement.dataset.bootScene = String(scene);
 })();
 </script>
 <canvas id="gl"></canvas>
