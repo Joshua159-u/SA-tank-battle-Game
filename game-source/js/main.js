@@ -747,6 +747,9 @@ $('modePicker').onclick = () => {
 async function confirmLeaveMultiplayerTeam(destination) {
   const team = multiplayer.getLobbyState();
   if (!team) return true;
+  // A received invitation is still optional. Do not make the invited player
+  // leave or accept it just to enter an ordinary single-player battle.
+  if (!team.isHost && team.invitePending) return true;
   const reason = team.waitingForFriend
     ? 'Your friend has not accepted the invitation or is not ready yet.'
     : 'You are currently in a team.';
