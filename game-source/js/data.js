@@ -372,16 +372,6 @@ export const VEH = {
   }),
 
   // ───────────────────────── South Africa · fictional arcade prototypes ─────────────────────────
-  'Saracen APC': G({
-    nat: 'ZA', cat: 'army', col: 1, rank: 2, br: 4.7, type: 'Armoured personnel carrier', year: 1952, rp: 18000, sl: 38000,
-    desc: 'Six-wheel troop carrier added as the historical family link for the Saracen-derived Concept 3 prototype.',
-    crew: ['Commander', 'Driver', 'Radio operator', 'Passengers'], mass: 11.5,
-    engine: { name: 'Petrol V8 (game profile)', hp: 160, rpm: 3000 }, trans: { name: 'Manual gearbox', gears: '5F / 1R' }, fuel: 240,
-    vmax: 72, vrev: 18, trav: 0, armor: { h: [18, 12, 10, 8, 8], t: [8, 8, 8, 8] },
-    gun: { name: 'Unarmed transport', reload: 0, dep: [-5, 10], ammo: [] },
-    m: { kind: 'wheeled', L: 5.7, W: 2.45, H: 1.75, clr: .45, axles: [-1.8, 0, 1.8], wr: .48, engine: 'front', nose: 1.0,
-      tur: { shape: 'marmon', z: -.25, w: .9, l: 1.0, h: .32 }, gun: { len: 0, r: .02, mant: 'none' }, style: 'saracen' },
-  }),
   'Concept 1': G({
     nat: 'ZA', cat: 'army', col: 1, parent: 'Ratel 20', rank: 3, br: 7.0, type: 'Armoured car prototype', year: 1979, rp: 36000, sl: 82000,
     desc: 'Parallel 8x8 armoured-car prototype in the late-1970s programme, branching from the Ratel family.',
@@ -405,7 +395,7 @@ export const VEH = {
       tur: { shape: 'eland', z: .05, w: 1.55, l: 1.8, h: .54 }, gun: { len: 3.8, r: .055, brake: 1, mant: 'flat' }, style: 'concept2' },
   }),
   'Concept 3': G({
-    nat: 'ZA', cat: 'army', col: 1, parent: 'Saracen APC', rank: 3, br: 7.3, type: 'Armoured car prototype', year: 1979, rp: 42000, sl: 95000,
+    nat: 'ZA', cat: 'army', col: 1, parent: 'Ratel 20', rank: 3, br: 7.3, type: 'Armoured car prototype', year: 1979, rp: 42000, sl: 95000,
     desc: 'Parallel 8x8 armoured-car prototype in the late-1970s programme, branching from the Saracen family.',
     crew: ['Commander', 'Gunner', 'Loader', 'Driver'], mass: 66,
     engine: { name: 'Concept-series hybrid V12 (game unit)', hp: 1450, rpm: 2600 }, trans: { name: 'Advanced automatic gearbox', gears: '8F / 2R' }, fuel: 1250,
