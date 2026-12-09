@@ -199,7 +199,16 @@ const multiplayer = initMultiplayer({
   playerName: ACTIVE_ACCOUNT.displayName,
   getSelectedBattleMode: () => selectedBattleMode,
   getBattleSelection: () => ({ domain: selectedBattleDomain, mode: selectedBattleMode }),
-  onLobbyChange: () => { if (typeof mode !== 'undefined' && mode === 'hangar') renderTop(); },
+  onLobbyChange: (lobbyState) => {
+    if (typeof mode !== 'undefined' && mode === 'hangar') {
+      if (lobbyState && !lobbyState.isHost && isOnline1v1Mode(lobbyState.battleMode)) {
+        selectedBattleDomain = 'ground';
+        selectedBattleMode = lobbyState.battleMode;
+        selectedBattleRules = 'realistic';
+      }
+      renderTop();
+    }
+  },
   createStartPayload: () => {
     const vehicleName = multiplayerGroundVehicleForOnlineMatch();
     if (!vehicleName) {
@@ -563,6 +572,11 @@ function renderBattleSelectors() {
 function broadcastBattleSelection() {
   const team = multiplayer.getLobbyState();
   if (!team || !team.isHost) return;
+  if (isOnline1v1Mode(selectedBattleMode)) {
+    void multiplayer.setLobbyBattleMode(selectedBattleMode).catch((error) => {
+      console.warn('Could not save the squad battle mode:', error);
+    });
+  }
   void multiplayer.sendMatchMessage({
     type: 'battle-mode-selection',
     domain: selectedBattleDomain,
