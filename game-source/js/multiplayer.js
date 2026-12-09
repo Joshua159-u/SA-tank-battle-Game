@@ -229,24 +229,31 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const lobbyId = lobby.id;
     matchChannel = supabase.channel('battle-' + lobbyId, {
       config: { broadcast: { ack: true, self: false } }
-    }).on('broadcast', { event: 'game' }, ({ payload }) => {
+    }).on('broadcast', { event: 'game' }, async ({ payload }) => {
       if (!payload || payload.sender === userId || lobby?.id !== lobbyId) return;
       if (payload.type === 'start') {
         if (matchStarted) return;
         const isHost = lobby.host_user_id === userId;
         try {
-          onStartMatch?.({
+          setJoiningBattle(true, 'The Host has started the battle. Loading the battlefield...');
+          await waitForJoiningPanelPaint();
+          if (lobby?.id !== lobbyId || matchStarted) {
+            setJoiningBattle(false);
+            return;
+          }
+          if (typeof onStartMatch !== 'function') throw new Error('The multiplayer battle screen is not available.');
+          onStartMatch({
             ...payload,
             role: isHost ? 'host' : 'guest',
             opponentName: isHost ? lobby.guest_name : lobby.host_name
           });
           matchStarted = true;
-          // Both players dismiss the joining dialog once the battle is open.
           setJoiningBattle(false);
           stopJoiningPoll();
           renderLobby();
         } catch (error) {
           matchStarted = false;
+          setJoiningBattle(false);
           console.error('Could not open the shared battle:', error);
           notify('Could not open the shared session: ' + (error?.message || 'Please try again.'), 'error');
         }
@@ -318,10 +325,14 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   function setJoiningBattle(visible, detail) {
     joiningBattleActive = Boolean(visible);
     document.body.classList.toggle('mp-joining-active', joiningBattleActive);
-    const screen = joiningScreen;
-    screen.hidden = !joiningBattleActive;
+    joiningScreen.hidden = !joiningBattleActive;
     const copy = joiningScreen.querySelector('#mpJoiningDetail');
     if (copy && detail) copy.textContent = detail;
+  }
+
+  // Give the browser two frames to paint the joining card before switching scenes.
+  function waitForJoiningPanelPaint() {
+    return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   }
 
   function stopJoiningPoll() {
@@ -849,13 +860,19 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         // A previous attempt may have failed while opening the screen. Never
         // leave the session flag stuck in "running" after a failed callback.
         matchStarted = false;
+        const lobbyId = lobby.id;
         const details = typeof createStartPayload === 'function' ? createStartPayload() : {};
         const packet = { type: 'start', mode: 'battle', ...details };
         if (typeof onStartMatch !== 'function') throw new Error('The multiplayer battle screen is not available.');
         try {
-          // Start the host locally without waiting for a Realtime acknowledgement.
-          // A delayed/lost broadcast ACK must never keep the host stranded in the hangar.
-          // The broadcast is initiated first, then the local Battle opens immediately.
+          // Show the joining card on the Host before the battle scene replaces the hangar.
+          setJoiningBattle(true, 'Guest is ready. Loading the 1 vs 1 battlefield...');
+          await waitForJoiningPanelPaint();
+          if (!lobby || lobby.id !== lobbyId || matchStarted) {
+            setJoiningBattle(false);
+            return;
+          }
+          // Broadcast first, but do not wait for the acknowledgement before opening locally.
           const startDelivery = sendMatchMessage(packet);
           onStartMatch({
             ...packet,
@@ -863,6 +880,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
             opponentName: lobby.guest_name || 'Guest'
           });
           matchStarted = true;
+          setJoiningBattle(false);
+          stopJoiningPoll();
           renderLobby();
           void startDelivery.catch((error) => {
             console.warn('Battle opened, but the start notice was not acknowledged:', error);
@@ -870,6 +889,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
           });
         } catch (error) {
           matchStarted = false;
+          setJoiningBattle(false);
           try { onLeaveMatch?.(); } catch (leaveError) { console.warn('Could not reset multiplayer Battle:', leaveError); }
           throw error;
         }
