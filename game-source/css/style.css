@@ -2782,13 +2782,35 @@ body.mp-joining-active .mp-joining-card button {
   .mp-joining-spinner { animation-duration: 2.5s; }
 }
 
-/* Guest Ready: one-quarter the original width and three-quarters of the original height. */
+/* Keep the green Ready button full-size; make only the status caption one-quarter as wide. */
 .mp-battle-controls > .mp-ready-btn {
+  flex: 0 0 180px;
+  width: 180px;
+  min-height: 42px;
+  padding: 6px 10px;
+  font-size: 17px;
+}
+.mp-battle-controls > .mp-battle-caption {
   flex: 0 0 45px;
   width: 45px;
-  min-height: 31.5px;
+  min-height: 42px;
+  box-sizing: border-box;
   padding: 2px;
-  font-size: 9px;
-  line-height: 1.1;
-  white-space: normal;
+  font-size: 7px;
+  line-height: 1.05;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .mp-battle-controls > .mp-ready-btn {
+    flex-basis: 150px;
+    width: 150px;
+    min-height: 40px;
+    font-size: 15px;
+  }
+  .mp-battle-controls > .mp-battle-caption {
+    flex-basis: 37.5px;
+    width: 37.5px;
+    min-height: 40px;
+  }
 }
