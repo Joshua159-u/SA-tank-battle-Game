@@ -720,7 +720,18 @@ export class Battle {
       for (const stock of unit.ammo) refill(stock);
       refill(unit.mg);
       refill(unit.sec);
-      if (supplied && unit.spec.gun.mag) unit.mag = unit.spec.gun.mag;
+      // Resupply reserve ammunition gradually, without refilling a partly used belt.
+      // If the main magazine was completely empty, begin one proper reload once rounds arrive.
+      const G = unit.spec && unit.spec.gun;
+      if (supplied && G && G.mag && unit.mag <= 0 && unit.rl <= 0 && !unit.dualPrimary) {
+        const selected = unit.ammo[unit.sel] && unit.ammo[unit.sel].c > 0
+          ? unit.sel : unit.nextAmmoIndex(unit.sel);
+        if (selected >= 0) {
+          unit.sel = unit.loaded = selected;
+          unit.mag = G.mag;
+          unit.rl = G.reload * unit.reloadMul();
+        }
+      }
     }
   }
   // Capture points: stand inside to take them (8 s). Enemies inside push it back the other way.
