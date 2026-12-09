@@ -605,7 +605,7 @@ export class Battle {
       c.prog = c.own === 0 ? Math.abs(c.v) : (c.own > 0 ? (c.v < 1 ? c.v : 0) : (c.v > -1 ? -c.v : 0));
       if (c.own !== was) {
         this.paintCap(c);
-        if (c.own === direction) { const sl = this.test ? 0 : Math.round(400 + VEH[this.pl.name].br * 120), rp = this.test ? 0 : 250; this.earnSL += sl; this.earnRP += rp; this.feed('⚑ Point ' + c.id + ' (' + c.name + ') captured' + (sl ? ' (+' + sl + ' SL, +' + rp + ' RP)' : ''), '#86efac'); this.say('POINT ' + c.id + ' CAPTURED', 2, true); sUi('cap'); }
+        if (c.own === direction) { const sl = this.test ? 0 : Math.round(400 + VEH[this.pl.name].br * 120), rp = this.test ? 0 : 250; this.earnSL += sl; this.earnRP += rp; if (sl || rp) this.onProgress && this.onProgress(); this.feed('⚑ Point ' + c.id + ' (' + c.name + ') captured' + (sl ? ' (+' + sl + ' SL, +' + rp + ' RP)' : ''), '#86efac'); this.say('POINT ' + c.id + ' CAPTURED', 2, true); sUi('cap'); }
         else if (c.own === -direction) { this.feed('⚑ The enemy captured point ' + c.id, '#fca5a5'); this.say('POINT ' + c.id + ' LOST', 2, true); sUi('lost'); }
       }
     }
@@ -1610,7 +1610,7 @@ export class Battle {
         this.showHitcam(u, R, label, false, small && !blastDamage);
         this.hcLast = now;
       }
-      if (wasAlive && !u.alive) { this.kills++; const sl = Math.round(900 + VEH[u.name].br * 260), rp = Math.round(500 + VEH[u.name].br * 160); this.earnSL += sl; this.earnRP += rp; this.feed('✖ ' + u.name + ' destroyed (+' + sl + ' SL, +' + rp + ' RP)', '#fca5a5'); this.say('TARGET DESTROYED', 2, true); sUi('kill'); this.fx.burst(new THREE.Vector3(u.x, u.y + 1.5, u.z), 0xff7a1a, 30, 12, 1); }
+      if (wasAlive && !u.alive) { this.kills++; const sl = Math.round(900 + VEH[u.name].br * 260), rp = Math.round(500 + VEH[u.name].br * 160); this.earnSL += sl; this.earnRP += rp; this.onProgress && this.onProgress(); this.feed('✖ ' + u.name + ' destroyed (+' + sl + ' SL, +' + rp + ' RP)', '#fca5a5'); this.say('TARGET DESTROYED', 2, true); sUi('kill'); this.fx.burst(new THREE.Vector3(u.x, u.y + 1.5, u.z), 0xff7a1a, 30, 12, 1); }
       else if (R.kind !== 'blast' && (!small || R.kind === 'pen' || quiet || this.msgT <= 0)) this.say(txt + (ev ? ' – ' + ev : ''), 1.8);
     } else if (onMe) {
       this.flash = R.hits; this.flashT = 2.2;
@@ -2477,7 +2477,7 @@ export class Battle {
     // Waves increase by one enemy each round. Realistic Battles use finite team reserves.
     if (this.rules === 'wave') {
       const enemies = this.units.filter((u) => u.team === 1 && u.alive && (this.mode === 'air' ? u.air === 'plane' : !u.air)).length;
-      if (!enemies) { this.spawnT -= dt; if (this.spawnT <= 0) { if (this.wave) { this.earnRP += 220; this.earnSL += 300; } this.spawnWave(); this.spawnT = 8; } } else this.spawnT = 8;
+      if (!enemies) { this.spawnT -= dt; if (this.spawnT <= 0) { if (this.wave) { this.earnRP += 220; this.earnSL += 300; this.onProgress && this.onProgress(); } this.spawnWave(); this.spawnT = 8; } } else this.spawnT = 8;
     } else if (this.rules === 'realistic' && this.mode === 'ground' && !this.over) {
       this.updateAIBotRespawns(dt);
       const liveEnemies = this.units.filter((u) => u.team === 1 - this.playerTeam && u.alive).length;
