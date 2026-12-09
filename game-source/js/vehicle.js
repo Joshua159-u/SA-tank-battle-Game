@@ -245,9 +245,9 @@ export class Unit {
     if (dead('ammo') && Math.random() < .72) return this.kill('Ammo rack detonated', R);
     if (dead('launcher') && Math.random() < .3) return this.kill('Missiles detonated', R);
     if (!this.fire && ((dead('fuel') && Math.random() < .6) || (this.mods('engine').some((m) => R.hits.has(m.id)) && Math.random() < .22))) { this.fire = 16; R.events.push('FIRE'); }
-    // Keep the vehicle alive while one crew member remains so they can take over
-    // the gunner/driver station after the ten-second switching interval.
-    if (this.crewAlive().length < 1) return this.kill('Crew knocked out', R);
+    // A vehicle needs at least two living crew members to remain operational.
+    // If damage leaves fewer than two, the vehicle is knocked out immediately.
+    if (this.crewAlive().length < 2) return this.kill('Crew knocked out', R);
     if (this.air && !this.station('Pilot')) return this.kill('Pilot killed', R);
     if (this.air === 'heli' && this.mods('rotor').some((m) => m.hp <= 0)) return this.kill('Rotor destroyed', R);
     if (this.air === 'plane' && this.mods('wing').some((m) => m.hp <= 0)) return this.kill('Wing torn off', R);
