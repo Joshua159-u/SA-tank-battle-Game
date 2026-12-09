@@ -198,6 +198,8 @@ const multiplayer = initMultiplayer({
   userId: ACTIVE_ACCOUNT.userId,
   playerName: ACTIVE_ACCOUNT.displayName,
   getSelectedBattleMode: () => selectedBattleMode,
+  getBattleSelection: () => ({ domain: selectedBattleDomain, mode: selectedBattleMode }),
+  onLobbyChange: () => { if (typeof mode !== 'undefined' && mode === 'hangar') renderTop(); },
   createStartPayload: () => {
     const vehicleName = multiplayerVehicleForActivePreset() || firstMultiplayerVehicle() || 'Vehicle';
     // Choose a fresh ground map when the Host starts each multiplayer match.
@@ -498,22 +500,39 @@ function closeBattleModeMenu() {
   if (typePicker) typePicker.setAttribute('aria-expanded', 'false');
 }
 function renderBattleSelectors() {
+  const team = multiplayer.getLobbyState();
+  const hostCanChoose = !team || team.isHost;
   $('modePicker').textContent = selectedBattleDomain.toUpperCase() + ' ▾';
+  $('modePicker').disabled = !hostCanChoose;
+  $('modePicker').title = hostCanChoose ? 'Choose Ground, Air or Naval' : 'Only the Host can change the battle mode';
   $('battleModeMenu').querySelectorAll('[data-domain]').forEach((option) => {
+    option.disabled = !hostCanChoose || option.dataset.domain === 'naval';
     option.setAttribute('aria-checked', option.dataset.domain === selectedBattleDomain ? 'true' : 'false');
   });
   const options = battleModeOptions();
   const selected = options.find((option) => option.id === selectedBattleMode) || options[0];
   $('battleTypePicker').textContent = selected.label.toUpperCase() + ' ▾';
+  $('battleTypePicker').disabled = selectedBattleDomain === 'naval' || !hostCanChoose;
+  $('battleTypePicker').title = hostCanChoose ? 'Choose the battle mode' : 'Only the Host can change the battle mode';
   $('battleTypeMenu').innerHTML = options.map((option) =>
     '<button type="button" role="menuitemradio" data-battle-mode="' + option.id + '"' +
-      (option.disabled ? ' disabled aria-disabled="true"' : '') +
+      (option.disabled || !hostCanChoose ? ' disabled aria-disabled="true"' : '') +
       ' aria-checked="' + (option.id === selectedBattleMode ? 'true' : 'false') + '">' +
       option.label + '</button>'
   ).join('');
-  $('battleTypePicker').disabled = selectedBattleDomain === 'naval';
+}
+function broadcastBattleSelection() {
+  const team = multiplayer.getLobbyState();
+  if (!team || !team.isHost) return;
+  void multiplayer.sendMatchMessage({
+    type: 'battle-mode-selection',
+    domain: selectedBattleDomain,
+    mode: selectedBattleMode
+  }).catch(() => {});
 }
 function selectBattleDomain(domain) {
+  const team = multiplayer.getLobbyState();
+  if (team && !team.isHost) return;
   if (domain !== 'ground' && domain !== 'air') return;
   selectedBattleDomain = domain;
   selectedBattleMode = domain === 'air' ? 'air-arcade' : 'ground-realistic';
@@ -531,6 +550,7 @@ function selectBattleDomain(domain) {
   S.N.cur = presetIndex;
   S.save();
   catView = presetCategory;
+  broadcastBattleSelection();
   closeBattleModeMenu();
   const firstVehicle = S.preset.slots.find(Boolean);
   if (firstVehicle) display(firstVehicle);
@@ -558,6 +578,8 @@ $('battleModeMenu').querySelectorAll('[data-domain]').forEach((option) => {
   option.onclick = () => selectBattleDomain(option.dataset.domain);
 });
 $('battleTypePicker').onclick = () => {
+  const team = multiplayer.getLobbyState();
+  if (team && !team.isHost) return;
   const menu = $('battleTypeMenu');
   const opening = menu.hidden;
   closeBattleModeMenu();
@@ -567,10 +589,13 @@ $('battleTypePicker').onclick = () => {
   }
 };
 $('battleTypeMenu').onclick = (event) => {
+  const team = multiplayer.getLobbyState();
+  if (team && !team.isHost) return;
   const option = event.target.closest('[data-battle-mode]');
   if (!option || option.disabled) return;
   selectedBattleMode = option.dataset.battleMode;
   selectedBattleRules = selectedBattleMode === 'ground-wave' || selectedBattleMode === 'air-arcade' ? 'wave' : 'realistic';
+  broadcastBattleSelection();
   closeBattleModeMenu();
   renderTop();
 };
@@ -1631,6 +1656,23 @@ async function leaveMultiplayerBattle() {
 
 function handleMultiplayerMessage(packet) {
   if (!packet || typeof packet !== 'object') return;
+  if (packet.type === 'battle-mode-selection' && mode === 'hangar') {
+    const team = multiplayer.getLobbyState();
+    if (team && !team.isHost) {
+      const domain = packet.domain === 'air' ? 'air' : 'ground';
+      const modeId = String(packet.mode || '');
+      const validModes = domain === 'air'
+        ? ['air-arcade', 'air-realistic']
+        : ['ground-realistic', 'ground-wave', 'online-1v1', 'online-pvp'];
+      if (validModes.includes(modeId)) {
+        selectedBattleDomain = domain;
+        selectedBattleMode = modeId;
+        selectedBattleRules = modeId === 'ground-wave' || modeId === 'air-arcade' ? 'wave' : 'realistic';
+        renderTop();
+      }
+    }
+    return;
+  }
   if (mode === 'battle' && battle.networkMode) {
     battle.receiveMultiplayerPacket(packet);
     if (packet.type === 'battle-end') multiplayer.endMatch();

@@ -5,7 +5,7 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
 }[ch]));
 const initials = (value) => String(value || 'P').trim().split(/\s+/).slice(0, 2).map((part) => part[0] || '').join('').toUpperCase() || 'P';
 
-export function initMultiplayer({ userId, playerName, createStartPayload, getSelectedBattleMode, onStartMatch, onMatchMessage, onLeaveMatch, onLeaveTeamForBattle } = {}) {
+export function initMultiplayer({ userId, playerName, createStartPayload, getSelectedBattleMode, getBattleSelection, onLobbyChange, onStartMatch, onMatchMessage, onLeaveMatch, onLeaveTeamForBattle } = {}) {
   if (!userId) return;
   const root = document.createElement('div');
   root.id = 'mpRoot';
@@ -228,7 +228,19 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     }).subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         matchChannelReady = true;
-        if (lobby?.id === lobbyId) renderLobby();
+        if (lobby?.id === lobbyId) {
+          renderLobby();
+          if (lobby.host_user_id === userId && typeof getBattleSelection === 'function') {
+            const selection = getBattleSelection();
+            if (selection?.domain && selection?.mode) {
+              void sendMatchMessage({
+                type: 'battle-mode-selection',
+                domain: selection.domain,
+                mode: selection.mode
+              }).catch(() => {});
+            }
+          }
+        }
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         matchChannelReady = false;
         notify('The multiplayer connection was interrupted. Reopen the lobby to reconnect.', 'error');
@@ -258,6 +270,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       profileDock.hidden = true;
       battleControls.hidden = true;
       document.body.classList.remove('mp-lobby-active');
+      onLobbyChange?.(null);
       return;
     }
 
@@ -323,6 +336,12 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
 
     battleControls.hidden = false;
     document.body.classList.add('mp-lobby-active');
+    onLobbyChange?.({
+      isHost,
+      invitePending,
+      guestReady,
+      status: lobby.status
+    });
   }
   function getLobbyState() {
     if (!lobby || lobby.status === 'closed') return null;
