@@ -39,7 +39,6 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       <div class="mp-joining-spinner" aria-hidden="true"></div>
       <h2 id="mpJoiningTitle">JOINING BATTLE</h2>
       <p id="mpJoiningDetail">Connecting to your opponent and preparing the battlefield.</p>
-      <div id="mpJoiningAction" class="mp-joining-action" hidden></div>
       <button type="button" data-mp-action="cancel-joining">Cancel</button>
     </div>`;
   document.body.append(joiningScreen);
@@ -466,11 +465,6 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const battleControls = $('mpBattleControls');
 
     if (!lobby || lobby.status === 'closed') {
-      const joiningAction = joiningScreen.querySelector('#mpJoiningAction');
-      if (joiningAction) {
-        joiningAction.hidden = true;
-        joiningAction.innerHTML = '';
-      }
       profileDock.hidden = true;
       battleControls.hidden = true;
       document.body.classList.remove('mp-lobby-active');
@@ -493,7 +487,6 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const guestStatus = guestReady ? 'Ready' : (invitePending ? 'Invitation pending' : 'Not ready');
 
     if (randomMatch) {
-      const joiningAction = joiningScreen.querySelector('#mpJoiningAction');
       if (joiningBattleActive && !matchStarted) {
         profileDock.innerHTML = `
           <button type="button" class="mp-exit-btn" data-mp-action="leave-lobby" aria-label="Leave team" title="Leave team">
@@ -506,31 +499,21 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
 
         const guestStateClass = guestReady ? 'is-ready' : 'is-not-ready';
         const guestStateText = guestReady ? 'Ready' : 'Not ready';
-        const actionDisabled = (!matchChannelReady || matchStarted || isStarting) ? 'disabled' : '';
-        const readinessStatus = `<div class="mp-readiness-status"><span>${isHost ? 'Guest' : 'You'}:</span> <strong class="mp-readiness-value ${guestStateClass}">${guestStateText}</strong></div>`;
+        const actionDisabled = (!matchChannelReady || matchStarted || isStarting || (isHost && !guestReady)) ? 'disabled' : '';
         const compactAction = isHost
           ? `<button type="button" class="mp-to-battle" data-mp-action="start-match" ${actionDisabled}>To Battle</button>`
           : `<button type="button" class="mp-ready-btn ${guestReady ? 'is-ready' : ''}" data-mp-action="ready" ${actionDisabled}>
               <span>${guestReady ? 'Unready' : 'Ready'}</span>
               <small class="mp-readiness-value ${guestStateClass}">${guestStateText}</small>
             </button>`;
+        const caption = isHost
+          ? (guestReady ? 'FOUND BATTLE · GUEST READY' : 'FOUND BATTLE · WAITING FOR GUEST')
+          : 'FOUND BATTLE · CONFIRM READY';
+
         battleControls.innerHTML = `
           ${compactAction}
-          <div class="mp-battle-caption">FOUND BATTLE</div>
-          ${readinessStatus}`;
+          <div class="mp-battle-caption">${caption}</div>`;
         battleControls.hidden = false;
-
-        if (joiningAction) {
-          joiningAction.innerHTML = isHost
-            ? `<div class="mp-joining-guest-status">Guest status: <strong class="${guestStateClass}">${guestStateText}</strong></div>
-               <button type="button" class="mp-to-battle" data-mp-action="start-match" ${actionDisabled}>To Battle</button>`
-            : `<button type="button" class="mp-ready-btn ${guestReady ? 'is-ready' : ''}" data-mp-action="ready" ${actionDisabled}>
-                 <span>${guestReady ? 'Unready' : 'Ready'}</span>
-                 <small class="mp-joining-ready-state ${guestStateClass}">Your status: ${guestStateText}</small>
-               </button>`;
-          joiningAction.hidden = false;
-        }
-
         document.body.classList.add('mp-lobby-active');
         setJoiningBattle(true, isHost
           ? (guestReady ? 'Guest is Ready. Press To Battle to start the 1 vs 1.' : 'Opponent found. Waiting for the Guest to press Ready.')
@@ -538,10 +521,6 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       } else {
         profileDock.hidden = true;
         battleControls.hidden = true;
-        if (joiningAction) {
-          joiningAction.hidden = true;
-          joiningAction.innerHTML = '';
-        }
         document.body.classList.remove('mp-lobby-active');
         setJoiningBattle(false);
       }
@@ -933,19 +912,25 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   joiningCancelButton?.addEventListener('click', async (event) => {
     event.preventDefault();
     event.stopPropagation();
-    // Random matchmaking has its own queue cleanup. A team-lobby start is
-    // cancelled by leaving that lobby before either client opens the battle.
-    if (lobby && lobby.match_type !== 'random' && lobby.status !== 'closed' && !matchStarted) {
-      joiningCancelRequested = true;
-      setJoiningBattle(false);
-      await leaveLobby();
-      return;
+    if (joiningCancelRequested || matchStarted) return;
+    joiningCancelButton.disabled = true;
+    try {
+      // Cancel removes both players from a random 1 vs 1 queue/lobby.
+      // A friend-team joining flow still leaves its lobby as before.
+      if (lobby && lobby.match_type !== 'random' && lobby.status !== 'closed') {
+        joiningCancelRequested = true;
+        setJoiningBattle(false);
+        stopJoiningPoll();
+        await leaveLobby();
+        return;
+      }
+      await cancelMatchmaking();
+    } finally {
+      joiningCancelButton.disabled = false;
     }
-    await cancelMatchmaking();
   });
 
   root.addEventListener('click', onClick);
-  joiningScreen.addEventListener('click', onClick);
   root.addEventListener('submit', (event) => {
     if (event.target.id !== 'mpSearchForm') return;
     event.preventDefault();
