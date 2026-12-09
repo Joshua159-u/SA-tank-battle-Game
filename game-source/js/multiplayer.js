@@ -568,9 +568,11 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       ? 'Battle Active'
       : isHost
         ? 'To Battle'
-        : (guestReady ? 'Ready ✓' : 'Ready');
+        : (guestReady ? 'Unready' : 'Ready');
     const actionClass = isHost ? 'mp-to-battle' : ('mp-ready-btn' + (guestReady ? ' is-ready' : ''));
-    const readinessStatus = `<div class="mp-readiness-status"><span>${isHost ? 'Guest' : 'You'}:</span> <strong class="mp-readiness-value ${guestReady ? 'is-ready' : 'is-not-ready'}">${guestReady ? 'Ready' : 'Not ready'}</strong></div>`;
+    const actionMarkup = isHost
+      ? actionLabel
+      : `<span>${actionLabel}</span><small class="mp-readiness-value ${guestReady ? 'is-ready' : 'is-not-ready'}">${guestReady ? 'Ready' : 'Not ready'}</small>`;
     const actionDisabled = randomMatch
       ? (!matchChannelReady || matchStarted || isStarting)
       : (isHost && invitePending)
@@ -598,9 +600,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       document.body.classList.remove('mp-lobby-active');
     } else {
       battleControls.innerHTML = `
-      <button type="button" class="${actionClass}" data-mp-action="${actionName}" ${actionDisabled ? 'disabled' : ''}>${actionLabel}</button>
-      <div class="mp-battle-caption">${caption}</div>
-      ${readinessStatus}`;
+      <button type="button" class="${actionClass}" data-mp-action="${actionName}" ${actionDisabled ? 'disabled' : ''}>${actionMarkup}</button>
+      <div class="mp-battle-caption">${caption}</div>`;
 
       battleControls.hidden = false;
       document.body.classList.add('mp-lobby-active');
