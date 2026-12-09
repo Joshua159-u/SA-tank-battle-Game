@@ -238,6 +238,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
           if (lobby.host_user_id === userId && typeof getBattleSelection === 'function') {
             const selection = getBattleSelection();
             if (selection?.domain && selection?.mode) {
+              if (['online-1v1-arcade', 'online-1v1-realistic'].includes(selection.mode)) {
+                void setLobbyBattleMode(selection.mode).catch(() => {});
+              }
               void sendMatchMessage({
                 type: 'battle-mode-selection',
                 domain: selection.domain,
@@ -473,6 +476,18 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       waitingForFriend: lobby.status === 'invited' || lobby.guest_ready !== true,
       matchType: lobby.match_type || 'friend'
     };
+  }
+
+  async function setLobbyBattleMode(battleMode) {
+    if (!lobby || lobby.host_user_id !== userId ||
+        !['online-1v1-arcade', 'online-1v1-realistic'].includes(battleMode)) return false;
+    const lobbyId = lobby.id;
+    const data = await call('set_battle_mode', { lobby_id: lobbyId, battle_mode: battleMode });
+    if (lobby && lobby.id === lobbyId && data.lobby) {
+      lobby = data.lobby;
+      renderLobby();
+    }
+    return true;
   }
 
   async function leaveLobby() {
@@ -754,5 +769,5 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     renderLobby();
   }
 
-  return { sendMatchMessage, endMatch, getLobbyState, leaveLobby, startMatchmaking, cancelMatchmaking };
+  return { sendMatchMessage, endMatch, getLobbyState, leaveLobby, startMatchmaking, cancelMatchmaking, setLobbyBattleMode };
 }
