@@ -2675,7 +2675,7 @@ export class Battle {
       }
       u.sAlive = u.alive;
     }
-    { const G = p.spec.gun, big = !G.rof || G.mag; if (p.alive && this.sRl > 0 && p.rl <= 0 && big && !(G.mag && p.mag < G.mag)) sReloaded({ vehicle: p.name, weapon: G.name }); this.sRl = p.rl; }
+    { const G = p.spec.gun, big = !G.rof || G.mag; if (p.alive && this.sRl > 0 && p.rl <= 0 && big && p.ammo.some((a) => a.c > 0) && !(G.mag && p.mag < G.mag)) sReloaded({ vehicle: p.name, weapon: G.name }); this.sRl = p.rl; }
     {
       const M = p.spec.m, E = p.spec.engine || {};
       const engineName = String(E.name || '');
