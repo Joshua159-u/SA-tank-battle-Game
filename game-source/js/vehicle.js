@@ -697,11 +697,10 @@ export class Unit {
     const rel = this.ty - this.hd;
     const hp = this.air ? 0 : (-this.g.rotation.x) * Math.cos(rel) + this.g.rotation.z * Math.sin(rel);
     const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
-    // The screen-centre ray is already in the vehicle's local frame.
-    // Apply only a tiny fixed upward calibration so the sight no longer sits low;
-    // this does not select or track any target.
+    // Restore the original direct sight-line aim: no extra elevation trim
+    // and no target selection or tracking.
     const local = clamp(
-      playerMechanicalAim ? p + (0.15 * Math.PI / 180) : p - hp,
+      playerMechanicalAim ? p : p - hp,
       G.hi ? .5 : Math.max(lo, this.minPitch(rel)),
       hi
     );
