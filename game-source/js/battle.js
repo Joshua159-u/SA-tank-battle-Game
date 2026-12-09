@@ -779,9 +779,9 @@ export class Battle {
         this.cpn = clamp(this.cpn + pitchDelta, aimPitchMin, aimPitchMax);
       }
 
-      // Direct manual input only: the turret moves with the mouse while aiming.
-      // No stored target, target chasing, lead solver or automatic correction.
-      if (this.zoom && p && p.alive && !p.air && p.v && p.v.tu && p.v.gp) {
+      // Direct manual input only: the player's turret follows the mouse both
+      // in the normal third-person view and while scoped. There is no auto-aim.
+      if (p && p.alive && !p.air && p.v && p.v.tu && p.v.gp) {
         const G = p.spec.gun;
         p.v.tu.rotation.y = wrapA(p.v.tu.rotation.y + yawDelta);
         p.g.updateMatrixWorld(true);
@@ -2503,20 +2503,6 @@ export class Battle {
         p.tick(dt);
       }
       for (const u of this.units) if (u !== p && !u.networkPlayer) { const ai = this.aiStep(u, dt); u.drive(dt, ai, world); u.tick(dt); }
-    }
-
-    // Outside aim mode, freeze the player's turret at its last manual position.
-    // This branch never turns or elevates the turret toward the camera or a target.
-    if (!this.zoom && p.alive && !p.air && p.v && p.v.tu && p.v.gp) {
-      // Keep the last manual turret position fixed outside aim mode. Camera
-      // movement alone must never turn or elevate the player's turret.
-      if (!Number.isFinite(this.manualTurretHoldYaw)) this.manualTurretHoldYaw = p.v.tu.rotation.y;
-      if (!Number.isFinite(this.manualGunHoldPitch)) this.manualGunHoldPitch = p.gpit;
-      p.v.tu.rotation.y = this.manualTurretHoldYaw;
-      p.gpit = this.manualGunHoldPitch;
-      p.v.gp.rotation.x = -p.gpit;
-      p.ty = p.hd + p.v.tu.rotation.y;
-      p.g.updateMatrixWorld(true);
     }
 
     // While scoped, derive the camera direction from the actual selected barrel.
