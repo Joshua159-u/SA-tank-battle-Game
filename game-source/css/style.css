@@ -2878,8 +2878,16 @@ body.mp-joining-active #mpBattleControls > button {
   cursor: pointer;
   touch-action: manipulation;
 }
-body.mp-joining-active #mpJoiningBattle .mp-joining-card,
-body.mp-joining-active #mpJoiningBattle [data-mp-action="cancel-joining"] {
+/* The full-screen backdrop passes clicks through to the lobby controls.
+   Only the joining card itself catches clicks, so its Cancel button remains
+   above the controls and can always be pressed. */
+#mpJoiningBattle.mp-joining-battle {
+  z-index: 10080 !important;
+  pointer-events: none !important;
+}
+#mpJoiningBattle .mp-joining-card {
+  position: relative;
+  z-index: 1;
   pointer-events: auto !important;
 }
 #mpJoiningBattle [data-mp-action="cancel-joining"] {
