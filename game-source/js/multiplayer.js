@@ -627,7 +627,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
               ? (guestReady ? 'GUEST READY · HOST VS GUEST' : 'WAITING FOR GUEST')
               : (guestReady ? 'READY · WAITING FOR HOST VS GUEST' : 'TEAM LOBBY · HOST VS GUEST');
 
-    battleControls.innerHTML = `
+    battleControls.innerHTML = invitePending
+      ? `<div class="mp-battle-caption">${caption}</div>`
+      : `
       <button type="button" class="${actionClass}" data-mp-action="${actionName}" ${actionDisabled ? 'disabled' : ''}>${actionLabel}</button>
       <div class="mp-battle-caption">${caption}</div>`;
 
