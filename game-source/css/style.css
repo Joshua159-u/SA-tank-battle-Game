@@ -2781,3 +2781,12 @@ body.mp-joining-active .mp-joining-card button {
 @media (prefers-reduced-motion: reduce) {
   .mp-joining-spinner { animation-duration: 2.5s; }
 }
+
+/* Compact Guest Ready control: one-quarter the original button area. */
+.mp-battle-controls > .mp-ready-btn {
+  flex: 0 0 60px;
+  width: 60px;
+  min-height: 31.5px;
+  padding: 2px 4px;
+  font-size: 11px;
+}
