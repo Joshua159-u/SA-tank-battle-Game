@@ -198,12 +198,14 @@ addEventListener('pagehide', storeBattleRecovery);
 addEventListener('beforeunload', storeBattleRecovery);
 addEventListener('error', storeBattleRecovery);
 addEventListener('unhandledrejection', storeBattleRecovery);
+let activeLobbyState = null;
 const multiplayer = initMultiplayer({
   userId: ACTIVE_ACCOUNT.userId,
   playerName: ACTIVE_ACCOUNT.displayName,
   getSelectedBattleMode: () => selectedBattleMode,
   getBattleSelection: () => ({ domain: selectedBattleDomain, mode: selectedBattleMode }),
   onLobbyChange: (lobbyState) => {
+    activeLobbyState = lobbyState;
     if (typeof mode !== 'undefined' && mode === 'hangar') {
       if (lobbyState && !lobbyState.isHost && isOnline1v1Mode(lobbyState.battleMode)) {
         selectedBattleDomain = 'ground';
@@ -211,6 +213,7 @@ const multiplayer = initMultiplayer({
         selectedBattleRules = 'realistic';
       }
       renderTop();
+      renderInfo();
     }
   },
   createStartPayload: () => {
@@ -727,7 +730,11 @@ function renderInfo() {
     h += '<button class="act' + (st === 'researching' ? ' gold' : '') + '" id="resV">' + (st === 'researching' ? '🔬 Researching… ' : '🔬 Research ') + fmt(have) + ' / ' + fmt(V.rp) + ' RP</button><div class="bar" style="margin:4px 8px"><i style="width:' + (have / V.rp * 100) + '%"></i></div>';
   }
   if (V.parent) h += '<div class="desc" style="font-style:normal">Requires: ' + V.parent + (S.owns(V.parent) ? ' ✓' : '') + '</div>';
-  h += '<button class="act" id="testD">🎯 Test drive</button></div>';
+  h += '<button class="act" id="testD">🎯 Test drive</button>';
+  if (activeLobbyState && activeLobbyState.matchType !== 'random' && !activeLobbyState.guestReady) {
+    h += '<button class="act" id="leaveTeam">↩ Leave Team</button>';
+  }
+  h += '</div>';
   $('info').innerHTML = h;
 }
 function renderRight() {
@@ -953,6 +960,14 @@ $('info').onclick = async (e) => {
     const p = S.preset, empty = p.slots.indexOf(null);
     if (!p.slots.includes(sel) && empty >= 0) { S.setSlot(empty, sel); renderAll(); }
     else { assign = true; renderSlots(); }
+  }
+  if (id === 'leaveTeam') {
+    try {
+      await multiplayer.leaveLobby();
+    } catch (error) {
+      flash({ title: 'Could not leave team', text: error?.message || 'Please try again.' });
+    }
+    return;
   }
   if (id === 'testD') {
     if (!(await confirmLeaveMultiplayerTeam('start a test drive'))) return;
