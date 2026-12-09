@@ -12,7 +12,10 @@ function readGitBuildId() {
   }
 }
 
-const buildId = process.env.VITE_APP_BUILD || readGitBuildId();
+const requestedBuildId = process.env.VITE_APP_BUILD;
+const buildId = requestedBuildId && requestedBuildId !== 'dev'
+  ? requestedBuildId
+  : readGitBuildId();
 
 function devVersionPlugin() {
   return {

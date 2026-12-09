@@ -30,7 +30,8 @@ function maybeShowGameUpdate() {
 }
 
 async function checkForGameUpdate() {
-  if (CURRENT_BUILD_ID === 'dev' || updateCheckInProgress) return;
+  // Development builds can still compare against a published version.txt.
+  if (updateCheckInProgress) return;
   updateCheckInProgress = true;
   try {
     const url = new URL('version.txt', document.baseURI);

@@ -27,7 +27,9 @@
     sessionStorage.setItem('saTankBattleBootScene_v1', String(scene));
   } catch (_) {}
   const number = String(scene).padStart(2, '0');
-  document.documentElement.style.setProperty('--boot-scene', 'url("loading-scenes/scene-' + number + '.svg")');
+  const sceneUrl = new URL('loading-scenes/scene-' + number + '.svg', document.baseURI).href;
+  // Use a fully-qualified URL so CSS cannot resolve the scene under /assets/ or /css/.
+  document.documentElement.style.setProperty('--boot-scene', 'url("' + sceneUrl + '")');
 })();
 </script>
 <canvas id="gl"></canvas>
