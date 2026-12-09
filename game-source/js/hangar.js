@@ -708,6 +708,15 @@ sc.add(group);
     const R = resolveHit(u, h, dir, am, 100, VEH[this.attacker.veh]);
     this.lastR = R;
     const ammoDetonated = !!(R.killed && /ammo rack detonated/i.test(u.deathReason || ''));
+    if (ammoDetonated) {
+      u.g.updateMatrixWorld(true);
+      const blastPoint = u.v.tu
+        ? u.v.tu.getWorldPosition(new THREE.Vector3())
+        : h.point.clone();
+      this.fx.burst(blastPoint, 0xff8a1a, 42, 13, 1.0, 1.15);
+      this.fx.burst(blastPoint, 0xff4a12, 25, 10, .85, 1.05);
+      this.fx.puff(blastPoint, 0x242424, 6, 2.8, 1.25);
+    }
     if (R.kind === 'pen' || ammoDetonated) {
       setView(u.v, 'pen');
       paintDamage(u.v, R.hits);
