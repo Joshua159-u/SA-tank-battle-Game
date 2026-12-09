@@ -539,8 +539,15 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const guestStatus = guestReady ? 'Ready' : (invitePending ? 'Invitation pending' : 'Not ready');
 
     if (randomMatch) {
-      profileDock.hidden = true;
       if (joiningBattleActive && !matchStarted) {
+        profileDock.innerHTML = `
+          <button type="button" class="mp-exit-btn" data-mp-action="leave-lobby" aria-label="Leave team" title="Leave team">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10" />
+              <path d="M13 8l5 4-5 4M18 12H9" />
+            </svg>
+          </button>`;
+        profileDock.hidden = false;
         battleControls.innerHTML = `
           <button type="button" class="mp-to-battle" disabled>To Battle</button>
           <div class="mp-battle-caption">FOUND BATTLE</div>`;
@@ -557,6 +564,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
           }
         }
       } else {
+        profileDock.hidden = true;
         battleControls.hidden = true;
         document.body.classList.remove('mp-lobby-active');
         setJoiningBattle(false);
