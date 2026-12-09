@@ -1040,9 +1040,8 @@ export class Battle {
     if (this.over) return;
     if (this.networkMode) {
       if (this.networkOnlyPlayers) {
-        // A player-only match ends when the opponent leaves, or when both players
-        // have exhausted their vehicles. Never leave an empty battlefield running.
-        if (!this.networkOpponentLeft && !(this.localPlayerOut && this.networkOpponentOut)) return;
+        // A true 1 vs 1 ends as soon as either player has no vehicles left.
+        if (!(this.localPlayerOut || this.networkOpponentOut || this.networkOpponentLeft)) return;
       } else if (!(this.localPlayerOut && (this.networkOpponentOut || this.networkOpponentLeft))) {
         return;
       }
@@ -1050,7 +1049,20 @@ export class Battle {
     this.over = true; this.deploySelectionOpen = false; this.awaitingSpawn = false; document.body.classList.remove('deploy-open'); this.result = result; this.endReason = reason || '';
     document.body.classList.remove('killcam'); $('kcam').style.display = 'none'; $('hitcam').style.display = 'none';
     try { document.exitPointerLock(); } catch (_) {}
-    if (this.networkMode) this.sendNetworkPacket({ type: 'battle-end', role: this.networkRole, result: this.result, reason: this.endReason });
+    if (this.networkMode) {
+      const opponentResult = this.networkOnlyPlayers
+        ? (this.result === 'DEFEAT' ? 'VICTORY' : this.result === 'VICTORY' ? 'DEFEAT' : this.result)
+        : this.result;
+      const opponentReason = this.networkOnlyPlayers
+        ? (this.result === 'DEFEAT' ? 'The other player has run out of vehicles.'
+          : this.result === 'VICTORY' ? 'You have run out of vehicles.' : this.endReason)
+        : this.endReason;
+      this.sendNetworkPacket({
+        type: 'battle-end', role: this.networkRole,
+        result: this.result, reason: this.endReason,
+        opponentResult, opponentReason
+      });
+    }
     this.showOver(true);
   }
   spawnWave() {
@@ -1797,6 +1809,10 @@ export class Battle {
         this.finishBattle('BATTLE COMPLETE', 'The other player left. This 1 vs 1 battle has ended.');
         return;
       }
+      if (packet.type === 'battle-player-out' && this.networkOnlyPlayers) {
+        this.finishBattle('VICTORY', 'The other player has run out of vehicles.');
+        return;
+      }
       if (packet.type === 'battle-player-left' && packet.role === 'host' && this.networkRole === 'guest') {
         this.promoteNetworkAI();
       }
@@ -1888,8 +1904,8 @@ export class Battle {
       this.deploySelectionOpen = false;
       this.awaitingSpawn = false;
       document.body.classList.remove('deploy-open');
-      this.result = String(packet.result || 'BATTLE COMPLETE').slice(0, 40);
-      this.endReason = String(packet.reason || 'The multiplayer battle is complete.').slice(0, 100);
+      this.result = String(packet.opponentResult || packet.result || 'BATTLE COMPLETE').slice(0, 40);
+      this.endReason = String(packet.opponentReason || packet.reason || 'The multiplayer battle is complete.').slice(0, 100);
       this.showOver(true);
     }
   }
@@ -2536,7 +2552,18 @@ export class Battle {
     }
     // death
     if (!p.alive && !this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
-      if (p.air === 'plane') {
+      // In player-only 1 vs 1, the final vehicle ends the battle immediately;
+      // do not hold the defeated player in the killcam or aircraft death timer.
+      if (this.networkOnlyPlayers && this.playerVehiclesRemaining <= 1) {
+        this.kc = null;
+        this.planeDeathT = null;
+        this.over = true;
+        document.body.classList.remove('killcam');
+        $('kcam').style.display = 'none';
+        $('hitcam').style.display = 'none';
+        try { document.exitPointerLock(); } catch (_) {}
+        if (!this.test && this.onDeath) this.onDeath(); else this.showOver();
+      } else if (p.air === 'plane') {
         if (this.planeDeathT == null) this.startKillcam();
         else {
           this.planeDeathT += dt;
