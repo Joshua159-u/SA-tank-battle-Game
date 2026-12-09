@@ -847,7 +847,14 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         if (!lobby || lobby.host_user_id !== userId) {
           throw new Error('Only the Host can start this battle.');
         }
-        const selectedMode = typeof getSelectedBattleMode === 'function' ? getSelectedBattleMode() : 'online-1v1-arcade';
+        // The saved lobby mode is authoritative. A stale hangar selector must not
+        // trigger the Leave Team flow when the Guest has already readied the 1 vs 1.
+        const lobbyMode = ['online-1v1-arcade', 'online-1v1-realistic'].includes(lobby.battle_mode)
+          ? lobby.battle_mode : null;
+        const currentSelectedMode = typeof getSelectedBattleMode === 'function'
+          ? getSelectedBattleMode() : 'online-1v1-arcade';
+        const selectedMode = lobby.status === 'ready' && lobby.guest_ready === true && lobbyMode
+          ? lobbyMode : currentSelectedMode;
         // A team match is specifically Online 1 vs 1. Other selected battle modes
         // leave the lobby cleanly and start as a normal single-player battle.
         if (!['online-1v1-arcade', 'online-1v1-realistic'].includes(selectedMode)) {
