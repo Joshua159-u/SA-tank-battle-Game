@@ -506,7 +506,7 @@ Mouse aims the turret · <kbd>LMB</kbd>/<kbd>Space</kbd> fire · <kbd>RMB</kbd>/
 Aircraft fire all mounted gun calibres together (including 7.62 mm). Land at your own airfield to repair and rearm.
 <kbd>M</kbd> full battlefield map · <kbd>Esc</kbd> pause
 
-<b>Helicopter</b>: <kbd>W</kbd>/<kbd>S</kbd> forward/back, <kbd>A</kbd>/<kbd>D</kbd> yaw, <kbd>E</kbd>/<kbd>Q</kbd> climb/descend, mouse aims the chin gun.
+<b>Helicopter</b>: <kbd>W</kbd>/<kbd>S</kbd> forward/back, <kbd>A</kbd>/<kbd>D</kbd> yaw, <kbd>←</kbd>/<kbd>→</kbd> strafe left/right, <kbd>E</kbd>/<kbd>Q</kbd> climb/descend, mouse aims the chin gun.
 <b>Aircraft</b>: mouse points where to fly, <kbd>W</kbd>/<kbd>S</kbd> throttle, <kbd>A</kbd>/<kbd>D</kbd> roll, <kbd>Q</kbd>/<kbd>E</kbd> rudder.
 
 When the engine is destroyed you coast and slow down, you cannot speed up again, and once you brake to a stop you stay there until you repair it.
@@ -1131,8 +1131,10 @@ async function leaveTeamAndStartBattle() {
 $('toBattle').onclick = async () => {
   if (isOnline1v1Mode(selectedBattleMode)) {
     if (multiplayer.getLobbyState()) {
-      flash({ title: 'Already in a team', text: 'Leave your current team before searching for a random 1 vs 1 opponent.' });
-      return;
+      if (!(await confirmLeaveMultiplayerTeam('search for a 1 vs 1 opponent'))) return;
+      // Pending invitations are intentionally left alone by the Test Drive
+      // confirmation path; clear any remaining lobby before matchmaking.
+      if (multiplayer.getLobbyState()) await multiplayer.leaveLobby();
     }
     try {
       multiplayer.startMatchmaking(selectedBattleMode);
