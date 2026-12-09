@@ -43,12 +43,13 @@ jobs:
           cp game-source/dist/account-verify.html ./account-verify.html
           cp game-source/dist/account-reset.html ./account-reset.html
           cp game-source/dist/version.txt ./version.txt
-          mkdir -p assets
+          mkdir -p assets loading-scenes
           cp -R game-source/dist/assets/. assets/
+          cp -R game-source/dist/loading-scenes/. loading-scenes/
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html account-verify.html account-reset.html version.txt assets/
+          git add index.html account-verify.html account-reset.html version.txt assets/ loading-scenes/
           if git diff --cached --quiet; then
             echo "Published files are already up to date."
           else
