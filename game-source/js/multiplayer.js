@@ -33,6 +33,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
   let toastTimer = null;
   let toastRequestId = null;
   let channel = null;
+  let onlineUserIds = new Set([String(userId)]);
   let matchChannel = null;
   let matchChannelId = null;
   let matchChannelReady = false;
@@ -90,6 +91,30 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     }
   }
 
+  function isOnline(id) {
+    return Boolean(id && onlineUserIds.has(String(id)));
+  }
+
+  function presenceDot(id, fallbackOnline = false) {
+    const online = id ? isOnline(id) : Boolean(fallbackOnline);
+    const label = online ? 'Online' : 'Offline';
+    return `<span class="mp-presence-dot ${online ? 'is-online' : 'is-offline'}" role="img" aria-label="${label}" title="${label}"></span>`;
+  }
+
+  function syncPresence() {
+    const state = channel?.presenceState?.() || {};
+    const next = new Set();
+    for (const [key, metas] of Object.entries(state)) {
+      if (!Array.isArray(metas) || !metas.length) continue;
+      const id = metas.find((meta) => meta?.user_id)?.user_id || key;
+      if (id) next.add(String(id));
+    }
+    next.add(String(userId));
+    onlineUserIds = next;
+    if (!$('mpPanel').hidden) renderPanel();
+    renderLobby();
+  }
+
   function updateBell() {
     const bell = $('mpBell');
     bell.classList.toggle('has-notifications', requests.length > 0);
@@ -127,8 +152,11 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     if (panelMode === 'friends') {
       body.innerHTML = tabs + (friends.length ? friends.map((f) => `
         <div class="mp-friend-row">
-          <div class="mp-avatar">${esc(initials(f.player_name))}</div>
-          <div class="mp-row-copy"><b>${esc(f.player_name)}</b><span>Friend</span></div>
+          <div class="mp-friend-avatar">
+            <div class="mp-avatar">${esc(initials(f.player_name))}</div>
+            ${presenceDot(f.user_id)}
+          </div>
+          <div class="mp-row-copy"><b>${esc(f.player_name)}</b><span>${isOnline(f.user_id) ? 'Online' : 'Offline'}</span></div>
           <button type="button" class="mp-invite-btn" data-mp-action="invite" data-id="${esc(f.user_id)}">Invite</button>
         </div>`).join('') : '<p class="mp-empty">Your Friends list is empty. Search for a player to add one.</p>');
       return;
@@ -144,8 +172,11 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
         const alreadyFriend = friends.some((f) => f.user_id === p.user_id);
         return `
           <div class="mp-friend-row">
-            <div class="mp-avatar">${esc(initials(p.player_name))}</div>
-            <div class="mp-row-copy"><b>${esc(p.player_name)}</b><span>${alreadyFriend ? 'Already friends' : 'Player'}</span></div>
+            <div class="mp-friend-avatar">
+              <div class="mp-avatar">${esc(initials(p.player_name))}</div>
+              ${presenceDot(p.user_id)}
+            </div>
+            <div class="mp-row-copy"><b>${esc(p.player_name)}</b><span>${isOnline(p.user_id) ? 'Online' : (alreadyFriend ? 'Friend · Offline' : 'Offline')}</span></div>
             ${alreadyFriend ? '<span class="mp-added">✓ Friend</span>' : '<button type="button" class="mp-invite-btn mp-add-btn" data-mp-action="add-friend" data-id="' + esc(p.user_id) + '">＋ Add</button>'}
           </div>`;
       }).join('')}</div>`;
@@ -239,9 +270,11 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     const guestName = lobby.guest_name || 'Waiting for player';
     const guestStatus = guestReady ? 'Ready' : (invitePending ? 'Invitation pending' : 'Not ready');
 
-    const playerChip = (name, role, isPlayerHost, status) => `
-      <div class="mp-player-chip" title="${esc(name)} · ${esc(status)}" aria-label="${esc(name)} · ${esc(status)}">
+    const guestUserId = lobby.guest_user_id || lobby.invited_user_id || lobby.guest_id || friends.find((friend) => friend.player_name === guestName)?.user_id;
+    const playerChip = (name, playerUserId, isPlayerHost, status, fallbackOnline = false) => `
+      <div class="mp-player-chip" title="${esc(name)} · ${esc(status)} · ${playerUserId ? (isOnline(playerUserId) ? 'Online' : 'Offline') : (fallbackOnline ? 'Online' : 'Offline')}" aria-label="${esc(name)} · ${esc(status)}">
         <span class="mp-player-avatar">${esc(initials(name))}</span>
+        ${presenceDot(playerUserId, fallbackOnline)}
         ${isPlayerHost ? '<span class="mp-player-star" aria-label="Host">★</span>' : ''}
       </div>`;
 
@@ -250,8 +283,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     // Do not show a Guest placeholder until the friend accepts and joins.
     profileDock.innerHTML = `
       <div class="mp-player-icons" aria-label="Lobby players">
-        ${playerChip(hostName, 'host', true, 'Host')}
-        ${inviteAccepted ? playerChip(guestName, 'guest', false, guestStatus) : ''}
+        ${playerChip(hostName, lobby.host_user_id, true, 'Host')}
+        ${inviteAccepted ? playerChip(guestName, guestUserId, false, guestStatus, true) : ''}
       </div>
       <button type="button" class="mp-exit-btn" data-mp-action="leave-lobby" aria-label="Leave lobby" title="Leave lobby">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -290,6 +323,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     if (!lobby || lobby.status === 'closed') return null;
     return {
       status: lobby.status,
+      isHost: lobby.host_user_id === userId,
+      invitePending: lobby.status === 'invited',
       guestReady: lobby.guest_ready === true,
       waitingForFriend: lobby.status === 'invited' || lobby.guest_ready !== true
     };
@@ -522,12 +557,19 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
   });
 
   void refreshAll(false);
-  channel = supabase.channel('social-' + userId)
+  // All clients share this topic so Supabase Presence can show online friends.
+  channel = supabase.channel('social-presence', { config: { presence: { key: String(userId) } } })
+    .on('presence', { event: 'sync' }, syncPresence)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'player_social_requests', filter: 'recipient_user_id=eq.' + userId }, () => { void loadRequests(true).catch((e) => console.warn(e)); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'player_friends' }, () => { void loadFriends().catch((e) => console.warn(e)); })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'player_multiplayer_lobbies' }, () => { void loadLobby().catch((e) => console.warn(e)); })
     .subscribe((status) => {
-      if (status === 'SUBSCRIBED') void refreshAll(true);
+      if (status === 'SUBSCRIBED') {
+        void channel.track({ user_id: String(userId), player_name: String(playerName || 'Player'), online_at: new Date().toISOString() })
+          .then(syncPresence)
+          .catch((error) => console.warn('Could not publish multiplayer presence:', error));
+        void refreshAll(true);
+      }
     });
   window.addEventListener('beforeunload', () => {
     if (channel) void supabase.removeChannel(channel);
