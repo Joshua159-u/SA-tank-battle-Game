@@ -591,16 +591,16 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const caption = !matchChannelReady
       ? 'CONNECTING TO MULTIPLAYER'
       : matchStarted
-        ? '2 PLAYER BATTLE ACTIVE'
+        ? '1 VS 1 ACTIVE · HOST VS GUEST'
         : randomMatch
           ? (isHost
-              ? (guestReady ? 'SQUAD READY · 2 PLAYERS' : 'SQUAD FOUND · WAITING FOR GUEST READY')
-              : (guestReady ? 'SQUAD READY · WAITING FOR HOST' : 'SQUAD FOUND · PRESS READY'))
+              ? (guestReady ? '1 VS 1 READY · TWO PLAYERS' : 'SQUAD FOUND · WAITING FOR GUEST READY')
+              : (guestReady ? '1 VS 1 READY · WAITING FOR HOST' : 'SQUAD FOUND · PRESS READY'))
           : waitingForAccept
             ? 'WAITING FOR INVITE ACCEPTANCE'
             : isHost
-              ? (guestReady ? 'GUEST READY' : 'WAITING FOR GUEST')
-              : (guestReady ? 'YOU ARE READY · CLICK TO CANCEL' : 'MULTIPLAYER LOBBY');
+              ? (guestReady ? 'GUEST READY · HOST VS GUEST' : 'WAITING FOR GUEST')
+              : (guestReady ? 'READY · WAITING FOR HOST VS GUEST' : 'TEAM LOBBY · HOST VS GUEST');
 
     battleControls.innerHTML = `
       <button type="button" class="${actionClass}" data-mp-action="${actionName}" ${actionDisabled ? 'disabled' : ''}>${actionLabel}</button>
