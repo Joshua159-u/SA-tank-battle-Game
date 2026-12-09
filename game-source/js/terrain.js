@@ -217,7 +217,7 @@ function bushBuild(scene) {
     const x = (R() - .5) * 296, z = (R() - .5) * 296;
     if (!clear(x, z) || Math.hypot(x, z) < 10) continue;
     const y = hf(x, z), big = R() < .65;
-    const t1 = place(new THREE.Mesh(trunkG, trunkM), x, y + 1.45, z), t2 = place(new THREE.Mesh(big ? canG : canG2, leafM[n % 4]), x, y + 3.35, z);
+    const t1 = place(new THREE.Mesh(trunkG, trunkM), x, y + 1.45, z), t2 = place(new THREE.Mesh(big ? canG : canG2, leafM[n % 4]), x, y + 3.15, z);
     t2.rotation.y = R() * 6; if (big) t2.scale.set(1 + R() * .3, 1, 1 + R() * .3);
     obs.push({ x, z, r: .8, hp: 1, k: 'tree', h: 5, ms: [t1, t2] }); n++;
   }
@@ -287,7 +287,7 @@ function bushBuild(scene) {
   for (let i = 0; i < 1700; i++) {
     let x, z; do { x = (R() - .5) * 3800; z = (R() - .5) * 3800; } while (Math.max(Math.abs(x), Math.abs(z)) < 180 || onRunway(x, z, 55) || Math.abs(x - riverX(z)) < 16);
     const scale = 1 + R(), y = hf(x, z);
-    dm.position.set(x, y + 3.35 * scale, z); dm.rotation.set(0, R() * 6, 0); dm.scale.setScalar(scale); dm.updateMatrix(); farTrees.setMatrixAt(i, dm.matrix);
+    dm.position.set(x, y + 3.15 * scale, z); dm.rotation.set(0, R() * 6, 0); dm.scale.setScalar(scale); dm.updateMatrix(); farTrees.setMatrixAt(i, dm.matrix);
     dm.position.set(x, y + 1.45 * scale, z); dm.rotation.set(0, 0, 0); dm.scale.setScalar(scale); dm.updateMatrix(); farTrunks.setMatrixAt(i, dm.matrix);
   }
   scene.add(farTrunks, farTrees);
@@ -434,7 +434,7 @@ function kalaBuild(scene) {
     [...K_SPAWNS, ...K_ENEMY_SPAWNS].every((s) => Math.hypot(x - s.x, z - s.z) > 13);
   // camelthorn trees (sparse) – knockable
   const trunkG = new THREE.CylinderGeometry(.18, .3, 2.7, 6), canG = new THREE.CylinderGeometry(3.0, 3.3, .8, 9), trunkM = lam(0x5a3e28), leafM = [lam(0x6b6a34), lam(0x5d6230)];
-  for (let i = 0, n = 0; i < 500 && n < 45; i++) { const x = (R() - .5) * 296, z = (R() - .5) * 296; if (!clear(x, z)) continue; const y = hf(x, z); const t1 = place(new THREE.Mesh(trunkG, trunkM), x, y + 1.35, z), t2 = place(new THREE.Mesh(canG, leafM[n % 2]), x, y + 3.1, z); obs.push({ x, z, r: .8, hp: 1, k: 'tree', h: 5, ms: [t1, t2] }); n++; }
+  for (let i = 0, n = 0; i < 500 && n < 45; i++) { const x = (R() - .5) * 296, z = (R() - .5) * 296; if (!clear(x, z)) continue; const y = hf(x, z); const t1 = place(new THREE.Mesh(trunkG, trunkM), x, y + 1.35, z), t2 = place(new THREE.Mesh(canG, leafM[n % 2]), x, y + 2.9, z); obs.push({ x, z, r: .8, hp: 1, k: 'tree', h: 5, ms: [t1, t2] }); n++; }
   // granite boulders on the inselbergs
   const rockG = new THREE.DodecahedronGeometry(1.2), rockM = [lam(0x8a6a58), lam(0x7a5e4e)];
   const rock = (x, z, s) => { const y = hf(x, z); const r = place(new THREE.Mesh(rockG, rockM[obs.length % 2]), x, y + .3 * s, z); r.scale.set(s, s * (.7 + R() * .4), s * (.9 + R() * .5)); r.rotation.set(R(), R() * 6, R()); obs.push({ x, z, r: 1.15 * s, hp: 1, k: 'rock', h: 1.6 * s, ms: [r] }); };
@@ -455,7 +455,7 @@ function kalaBuild(scene) {
       Math.hypot(x - K_OUT.x, z - K_OUT.z) < 36 ||
       Math.hypot(x - K_DEPOT.x, z - K_DEPOT.z) < 28 || onRunway(x, z, 55)) continue;
     const y = hf(x, z), scale = .7 + R() * .85;
-    dm.position.set(x, y + 3.1 * scale, z); dm.scale.setScalar(scale); dm.rotation.set(0, R() * 6, 0); dm.updateMatrix(); farCanopy.setMatrixAt(farCount, dm.matrix);
+    dm.position.set(x, y + 2.9 * scale, z); dm.scale.setScalar(scale); dm.rotation.set(0, R() * 6, 0); dm.updateMatrix(); farCanopy.setMatrixAt(farCount, dm.matrix);
     dm.position.set(x, y + 1.35 * scale, z); dm.scale.setScalar(scale); dm.rotation.set(0, 0, 0); dm.updateMatrix(); farTrunks.setMatrixAt(farCount, dm.matrix);
     farCount++;
   }
@@ -847,7 +847,8 @@ function makeVariantMap(spec) {
         const x = (R() - .5) * 5000, z = (R() - .5) * 5000;
         if (roadD(x, z) < 4 || onRunway(x, z, 55) || isWaterAt(x, z, 8)) continue;
         const y = hf(x, z), sca = .75 + R() * 1.1;
-        dm.position.set(x, y + crownHeight * sca, z); dm.scale.set(sca, treeKind === 'pine' ? sca : 1, sca); dm.rotation.set(0, R() * 6, 0); dm.updateMatrix(); forest.setMatrixAt(ti, dm.matrix);
+        const crownY = treeKind === 'drywood' ? 2.05 * sca : crownHeight * sca;
+        dm.position.set(x, y + crownY, z); dm.scale.set(sca, treeKind === 'pine' ? sca : 1, sca); dm.rotation.set(0, R() * 6, 0); dm.updateMatrix(); forest.setMatrixAt(ti, dm.matrix);
         dm.position.set(x, y + .8 * sca, z); dm.scale.set(sca, sca, sca); dm.rotation.set(0, 0, 0); dm.updateMatrix(); trunks.setMatrixAt(ti, dm.matrix);
         ti++;
       }
@@ -867,7 +868,8 @@ function makeVariantMap(spec) {
         if (Math.max(Math.abs(x), Math.abs(z)) < 230 || roadD(x, z) < 5 ||
           onRunway(x, z, 65) || isWaterAt(x, z, 10)) continue;
         const y = hf(x, z), sca = .72 + farR() * 1.05;
-        dm.position.set(x, y + crownHeight * sca, z); dm.scale.set(sca, treeKind === 'pine' ? sca : 1, sca);
+        const crownY = treeKind === 'drywood' ? 2.05 * sca : crownHeight * sca;
+        dm.position.set(x, y + crownY, z); dm.scale.set(sca, treeKind === 'pine' ? sca : 1, sca);
         dm.rotation.set(0, farR() * 6, 0); dm.updateMatrix(); farForest.setMatrixAt(fi, dm.matrix);
         dm.position.set(x, y + .8 * sca, z); dm.scale.set(sca, sca, sca);
         dm.rotation.set(0, 0, 0); dm.updateMatrix(); farTrunks.setMatrixAt(fi, dm.matrix); fi++;
@@ -882,7 +884,7 @@ function makeVariantMap(spec) {
         const y = hf(x, z), trunk = new THREE.Mesh(trunkGeo, trunkMat), crown = new THREE.Mesh(treeGeo, leaf);
         const crownScale = .78 + R() * .55;
         trunk.position.set(x, y + (treeKind === 'pine' ? 1.05 : .85), z);
-        crown.position.set(x, y + crownHeight, z);
+        crown.position.set(x, y + (treeKind === 'drywood' ? 1.90 : crownHeight), z);
         crown.scale.set(crownScale * (treeKind === 'olive' ? 1.15 : 1), treeKind === 'drywood' ? .56 : 1, crownScale * (treeKind === 'olive' ? 1.1 : 1));
         trunk.rotation.y = R() * 6; crown.rotation.y = R() * 6;
         trunk.castShadow = crown.castShadow = true;
