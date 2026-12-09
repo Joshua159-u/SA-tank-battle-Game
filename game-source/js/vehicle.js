@@ -727,7 +727,7 @@ export class Unit {
         // displayed barrel and its next movement are based on the same point.
         // The helicopter gun mount uses its vehicle's traverse drive instead
         // of snapping to the camera direction.
-        const heliDriveRate = 15 * Math.PI / 180 * this.travMul();
+        const heliDriveRate = 30 * Math.PI / 180 * this.travMul();
         const currentYaw = clamp(tu.rotation.y, -heliYawLeftLimit, heliYawRightLimit);
         tu.rotation.y = clamp(
           currentYaw + clamp(wrapA(yaw - currentYaw), -heliDriveRate * dt, heliDriveRate * dt),
