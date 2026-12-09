@@ -165,6 +165,9 @@ sc.add(group);
     // Build the next vehicle first. If its model throws, keep the previous
     // hangar vehicle visible instead of leaving the scene empty.
     const u = new Unit(name, this.scene, { camo });
+    // Hangar inspection retains the original module colours; battle hitcam uses
+    // its own black/yellow/orange/red damage-state palette.
+    u.v.xrayStyle = 'hangar';
     this.buildAmmoStand(u);
     if (this.unit) this.scene.remove(this.unit.g);
     this.fx.clear(); this.clearShots();
@@ -730,7 +733,9 @@ sc.add(group);
       this.fx.puff(blastPoint, 0x242424, 6, 2.8, 1.25);
     }
     if (R.kind === 'pen' || ammoDetonated) {
-      setView(u.v, 'pen');
+      // Stay in the Hangar inspection palette: destroyed parts turn black/red,
+      // while the other modules keep their original Hangar condition colours.
+      setView(u.v, 'xray');
       paintDamage(u.v, R.hits);
     } else {
       setView(u.v, 'armor');
