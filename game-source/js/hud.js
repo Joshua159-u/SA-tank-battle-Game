@@ -104,7 +104,7 @@ export function drawMini(ctx, img, player, units, R = 120, caps, rw, hideEnemies
   ctx.fillStyle = '#26331f'; ctx.fillRect(0, 0, S, S);
   ctx.drawImage(img, sx, sz, 2 * R * k, 2 * R * k, 0, 0, S, S);
   const m = S / (2 * R), tx = (x, z) => [S / 2 + (x - player.x) * m, S / 2 + (z - player.z) * m];
-  drawCaps(ctx, caps, tx, m);
+  drawCaps(ctx, caps, tx, m, player.team || 0);
   // airfield: runway strip with a plane icon (it sits outside the ground battle area)
   if (rw) { const [x, y] = tx(rw.x, rw.z); ctx.save(); ctx.translate(x, y); ctx.rotate(-rw.hd + Math.PI / 2); ctx.fillStyle = 'rgba(40,40,40,.85)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; const L = Math.max(10, rw.len * m), Wd = Math.max(4, rw.w * m); ctx.fillRect(-L / 2, -Wd / 2, L, Wd); ctx.strokeRect(-L / 2, -Wd / 2, L, Wd); ctx.restore(); ctx.fillStyle = '#fff'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('✈', Math.max(8, Math.min(S - 8, x)), Math.max(14, Math.min(S - 4, y - 6))); }
   for (const u of units) {
@@ -131,7 +131,7 @@ export function drawFull(ctx, img, player, units, wave, caps, hideEnemies = fals
   const c = ctx.canvas, S = c.width; ctx.clearRect(0, 0, S, S);
   ctx.drawImage(img, 0, 0, S, S);
   const HS = MAP_SPAN / 2, k = S / MAP_SPAN, tx = (x, z) => [(x + HS) * k, (z + HS) * k];
-  drawCaps(ctx, caps, tx, k);
+  drawCaps(ctx, caps, tx, k, player.team || 0);
   for (const u of units) {
     if (u === player) continue;
     const friendly = (u.team || 0) === (player.team || 0);
