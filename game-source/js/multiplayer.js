@@ -301,9 +301,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     const actionName = isHost ? 'start-match' : 'ready';
     const actionLabel = matchStarted ? 'Battle Active' : (isHost ? 'To Battle' : (guestReady ? 'Ready ✓' : 'Ready'));
     const actionClass = isHost ? 'mp-to-battle' : ('mp-ready-btn' + (guestReady ? ' is-ready' : ''));
-    // Keep the Host's To Battle action available even before the Guest accepts
-    // or the lobby channel finishes connecting. It cancels the pending invite
-    // and starts a normal solo battle.
+    // Keep the Host's To Battle action available before the Guest accepts
+    // or the lobby channel finishes connecting. A solo battle can run while
+    // the invitation stays pending in the background.
     const actionDisabled = (isHost && invitePending)
       ? (matchStarted || isStarting)
       : (!matchChannelReady || matchStarted || (isHost ? isStarting : (invitePending || isStarting)));

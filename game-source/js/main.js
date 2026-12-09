@@ -874,14 +874,10 @@ $('modePicker').onclick = () => {
 async function confirmLeaveMultiplayerTeam(destination) {
   const team = multiplayer.getLobbyState();
   if (!team) return true;
-  // A pending invitation must not trap the Host in the hangar. Cancel the
-  // unanswered lobby invite automatically and let the Host enter a solo battle.
-  if (team.isHost && team.invitePending) {
-    await multiplayer.leaveLobby();
-    return true;
-  }
-  // A received invitation stays optional; the invited player can enter solo play.
-  if (!team.isHost && team.invitePending) return true;
+  // A pending invitation must not trap either player in the hangar.
+  // Keep the invitation open while the player enters a normal solo battle.
+  // If the friend accepts during that battle, the lobby will still be ready later.
+  if (team.invitePending) return true;
   const reason = team.waitingForFriend
     ? 'Your friend has not accepted the invitation or is not ready yet.'
     : 'You are currently in a team.';
