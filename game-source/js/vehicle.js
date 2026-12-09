@@ -681,7 +681,10 @@ export class Unit {
       const tu = this.v.tu, par = tu.parent; par.updateMatrixWorld(true);
       const lp = par.worldToLocal(pt.clone()).sub(tu.position);
       const yaw = Math.atan2(lp.x, lp.z), pit = Math.atan2(lp.y, Math.hypot(lp.x, lp.z));
-      const sp = solvePitch(dd, dh, vel, false), drop = SHELL[am.t].guided || !isFinite(sp) ? 0 : sp - Math.atan2(dh, dd);
+      const sp = solvePitch(dd, dh, vel, false);
+      const drop = this.isPlayer || SHELL[am.t].guided || !isFinite(sp)
+        ? 0
+        : sp - Math.atan2(dh, dd);
       const hr = Math.max(60, S.trav) * Math.PI / 180 * this.travMul();
       tu.rotation.y += clamp(wrapA(yaw - tu.rotation.y), -hr * dt, hr * dt);
       const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
