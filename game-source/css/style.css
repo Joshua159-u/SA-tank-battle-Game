@@ -2828,3 +2828,10 @@ body.mp-joining-active .mp-joining-card button {
   position: relative;
   left: -12px;
 }
+
+/* Lower only the To Battle and Ready buttons by 6px. */
+.mp-battle-controls > .mp-to-battle,
+.mp-battle-controls > .mp-ready-btn {
+  position: relative;
+  top: 6px;
+}
