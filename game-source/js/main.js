@@ -211,7 +211,8 @@ const multiplayer = initMultiplayer({
       vehicleName,
       playerName: ACTIVE_ACCOUNT.displayName,
       playerVehiclesRemaining: S.preset.slots.filter((name) => name && VEH[name] && !isAir(name)).length,
-      rules: 'realistic'
+      rules: 'realistic',
+      battleModeId: selectedBattleMode
     };
   },
   onStartMatch: enterMultiplayerBattle,
@@ -505,17 +506,25 @@ function renderAll() { renderTop(); renderInfo(); renderSlots(); renderPresetBar
 
 let selectedBattleDomain = S.preset.cat === 'air' ? 'air' : 'ground';
 let selectedBattleRules = selectedBattleDomain === 'air' ? 'wave' : 'realistic';
-let selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-realistic';
+let selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-arcade';
 
+function isOnline1v1Mode(modeId) {
+  return modeId === 'online-1v1-arcade' || modeId === 'online-1v1-realistic';
+}
+function rulesForBattleMode(modeId) {
+  return modeId === 'ground-wave' || modeId === 'air-arcade' ? 'wave' : 'realistic';
+}
 function battleModeOptions() {
   if (selectedBattleDomain === 'air') return [
     { id: 'air-arcade', label: 'Air Arcade Battles' },
     { id: 'air-realistic', label: 'Air Realistic Battles · Coming Later', disabled: true }
   ];
   return [
+    { id: 'ground-arcade', label: 'Ground Arcade Battles' },
     { id: 'ground-realistic', label: 'Ground Realistic Battles' },
     { id: 'ground-wave', label: 'Wave Mode' },
-    { id: 'online-1v1', label: 'Online · 1 vs 1' },
+    { id: 'online-1v1-arcade', label: 'Online · 1 vs 1 Arcade' },
+    { id: 'online-1v1-realistic', label: 'Online · 1 vs 1 Realistic' },
     { id: 'online-pvp', label: 'Online · Players vs Players · Coming Later', disabled: true }
   ];
 }
@@ -566,14 +575,14 @@ function selectBattleDomain(domain) {
   if (domain !== 'ground' && domain !== 'air') return;
   void multiplayer.cancelMatchmaking(true);
   selectedBattleDomain = domain;
-  selectedBattleMode = domain === 'air' ? 'air-arcade' : 'ground-realistic';
+  selectedBattleMode = domain === 'air' ? 'air-arcade' : 'ground-arcade';
   selectedBattleRules = domain === 'air' ? 'wave' : 'realistic';
   const presetCategory = domain === 'air' ? 'air' : 'army';
   const presetIndex = S.N.presets.findIndex((preset) => preset.cat === presetCategory);
   if (presetIndex < 0) {
     flash({ title: 'Preset unavailable', text: 'Create an ' + (domain === 'air' ? 'Aviation' : 'Army') + ' preset before entering this battle type.' });
     selectedBattleDomain = S.preset.cat === 'air' ? 'air' : 'ground';
-    selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-realistic';
+    selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-arcade';
     selectedBattleRules = selectedBattleDomain === 'air' ? 'wave' : 'realistic';
     renderTop();
     return;
@@ -624,9 +633,9 @@ $('battleTypeMenu').onclick = (event) => {
   if (team && !team.isHost) return;
   const option = event.target.closest('[data-battle-mode]');
   if (!option || option.disabled) return;
-  if (option.dataset.battleMode !== 'online-1v1') void multiplayer.cancelMatchmaking(true);
+  if (!isOnline1v1Mode(option.dataset.battleMode)) void multiplayer.cancelMatchmaking(true);
   selectedBattleMode = option.dataset.battleMode;
-  selectedBattleRules = selectedBattleMode === 'ground-wave' || selectedBattleMode === 'air-arcade' ? 'wave' : 'realistic';
+  selectedBattleRules = rulesForBattleMode(selectedBattleMode);
   broadcastBattleSelection();
   closeBattleModeMenu();
   renderTop();
@@ -801,7 +810,7 @@ $('cats').onclick = (e) => {
   const activeCategory = catView || S.preset.cat;
   selectedBattleDomain = activeCategory === 'air' ? 'air' : 'ground';
   selectedBattleRules = selectedBattleDomain === 'air' ? 'wave' : 'realistic';
-  selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-realistic';
+  selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-arcade';
   treeCat = catView || treeCat;
   closeBattleModeMenu();
   renderAll();
@@ -811,7 +820,7 @@ $('presets').onclick = (e) => {
   S.N.cur = +b.dataset.p; S.save(); assign = false;
   selectedBattleDomain = S.preset.cat === 'air' ? 'air' : 'ground';
   selectedBattleRules = selectedBattleDomain === 'air' ? 'wave' : 'realistic';
-  selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-realistic';
+  selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-arcade';
   closeBattleModeMenu();
   const f = S.preset.slots.find(Boolean); if (f) display(f); else renderAll();
 };
@@ -1020,7 +1029,7 @@ async function confirmLeaveMultiplayerTeam(destination) {
 function startSinglePlayerBattle() {
   closeBattleModeMenu();
   activateModeSession('singlePlayer');
-  match = { preset: S.N.cur, started: false, domain: selectedBattleDomain, rules: selectedBattleRules, recoveryId: createBattleRecoveryId() };
+  match = { preset: S.N.cur, started: false, domain: selectedBattleDomain, rules: selectedBattleRules, battleModeId: selectedBattleMode, recoveryId: createBattleRecoveryId() };
   updatePromptDeferred = false;
   battleFinishedSinceLoad = false;
   dead.clear();
@@ -1034,13 +1043,13 @@ async function leaveTeamAndStartBattle() {
 }
 
 $('toBattle').onclick = async () => {
-  if (selectedBattleMode === 'online-1v1') {
+  if (isOnline1v1Mode(selectedBattleMode)) {
     if (multiplayer.getLobbyState()) {
       flash({ title: 'Already in a team', text: 'Leave your current team before searching for a random 1 vs 1 opponent.' });
       return;
     }
     try {
-      multiplayer.startMatchmaking();
+      multiplayer.startMatchmaking(selectedBattleMode);
     } catch (error) {
       flash({ title: 'Matchmaking unavailable', text: error?.message || 'Could not search for another player.' });
     }
@@ -1079,7 +1088,13 @@ function beginMapIntro() {
     const selectedMap = MAP_LIST().find((m) => m.id === dMap);
     $('mapIntroName').textContent = selectedMap ? selectedMap.name : 'Preparing battlefield…';
     $('mapIntroVehicle').textContent = dSel;
-    $('mapIntroMode').textContent = battleMode(dSel) === 'air' ? 'AVIATION BATTLE' : match && match.rules === 'wave' ? 'GROUND WAVE MODE · CO-OPERATIVE TEAM' : 'GROUND REALISTIC BATTLES · MIXED-NATION TEAMS';
+    $('mapIntroMode').textContent = battleMode(dSel) === 'air'
+      ? 'AVIATION BATTLE'
+      : match && match.rules === 'wave'
+        ? 'GROUND WAVE MODE · CO-OPERATIVE TEAM'
+        : match && match.battleModeId === 'ground-arcade'
+          ? 'GROUND ARCADE BATTLES'
+          : 'GROUND REALISTIC BATTLES · MIXED-NATION TEAMS';
     $('mapIntroStatus').textContent = 'LOADING ' + (selectedMap ? selectedMap.name.toUpperCase() : 'BATTLEFIELD') + ' · PREPARING WORLD';
     $('mapIntroFill').style.animation = 'mapIntroSweep 1.25s ease-in-out infinite';
     const planeInTankBattle = !!VEH[dSel].plane && match && match.rules === 'realistic';
@@ -1500,7 +1515,7 @@ function startBattle(n, o = {}) {
       : S.preset.slots.filter((v) => v && !dead.has(v)).length;
     const multiplayerOptions = o.multiplayer || (match && match.multiplayer) || undefined;
     const keepBattleProgress = !!o.keepWave;
-    battle.start(n, { ...o, multiplayer: multiplayerOptions, rules, playerVehiclesRemaining, camo: curCamo(n), mode: bmode });
+    battle.start(n, { ...o, multiplayer: multiplayerOptions, battleModeId: (match && match.battleModeId) || o.battleModeId || '', rules, playerVehiclesRemaining, camo: curCamo(n), mode: bmode });
     if (!battle.test) {
       if (match && (!keepBattleProgress || !match.recoveryId)) match.recoveryId = createBattleRecoveryId();
       battle.recoveryId = (match && match.recoveryId) || createBattleRecoveryId();
@@ -1594,6 +1609,12 @@ function enterMultiplayerBattle(payload = {}) {
     flash({ title: 'Ground vehicle required', text: 'Online · 1 vs 1 needs a ground vehicle in your Army preset.' });
     throw new Error('Online · 1 vs 1 is a ground-only mode. Choose a ground vehicle in your Army preset.');
   }
+  const battleModeId = isOnline1v1Mode(payload.battleModeId)
+    ? payload.battleModeId
+    : (isOnline1v1Mode(selectedBattleMode) ? selectedBattleMode : 'online-1v1-arcade');
+  selectedBattleDomain = 'ground';
+  selectedBattleMode = battleModeId;
+  selectedBattleRules = 'realistic';
   const mapId = typeof payload.mapId === 'string' ? payload.mapId : (battle.mapId || 'bushveld');
   const opponentVehicleName = VEH[payload.vehicleName] ? payload.vehicleName : localVehicle;
   const multiplayerOptions = {
@@ -1604,6 +1625,7 @@ function enterMultiplayerBattle(payload = {}) {
     opponentVehiclesRemaining: role === 'guest' && Number.isFinite(payload.playerVehiclesRemaining)
       ? payload.playerVehiclesRemaining : 0,
     onlyPlayers: true,
+    battleModeId,
     send: (packet) => multiplayer.sendMatchMessage(packet)
   };
   match = {
@@ -1612,6 +1634,7 @@ function enterMultiplayerBattle(payload = {}) {
     recoveryId: createBattleRecoveryId(),
     deployed: false,
     rules: 'realistic',
+    battleModeId,
     mapId,
     multiplayer: multiplayerOptions
   };
@@ -1628,6 +1651,7 @@ function enterMultiplayerBattle(payload = {}) {
     battle.start(localVehicle, {
       map: mapId,
       rules: 'realistic',
+      battleModeId,
       mode: 'ground',
       camo: curCamo(localVehicle),
       loadout: S.N.load[localVehicle],
@@ -1703,11 +1727,11 @@ function handleMultiplayerMessage(packet) {
       const modeId = String(packet.mode || '');
       const validModes = domain === 'air'
         ? ['air-arcade', 'air-realistic']
-        : ['ground-realistic', 'ground-wave', 'online-1v1', 'online-pvp'];
+        : ['ground-arcade', 'ground-realistic', 'ground-wave', 'online-1v1-arcade', 'online-1v1-realistic', 'online-pvp'];
       if (validModes.includes(modeId)) {
         selectedBattleDomain = domain;
         selectedBattleMode = modeId;
-        selectedBattleRules = modeId === 'ground-wave' || modeId === 'air-arcade' ? 'wave' : 'realistic';
+        selectedBattleRules = rulesForBattleMode(modeId);
         renderTop();
       }
     }
