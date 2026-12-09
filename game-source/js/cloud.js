@@ -159,28 +159,43 @@ export async function flushCloudProfileSave() {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
-  if (flushPromise) return flushPromise;
-  if (!pendingSave || !activeUserId || !activeProfileId) return true;
+  if (!activeUserId || !activeProfileId) return true;
 
-  const snapshot = pendingSave;
-  pendingSave = null;
-  flushPromise = (async () => {
-    const { error } = await supabase
-      .from('player_game_profiles')
-      .upsert(snapshot, { onConflict: 'id' });
-    if (error) {
+  // Drain all queued snapshots. A newer save may arrive while an older request
+  // is running, so an older success must not confirm a newer reward save.
+  while (true) {
+    if (flushPromise) {
+      const savedInFlight = await flushPromise;
+      if (!savedInFlight) return false;
+      if (!pendingSave) return true;
+      continue;
+    }
+    if (!pendingSave) return true;
+
+    const snapshot = pendingSave;
+    pendingSave = null;
+    flushPromise = (async () => {
+      const { error } = await supabase
+        .from('player_game_profiles')
+        .upsert(snapshot, { onConflict: 'id' });
+      if (error) {
+        console.error('Cloud save failed; the local save is still available:', error);
+        return false;
+      }
+      return true;
+    })();
+
+    let saved = false;
+    try {
+      saved = await flushPromise;
+    } finally {
+      flushPromise = null;
+    }
+    if (!saved) {
       if (!pendingSave) pendingSave = snapshot;
-      console.error('Cloud save failed; the local save is still available:', error);
+      scheduleSave();
       return false;
     }
-    return true;
-  })();
-
-  try {
-    return await flushPromise;
-  } finally {
-    flushPromise = null;
-    if (pendingSave) scheduleSave();
   }
 }
 

@@ -4,7 +4,7 @@ import { Sound, engineOff, music } from './sound.js';
 import { VEH, NATIONS, CATS, PRESET_CATS, TREE, RANKS, CAMO, SHELL, MAX_SLOTS, isAir } from './data.js';
 import { S, brStr, modeName, setProfileStorageKey } from './state.js';
 import { openAccountSession, logoutToAccountScreen } from './accounts.js';
-import { setCloudProfileUserId } from './cloud.js';
+import { setCloudProfileUserId, flushCloudProfileSave } from './cloud.js';
 import { initMultiplayer } from './multiplayer.js';
 import { buildVehicle } from './models.js';
 import { Multiplayer3D } from './multiplayer3d.js';
@@ -21,6 +21,7 @@ const CURRENT_BUILD_ID = import.meta.env.VITE_APP_BUILD || 'dev';
 let gameUpdateAvailable = false;
 let updatePromptDeferred = false;
 let battleFinishedSinceLoad = false;
+let updateCheckInProgress = false;
 
 function maybeShowGameUpdate() {
   if (!gameUpdateAvailable || !battleFinishedSinceLoad || updatePromptDeferred) return;
@@ -29,19 +30,22 @@ function maybeShowGameUpdate() {
 }
 
 async function checkForGameUpdate() {
-  if (CURRENT_BUILD_ID === 'dev') return;
+  if (CURRENT_BUILD_ID === 'dev' || updateCheckInProgress) return;
+  updateCheckInProgress = true;
   try {
     const url = new URL('version.txt', document.baseURI);
     url.searchParams.set('check', String(Date.now()));
     const response = await fetch(url, { cache: 'no-store' });
     if (!response.ok) return;
     const latestBuild = (await response.text()).trim();
-    if (latestBuild && latestBuild !== CURRENT_BUILD_ID) {
+    if (latestBuild && latestBuild !== 'dev' && latestBuild !== CURRENT_BUILD_ID) {
       gameUpdateAvailable = true;
       maybeShowGameUpdate();
     }
   } catch (_) {
     // Update checks are optional. A network hiccup must never interrupt a battle.
+  } finally {
+    updateCheckInProgress = false;
   }
 }
 
@@ -50,8 +54,13 @@ $('updateLater').addEventListener('click', () => {
   updatePromptDeferred = true;
   $('updateScreen').style.display = 'none';
 });
-setTimeout(checkForGameUpdate, 6000);
-setInterval(checkForGameUpdate, 60000);
+setTimeout(checkForGameUpdate, 4000);
+setInterval(checkForGameUpdate, 20000);
+window.addEventListener('focus', checkForGameUpdate);
+window.addEventListener('online', checkForGameUpdate);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkForGameUpdate();
+});
 
 // Country flags are local SVG files so they render consistently on every device.
 const nationFlagImage = (nation, className = 'nation-flag') =>
@@ -110,25 +119,36 @@ function restoreInterruptedBattleProgress() {
   if (!record || typeof record !== 'object' || !record.id) return;
 
   const recoveryId = String(record.id);
-  if (S.lastBattleRecoveryId !== recoveryId) {
-    const kills = Math.max(0, Math.min(100000, Math.floor(Number(record.kills) || 0)));
-    const earnSL = Math.max(0, Math.min(1000000000, Math.floor(Number(record.earnSL) || 0)));
-    const earnRP = Math.max(0, Math.min(1000000000, Math.floor(Number(record.earnRP) || 0)));
-    if (earnSL || earnRP) {
-      const recoveryNation = VEH[record.vehicleName]?.nat || S.nat;
-      S.sl += earnSL;
-      S.xp += earnRP;
-      S.addRP(recoveryNation, earnRP);
-      S.lastBattleRecoveryId = recoveryId;
-      S.save();
-      const wave = Math.max(0, Math.min(100000, Math.floor(Number(record.wave) || 0)));
-      const resultText = record.multiplayer
-        ? 'You earned ' + fmt(earnSL) + ' SL and ' + fmt(earnRP) + ' RP (' + kills + ' multiplayer kills).'
-        : 'You earned ' + fmt(earnSL) + ' SL and ' + fmt(earnRP) + ' RP (' + kills + ' kills, wave ' + wave + ').';
-      recoveredBattleNotice = { title: 'Battle results', text: resultText };
-    }
+  if (String(S.lastBattleRecoveryId || '') === recoveryId) {
+    clearBattleRecovery(recoveryId);
+    return;
   }
-  try { localStorage.removeItem(BATTLE_RECOVERY_KEY); } catch (_) {}
+
+  const kills = Math.max(0, Math.min(100000, Math.floor(Number(record.kills) || 0)));
+  const earnSL = Math.max(0, Math.min(1000000000, Math.floor(Number(record.earnSL) || 0)));
+  const earnRP = Math.max(0, Math.min(1000000000, Math.floor(Number(record.earnRP) || 0)));
+  if (!earnSL && !earnRP) {
+    clearBattleRecovery(recoveryId);
+    return;
+  }
+
+  const recoveryNation = VEH[record.vehicleName]?.nat || S.nat;
+  S.sl += earnSL;
+  S.xp += earnRP;
+  S.addRP(recoveryNation, earnRP);
+  S.lastBattleRecoveryId = recoveryId;
+  S.save();
+
+  // Keep the local recovery record until the cloud confirms the reward save.
+  void flushCloudProfileSave().then((saved) => {
+    if (saved) clearBattleRecovery(recoveryId);
+  }).catch(() => {});
+
+  const wave = Math.max(0, Math.min(100000, Math.floor(Number(record.wave) || 0)));
+  const resultText = record.multiplayer
+    ? 'You earned ' + fmt(earnSL) + ' SL and ' + fmt(earnRP) + ' RP (' + kills + ' multiplayer kills).'
+    : 'You earned ' + fmt(earnSL) + ' SL and ' + fmt(earnRP) + ' RP (' + kills + ' kills, wave ' + wave + ').';
+  recoveredBattleNotice = { title: 'Battle results', text: resultText };
 }
 restoreInterruptedBattleProgress();
 if (!S.named && S.name === 'Commander') {
@@ -138,8 +158,14 @@ if (!S.named && S.name === 'Commander') {
 const hangar = new Hangar(RN);
 const battle = new Battle(RN);
 
-function clearBattleRecovery() {
-  try { localStorage.removeItem(BATTLE_RECOVERY_KEY); } catch (_) {}
+function clearBattleRecovery(expectedId = null) {
+  try {
+    if (expectedId) {
+      const current = JSON.parse(localStorage.getItem(BATTLE_RECOVERY_KEY) || 'null');
+      if (!current || String(current.id) !== String(expectedId)) return;
+    }
+    localStorage.removeItem(BATTLE_RECOVERY_KEY);
+  } catch (_) {}
 }
 
 function storeBattleRecovery() {
@@ -154,8 +180,10 @@ function storeBattleRecovery() {
     multiplayer: !!battle.networkMode,
     savedAt: Date.now()
   };
+  // Preserve a banked record while its cloud save is still being confirmed.
+  if (!record.earnSL && !record.earnRP && String(S.lastBattleRecoveryId || '') === record.id) return;
   if (!record.kills && !record.earnSL && !record.earnRP) {
-    clearBattleRecovery();
+    clearBattleRecovery(record.id);
     return;
   }
   try { localStorage.setItem(BATTLE_RECOVERY_KEY, JSON.stringify(record)); } catch (_) {}
@@ -1643,19 +1671,37 @@ function toHangar() {
   }
 }
 function bank(showNotice = true) {
-  if (battle.test) { clearBattleRecovery(); return false; }
+  if (battle.test) { clearBattleRecovery(battle.recoveryId || null); return false; }
   const earnedSL = Math.max(0, Math.floor(Number(battle.earnSL) || 0));
   const earnedRP = Math.max(0, Math.floor(Number(battle.earnRP) || 0));
-  if (!earnedSL && !earnedRP) { clearBattleRecovery(); return false; }
+  const recoveryId = battle.recoveryId ? String(battle.recoveryId) : null;
+  if (!earnedSL && !earnedRP) {
+    if (recoveryId && String(S.lastBattleRecoveryId || '') === recoveryId) {
+      void flushCloudProfileSave().then((saved) => {
+        if (saved) clearBattleRecovery(recoveryId);
+      }).catch(() => {});
+    } else {
+      clearBattleRecovery(recoveryId);
+    }
+    return false;
+  }
   const nat = VEH[battle.pl.name]?.nat || S.nat;
   S.sl += earnedSL; S.xp += earnedRP; S.addRP(nat, earnedRP);
-  if (battle.recoveryId) S.lastBattleRecoveryId = String(battle.recoveryId);
+  if (recoveryId) S.lastBattleRecoveryId = recoveryId;
   S.save();
   const msg = battle.networkMode
     ? 'You earned ' + fmt(earnedSL) + ' SL and ' + fmt(earnedRP) + ' RP (' + battle.kills + ' multiplayer kills).'
     : 'You earned ' + fmt(earnedSL) + ' SL and ' + fmt(earnedRP) + ' RP (' + battle.kills + ' kills, wave ' + battle.wave + ').';
   battle.earnSL = 0; battle.earnRP = 0;
-  clearBattleRecovery();
+
+  // Clear the recovery copy only after the latest cloud save is confirmed.
+  if (recoveryId) {
+    void flushCloudProfileSave().then((saved) => {
+      if (saved) clearBattleRecovery(recoveryId);
+    }).catch(() => {});
+  } else {
+    clearBattleRecovery();
+  }
   if (showNotice) setTimeout(() => flash({ title: 'Battle results', text: msg }), 50);
   return true;
 }
