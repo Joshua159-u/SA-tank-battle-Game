@@ -909,7 +909,12 @@ export class Unit {
     } else if (G.mag) {
       this.mag--;
       this.rl = 1 / G.rof;
-      if (this.mag <= 0) { this.mag = G.mag; this.rl = G.reload * this.reloadMul(); }
+      if (this.mag <= 0) {
+        this.mag = G.mag;
+        this.rl = G.reload * this.reloadMul();
+        // A belt change requested while firing takes effect for this reload.
+        this.loaded = this.sel;
+      }
     } else if (G.rof && !G.reload) this.rl = 1 / G.rof;
     else {
       this.rl = G.reload * this.reloadMul();
