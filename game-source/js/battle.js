@@ -246,7 +246,7 @@ export class Battle {
       this.remotePlayer.networkId = 'player-' + opponentRole;
       this.remotePlayer.displayName = this.networkOpponentName;
       if (this.remotePlayer.air === 'plane') {
-        this.remotePlayer.y = hf(remoteX, remoteZ) + 300;
+        this.remotePlayer.y = hf(remoteX, remoteZ) + 300 + this.remotePlayer.worldCgOffset().y;
         this.remotePlayer.gearDown = false;
         this.remotePlayer.landed = false;
         this.remotePlayer.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), otherHeading);
@@ -260,10 +260,10 @@ export class Battle {
     if (V.plane) {
       if (airSpawn === 'ground' && rw) {
         this.pl.landed = true; this.pl.gearDown = true; this.pl.thr = 0; this.pl.spd = 0;
-        this.pl.y = hf(sx, sz); this.pl.vel.set(0, 0, 0);
+        this.pl.y = hf(sx, sz) + this.pl.worldCgOffset().y; this.pl.vel.set(0, 0, 0);
       } else {
         this.pl.landed = false; this.pl.gearDown = true; this.pl.thr = .8;
-        this.pl.y = hf(sx, sz) + (airSpawn === 'bomber' ? 760 : 300);
+        this.pl.y = hf(sx, sz) + (airSpawn === 'bomber' ? 760 : 300) + this.pl.worldCgOffset().y;
       }
       this.pl.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hd);
       this.pl.hd = hd; this.pl.place();
@@ -387,13 +387,13 @@ export class Battle {
         player.gearDown = true;
         player.thr = 0;
         player.spd = 0;
-        player.y = hf(sx, sz);
+        player.y = hf(sx, sz) + player.worldCgOffset().y;
         player.vel.set(0, 0, 0);
       } else {
         player.landed = false;
         player.gearDown = true;
         player.thr = .8;
-        player.y = hf(sx, sz) + (airSpawn === 'bomber' ? 760 : 300);
+        player.y = hf(sx, sz) + (airSpawn === 'bomber' ? 760 : 300) + player.worldCgOffset().y;
       }
       player.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hd);
       player.hd = hd;
@@ -2444,10 +2444,9 @@ export class Battle {
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
       if (!p.air || p.air === 'heli') {
-        // Ground-vehicle free look must not steer the turret. Only track the
-        // mouse direction while the gun sight is engaged. Keep the requested
-        // sight direction intact while the mechanical turret catches up.
-        if (this.zoom || p.air === 'heli') p.aim(this.aimPt, dt);
+        // Keep the turret following the camera direction in both free-look and zoom.
+        // Pass the view ray separately so nearby rocks cannot pull the turret sideways.
+        p.aim(this.aimPt, dt, null, cf);
       }
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
