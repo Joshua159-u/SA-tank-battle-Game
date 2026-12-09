@@ -298,6 +298,7 @@ export class Battle {
     this.awaitingSpawn = !!o.awaitingSpawn;
     this.deploySelectionOpen = this.awaitingSpawn;
     this.pl = new Unit(name, this.scene, { x: sx, z: sz, hd, player: true, camo: o.camo, loadout: o.loadout, team: this.playerTeam });
+    if (V.heli) { this.pl.y = hf(sx, sz) + 18; this.pl.place(); }
     if (this.networkMode) {
       const opponentRole = this.networkRole === 'host' ? 'guest' : 'host';
       const opponentName = VEH[this.networkOpponentVehicle] ? this.networkOpponentVehicle : name;
@@ -455,6 +456,7 @@ export class Battle {
     });
     player.networkId = 'player-' + this.networkRole;
     player.onDebris = (debris) => this.fx.addDebris(debris);
+    if (V.heli) { player.y = hf(sx, sz) + 18; player.place(); }
     if (V.plane) {
       if (airSpawn === 'ground' && rw) {
         player.landed = true;
@@ -2156,7 +2158,14 @@ export class Battle {
       if (!module) continue;
       const desired = clamp(hp, 0, module.max);
       if (desired < module.hp) unit.damageModule(module, module.hp - desired);
-      else module.hp = desired;
+      else {
+        module.hp = desired;
+        if (desired > 0 && module.kind === 'wheel' && typeof unit.restoreWheel === 'function') unit.restoreWheel(module);
+        if (desired > 0 && module.kind === 'track') {
+          const track = unit.v.tracks.find((item) => item.mod === module);
+          if (track) track.mesh.visible = true;
+        }
+      }
     }
   }
   receiveNetworkAIState(packet) {
@@ -2460,6 +2469,7 @@ export class Battle {
       if(unit.v&&unit.v.gp&&Number.isFinite(target.barrelPitch))unit.v.gp.rotation.x+=(target.barrelPitch-unit.v.gp.rotation.x)*k;
       if(target.modules)this.applyNetworkModuleState(unit,target.modules);
       unit.exploded=!!target.exploded;unit.g.visible=!unit.exploded;
+      unit.animateAirVisuals(dt);
     }
   }
   updateRemoteNetworkPlayer(dt) {
@@ -2501,6 +2511,7 @@ export class Battle {
     if (u.v && u.v.gp && Number.isFinite(target.barrelPitch)) {
       u.v.gp.rotation.x += (target.barrelPitch - u.v.gp.rotation.x) * k;
     }
+    u.animateAirVisuals(dt);
   }
   sendNetworkPlayerDamage(target, ammo, result) {
     if (!this.networkMode || target !== this.remotePlayer || !target?.networkPlayer || !result) return;
