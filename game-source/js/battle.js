@@ -112,6 +112,7 @@ function syncHitcamReplica(rep, source) {
     if (!original) return;
     module.hp = original.hp;
     module.destroyFlashUntil = original.destroyFlashUntil || 0;
+    module.crewSwitchStartedAt = original.crewSwitchStartedAt || 0;
     if (module.kind === 'crew') {
       module.role = original.role;
       module.originalRole = original.originalRole;
@@ -2046,6 +2047,7 @@ export class Battle {
       }
       if (!this.remotePlayer || ![packet.x, packet.y, packet.z, packet.heading].every(Number.isFinite)) return;
       if (Number.isFinite(packet.spawnShield)) this.remotePlayer.networkSpawnShield = clamp(packet.spawnShield, 0, 5);
+      if (Number.isFinite(packet.fire)) this.remotePlayer.fire = clamp(packet.fire, 0, 60);
       if (Number.isFinite(packet.airHealth) && Number.isFinite(this.remotePlayer.shpMax)) {
         this.remotePlayer.shp = clamp(packet.airHealth, 0, this.remotePlayer.shpMax);
       }
@@ -2146,7 +2148,9 @@ export class Battle {
       roll: p.air ? (p.q ? new THREE.Euler().setFromQuaternion(p.q, 'YXZ').z : 0) : p.g.rotation.z,
       speed: p.spd || 0, alive: !!p.alive, spawnId: this.networkSpawnId,
       playerVehiclesRemaining: Math.max(0, Math.floor(this.playerVehiclesRemaining || 0)),
-      spawnShield: Math.max(0, this.protT || 0), airHealth: Number.isFinite(p.shp) ? p.shp : null, quaternion,
+      spawnShield: Math.max(0, this.protT || 0),
+      fire: clamp(Number(p.fire) || 0, 0, 60),
+      airHealth: Number.isFinite(p.shp) ? p.shp : null, quaternion,
       modules: p.v && Array.isArray(p.v.modules) ? p.v.modules.map((module) => [module.id, module.hp]) : []
     });
   }
