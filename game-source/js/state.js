@@ -59,11 +59,15 @@ export const S = {
   // A column's first vehicle above rank I needs any vehicle of the previous rank in that nation's tree.
   requirement(n) {
     const V = VEH[n];
-    if (V.parent) return { ok: this.owns(V.parent), text: V.parent };
+    if (V.parent) return { ok: this.researched(V.parent), text: V.parent };
     if (V.rank <= 1 || !V.rp) return { ok: true, text: '' };
     // Helicopter trees open up from the nation's ground vehicles too.
     const grp = (c) => (c === 'heli' ? 'army' : c);
-    const N = this.nations[V.nat], ok = N.owned.some((o) => grp(VEH[o].cat) === grp(V.cat) && VEH[o].rank >= V.rank - 1);
+    const ok = Object.keys(VEH).some((name) => {
+      const previous = VEH[name];
+      return previous.nat === V.nat && grp(previous.cat) === grp(V.cat)
+        && previous.rank >= V.rank - 1 && this.researched(name);
+    });
     return { ok, text: 'any rank ' + ['', 'I', 'II', 'III', 'IV'][V.rank - 1] + ' vehicle' };
   },
   status(n) {
