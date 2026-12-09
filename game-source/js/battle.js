@@ -415,7 +415,7 @@ export class Battle {
     this.ay = this.pl.hd; this.cpn = V.plane ? 0 : .05; this.zoom = false; this.full = false;
     this.spawnT = 6; this.flash = null; this.flashT = 0; this.over = false; this.deadT = 0; this.result = null; this.endReason = '';
     this.kc = null; this.planeDeathT = null; this.killer = null; this.killR = null; document.body.classList.remove('killcam'); $('kcam').style.display = 'none';
-    this.repairing = false; this.repairStartHold = null; this.resetRepairPlan(); this.ext = 0; this.resT = 0; this.prevP = new THREE.Vector3(this.pl.x, this.pl.y, this.pl.z); this.plVel = new THREE.Vector3();
+    this.repairing = false; this.repairStartHold = null; this.resetRepairPlan(); this.ext = 0; this.extinguishingUnit = null; this.resT = 0; this.prevP = new THREE.Vector3(this.pl.x, this.pl.y, this.pl.z); this.plVel = new THREE.Vector3();
     this.active = true; this.hc.t = 99; $('hitcam').style.display = 'none'; $('fullmap').style.display = 'none'; $('over').style.display = 'none';
     this.say(V.plane ? (airSpawn === 'ground' ? 'Runway start – W to accelerate, pull up to take off' : airSpawn === 'bomber' ? 'High bomber spawn – mouse to steer, W/S throttle' : 'Air spawn – mouse to steer, W/S throttle') : V.heli ? 'W/S fly, A/D turn, E/Q climb' : 'Battle started', 2);
   }
@@ -477,6 +477,8 @@ export class Battle {
     }
 
     const otherUnits = this.units.filter((unit) => unit !== oldPlayer);
+    if (oldPlayer.fireExtinguishing) oldPlayer.fireExtinguishing = false;
+    if (this.extinguishingUnit === oldPlayer) { this.extinguishingUnit = null; this.ext = 0; }
     if (oldPlayer.g) this.scene.remove(oldPlayer.g);
     this.pl = player;
     this.units = [player, ...otherUnits];
@@ -906,7 +908,7 @@ export class Battle {
   extinguish() {
     const p = this.pl; if (!(p.fire > 0) || this.ext > 0) return;
     if (p.extg <= 0) { this.say('No extinguishers left'); return; }
-    p.extg--; this.ext = 2.5; this.say('Extinguishing…', 2);
+    p.extg--; this.ext = 2.5; this.extinguishingUnit = p; p.fireExtinguishing = true; this.say('Extinguishing…', 2);
   }
 
   // ───────────── messages ─────────────
@@ -2749,7 +2751,19 @@ export class Battle {
       }
     }
     this.resupplyAtCapturePoints(dt);
-    if (this.ext > 0) { this.ext -= dt; if (this.ext <= 0) { p.fire = 0; this.say('Fire extinguished'); } }
+    if (this.ext > 0) {
+      this.ext = Math.max(0, this.ext - dt);
+      if (this.ext <= 0) {
+        const extinguishedUnit = this.extinguishingUnit;
+        this.extinguishingUnit = null;
+        if (extinguishedUnit) extinguishedUnit.fireExtinguishing = false;
+        // Only report success when the same vehicle is still alive and its fire was actually cleared.
+        if (extinguishedUnit && extinguishedUnit.alive && extinguishedUnit.fire > 0) {
+          extinguishedUnit.fire = 0;
+          if (extinguishedUnit === p) this.say('Fire extinguished');
+        }
+      }
+    }
     if (this.repairing && p.air && !airService(p)) {
       this.repairing = false; this.repairStartHold = null; this.resetRepairPlan(); this.fHold = null;
       this.say('Return to your own airfield to repair', 2);
