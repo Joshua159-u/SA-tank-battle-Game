@@ -677,21 +677,31 @@ export class Unit {
     }
     const am = this.curAmmo() || { t: 'MG' }, vel = SHELL[am.t].v;
     if (this.air === 'heli') {
-      // Helicopter guns aim in the airframe's own frame, so body pitch and roll are taken into account.
-      const tu = this.v.tu, par = tu.parent; par.updateMatrixWorld(true);
-      const lp = par.worldToLocal(pt.clone()).sub(tu.position);
-      const yaw = Math.atan2(lp.x, lp.z), pit = Math.atan2(lp.y, Math.hypot(lp.x, lp.z));
-      const sp = solvePitch(dd, dh, vel, false);
-      const drop = this.isPlayer || SHELL[am.t].guided || !isFinite(sp)
-        ? 0
-        : sp - Math.atan2(dh, dd);
+      // The local player's helicopter gun follows the camera sight ray directly.
+      // Only AI helicopters use the ballistic solver to compensate for projectile drop.
+      const tu = this.v.tu, par = tu.parent;
+      par.updateMatrixWorld(true);
+      let yaw, pit;
+      if (this.isPlayer && aimDirection && aimDirection.isVector3 && aimDirection.lengthSq() > 1e-8) {
+        const parentRotation = par.getWorldQuaternion(new THREE.Quaternion()).invert();
+        const localDirection = aimDirection.clone().normalize().applyQuaternion(parentRotation);
+        yaw = Math.atan2(localDirection.x, localDirection.z);
+        pit = Math.atan2(localDirection.y, Math.hypot(localDirection.x, localDirection.z));
+      } else {
+        const lp = par.worldToLocal(pt.clone()).sub(tu.position);
+        yaw = Math.atan2(lp.x, lp.z);
+        pit = Math.atan2(lp.y, Math.hypot(lp.x, lp.z));
+        const sp = solvePitch(dd, dh, vel, false);
+        if (!SHELL[am.t].guided && isFinite(sp)) pit += sp - Math.atan2(dh, dd);
+      }
       const hr = Math.max(60, S.trav) * Math.PI / 180 * this.travMul();
       tu.rotation.y += clamp(wrapA(yaw - tu.rotation.y), -hr * dt, hr * dt);
       const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
-      this.gpit += clamp(clamp(pit + drop, lo, hi) - this.gpit, -dt * 2.5, dt * 2.5);
+      const wantedPitch = clamp(pit, lo, hi);
+      this.gpit += clamp(wantedPitch - this.gpit, -dt * 2.5, dt * 2.5);
       this.v.gp.rotation.x = -this.gpit;
       this.ty = this.hd + tu.rotation.y;
-      this.aimErr = Math.abs(wrapA(yaw - tu.rotation.y)) + Math.abs(clamp(pit + drop, lo, hi) - this.gpit);
+      this.aimErr = Math.abs(wrapA(yaw - tu.rotation.y)) + Math.abs(wantedPitch - this.gpit);
       return;
     }
     // Player-controlled guns follow the sight's direct line; do not add ballistic elevation that lifts the barrel while aiming.
