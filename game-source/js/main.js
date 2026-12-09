@@ -939,11 +939,6 @@ cvs.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBattleModeMenu(); if (e.key === 'Escape' && mode === 'hangar') { if (hangar.inspect) exitInspect(); else if (treeOpen) setTree(false); else if (assign) { assign = false; renderSlots(); } } });
 
 // ───────────── deploy & battle ─────────────
-$('modePicker').onclick = () => {
-  const menu = $('battleModeMenu');
-  menu.hidden = !menu.hidden;
-  $('modePicker').setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
-};
 async function confirmLeaveMultiplayerTeam(destination) {
   const team = multiplayer.getLobbyState();
   if (!team) return true;
