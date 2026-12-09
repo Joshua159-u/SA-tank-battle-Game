@@ -338,7 +338,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
           await ensureMatchChannel();
           renderLobby();
           renderMatchmakingStatus();
-          notify('Opponent found: ' + (lobby.guest_user_id === userId ? lobby.host_name : lobby.guest_name) + '. A real-player 1 vs 1 is ready.', 'success');
+          notify('Squad found: ' + (lobby.guest_user_id === userId ? lobby.host_name : lobby.guest_name) + '. The Guest must press Ready before the Host starts.', 'success');
           return;
         }
       } catch (error) {
@@ -416,12 +416,16 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       </button>`;
     profileDock.hidden = false;
 
-    const actionName = isHost ? 'start-match' : (randomMatch ? 'matched-player' : 'ready');
-    const actionLabel = matchStarted ? 'Battle Active' : (randomMatch ? (isHost ? 'To Battle' : 'Matched ✓') : (isHost ? 'To Battle' : (guestReady ? 'Ready ✓' : 'Ready')));
+    const actionName = isHost ? 'start-match' : 'ready';
+    const actionLabel = matchStarted
+      ? 'Battle Active'
+      : isHost
+        ? 'To Battle'
+        : (guestReady ? 'Ready ✓' : 'Ready');
     const actionClass = isHost ? 'mp-to-battle' : ('mp-ready-btn' + (guestReady ? ' is-ready' : ''));
-    // Random matchmaking pairs exactly two verified players; the Guest is already ready.
+    // Random matchmaking must pause in the squad until the Guest explicitly presses Ready.
     const actionDisabled = randomMatch
-      ? (!isHost || !matchChannelReady || matchStarted || isStarting)
+      ? (!matchChannelReady || matchStarted || isStarting || (isHost && !guestReady))
       : (isHost && invitePending)
         ? (matchStarted || isStarting)
         : (!matchChannelReady || matchStarted || (isHost ? isStarting : (invitePending || isStarting)));
@@ -430,7 +434,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       : matchStarted
         ? '2 PLAYER BATTLE ACTIVE'
         : randomMatch
-          ? (isHost ? 'REAL PLAYER FOUND · 1 VS 1' : 'MATCHED · WAITING FOR HOST')
+          ? (isHost
+              ? (guestReady ? 'SQUAD READY · 2 PLAYERS' : 'SQUAD FOUND · WAITING FOR GUEST READY')
+              : (guestReady ? 'SQUAD READY · WAITING FOR HOST' : 'SQUAD FOUND · PRESS READY'))
           : waitingForAccept
             ? 'WAITING FOR INVITE ACCEPTANCE'
             : isHost
@@ -612,8 +618,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         return;
       }
       if (action === 'ready') {
-        if (!lobby || lobby.match_type === 'random' || lobby.host_user_id === userId || lobby.status === 'invited') {
-          throw new Error('Only the invited player can press Ready after accepting the invitation.');
+        if (!lobby || lobby.host_user_id === userId || lobby.status === 'invited') {
+          throw new Error('Only the Guest can press Ready after joining the squad.');
         }
         const data = await call('set_ready', { lobby_id: lobby.id, ready: !lobby.guest_ready });
         lobby = data.lobby;
@@ -638,12 +644,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
           }
           throw new Error('Choose Online · 1 vs 1 to start a team battle.');
         }
+        // Never fall through into a solo map when the squad is not ready.
+        // The Guest must explicitly press Ready before the Host can start.
         if (lobby.status !== 'ready' || lobby.guest_ready !== true) {
-          if (typeof onLeaveTeamForBattle === 'function') {
-            await onLeaveTeamForBattle();
-            return;
-          }
-          throw new Error('The invited player must accept and press Ready, or you can leave the team.');
+          throw new Error('The Guest must press Ready in the squad before the Host can start the 1 vs 1 battle.');
         }
         if (matchStarted && document.body.classList.contains('battle')) {
           notify('The multiplayer battle is already open.', 'info');
