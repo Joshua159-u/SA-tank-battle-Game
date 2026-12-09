@@ -762,7 +762,7 @@ sc.add(group);
     const duration = ammoDetonated ? 3.8 : 3;
     this.anim = {
       R, t: 0, at: h.point.clone(), dir, dur: duration, t0: performance.now(),
-      projectiles, orbit: ammoDetonated, orbitStartYaw: this.yaw, orbitDuration: duration
+      projectiles
     };
     $('tip').style.display = 'none';
     this.onResult && this.onResult(R);
@@ -794,12 +794,6 @@ sc.add(group);
       }
     }
     A.projectiles = (A.projectiles || []).filter((projectile) => !projectile.done);
-    if (A.orbit) {
-      const progress = Math.min(1, A.t / A.orbitDuration);
-      const eased = progress * progress * (3 - 2 * progress);
-      this.yaw = A.orbitStartYaw + Math.PI * 2 * eased;
-      this.idle = 0;
-    }
     if ((performance.now() - A.t0) / 1000 > A.dur) this.endShot();
   }
   keepLines() {
