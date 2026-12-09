@@ -17,6 +17,19 @@
     <small> SOUTH AFRICAN FORCES · PLEASE WAIT</small>
   </div>
 </div>
+<script>
+(() => {
+  const sceneCount = 15;
+  let scene = Math.floor(Math.random() * sceneCount) + 1;
+  try {
+    const previous = Number(sessionStorage.getItem('saTankBattleBootScene_v1')) || 0;
+    if (scene === previous) scene = (scene % sceneCount) + 1;
+    sessionStorage.setItem('saTankBattleBootScene_v1', String(scene));
+  } catch (_) {}
+  const number = String(scene).padStart(2, '0');
+  document.documentElement.style.setProperty('--boot-scene', 'url("loading-scenes/scene-' + number + '.svg")');
+})();
+</script>
 <canvas id="gl"></canvas>
 
 <!-- ═════════════ HANGAR ═════════════ -->
