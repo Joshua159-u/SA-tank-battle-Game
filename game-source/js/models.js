@@ -1848,21 +1848,23 @@ function inflatedGeometry(source) {
   g.computeBoundingSphere();
   return g;
 }
-function setModuleOutline(md, visible, destroyed = false) {
+function setModuleOutline(md, visible, penetration = false, destroyed = false) {
   for (const part of md.vis.children) {
     if (!part.isMesh || !part.geometry) continue;
     if (!part.userData.xrayOutline) {
-      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(part.geometry, 18), modulePenOutlineMat);
-      edge.scale.setScalar(1.006);
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(part.geometry, 18), moduleOutlineMat);
+      const wheelRadius = md.kind === 'wheel' ? Math.max(.05, Math.min(md.size[1], md.size[2]) * .5) : 0;
+      part.userData.xrayOutline = edge;
+      edge.scale.setScalar(wheelRadius ? 1 + .01 / wheelRadius : 1.006);
       edge.raycast = () => {};
       edge.renderOrder = 3;
       edge.frustumCulled = false;
       part.add(edge);
-      part.userData.xrayOutline = edge;
     }
-    part.userData.xrayOutline.material = modulePenOutlineMat;
-    // Damaged modules have fill colours only; only fully destroyed parts get an outline.
-    part.userData.xrayOutline.visible = visible && destroyed;
+    part.userData.xrayOutline.material = penetration || destroyed
+      ? modulePenOutlineMat
+      : md.kind === 'wheel' ? wheelOutlineMat : moduleOutlineMat;
+    part.userData.xrayOutline.visible = visible;
   }
 }
 function armorOverlayGeometry(v, m) {
@@ -1894,9 +1896,12 @@ function armorOverlayGeometry(v, m) {
   return g;
 }
 
-// Colour modules by condition in both the battle X-ray and Protection Analysis.
+// Hangar keeps its earlier module palette. The in-game replay uses its separate
+// black/yellow/orange/red condition display.
 export function paintDamage(v, hits, now = performance.now()) {
   const xray = v.view === 'xray' || v.view === 'pen';
+  const pen = v.view === 'pen';
+  const hangarStyle = v.xrayStyle === 'hangar';
   const flashOn = Math.floor(now / 120) % 2 === 0;
   const switchingRoles = v.crewSwitchingRoles instanceof Set
     ? v.crewSwitchingRoles
@@ -1905,24 +1910,45 @@ export function paintDamage(v, hits, now = performance.now()) {
     const f = md.max > 0 ? md.hp / md.max : 0;
     const hit = hits && hits.has(md.id);
     const destroyed = f <= 0;
-    const flashing = destroyed && now < (Number(md.destroyFlashUntil) || 0);
+    const flashing = !hangarStyle && destroyed && now < (Number(md.destroyFlashUntil) || 0);
     const switching = md.kind === 'crew' && destroyed && switchingRoles.has(md.role);
-    // Untouched = black/no border; damaged = yellow/orange/red; destroyed = black/red border.
-    const col = destroyed
-      ? (flashing ? (flashOn ? 0xff3030 : 0xff941a) : 0x050505)
-      : f < .34 ? 0xff302b
-      : f < .67 ? 0xff791c
-      : f < .99 ? 0xffd21f
-      : 0x050505;
+    const replacement = md.kind === 'crew' && md.hp > 0 && !!md.replacementFor;
+    // The knocked-out crew member is moved beside the seat by Unit.switchCrewStation(),
+    // so keep their destroyed black/red module visible next to the replacement.
+    if (xray) md.vis.visible = true;
+
+    let col;
+    if (pen) col = 0x050505;
+    else if (hangarStyle) {
+      // Preserve the Hangar's old X-ray colours. Only a destroyed part changes
+      // to black with a red edge; it never uses the battle destruction flash.
+      col = destroyed ? 0x050505
+        : f < .5 ? 0xff6a1a
+        : f < .99 ? 0xffb020
+        : MOD[md.kind].col;
+    } else {
+      col = destroyed
+        ? (flashing ? (flashOn ? 0xff3030 : 0xff941a) : 0x050505)
+        : f < .34 ? 0xff302b
+        : f < .67 ? 0xff791c
+        : f < .99 ? 0xffd21f
+        : 0x050505;
+    }
     md.mat.color.setHex(col);
-    md.mat.emissive.setHex(flashing ? (flashOn ? 0xff3020 : 0xff8614) : 0x000000);
-    md.mat.emissiveIntensity = flashing ? 1.45 : 0;
+    md.mat.emissive.setHex(!hangarStyle && flashing ? (flashOn ? 0xff3020 : 0xff8614) : 0x000000);
+    md.mat.emissiveIntensity = !hangarStyle && flashing ? 1.45 : 0;
     const fade = !xray && !hit && !!hits;
     md.mat.transparent = fade;
     md.mat.opacity = fade ? .35 : 1;
-    setModuleOutline(md, xray, destroyed && !flashing);
 
-    if (md.kind === 'crew' && xray && switching) {
+    const outlineVisible = pen
+      ? true
+      : hangarStyle
+        ? (destroyed || (!destroyed && f >= .99))
+        : destroyed && !flashing;
+    setModuleOutline(md, xray && outlineVisible, pen, destroyed);
+
+    if (md.kind === 'crew' && xray && (switching || replacement)) {
       if (!md.switchRing) {
         const ringMat = new THREE.MeshBasicMaterial({
           color: 0xffb020, transparent: true, opacity: .98,
@@ -1935,6 +1961,7 @@ export function paintDamage(v, hits, now = performance.now()) {
         md.switchRing.position.set(0, Math.max(.16, md.size[1] * .62), 0);
         md.vis.add(md.switchRing);
       }
+      md.switchRing.material.color.setHex(switching ? 0xffb020 : 0x54e0a5);
       md.switchRing.visible = true;
       md.switchRing.rotation.y = now * .003;
     } else if (md.switchRing) {
