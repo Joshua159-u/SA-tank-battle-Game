@@ -170,9 +170,18 @@ sc.add(group);
     this.fx.clear(); this.clearShots();
     this.unit = u;
     u.onDebris = (d) => this.fx.addDebris(d);
-    u.y = 0; if (u.air) { u.q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -(u.v.root.userData.restPitch || 0)); u.vel.set(0, 0, 0); } u.place();
+    u.x = 0; u.y = 0; u.z = 0;
+    if (u.air) {
+      u.q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -(u.v.root.userData.restPitch || 0));
+      u.vel.set(0, 0, 0);
+      if (u.air === 'plane') {
+        const cg = u.worldCgOffset();
+        u.x = cg.x; u.y = cg.y; u.z = cg.z;
+      }
+    }
+    u.place();
     const V = VEH[name];
-    this.focusY = V.plane ? 1.6 : V.heli ? 2 : (V.m.clr + V.m.H) * .8;
+    this.focusY = V.plane ? .15 : V.heli ? 2 : (V.m.clr + V.m.H) * .8;
     this.tgtDist = V.plane || V.heli ? Math.max(15, Math.max(u.v.L, u.v.W) * 2.2) : Math.max(9.5, V.m.L * 1.75);
     if (u.v.tu) { u.v.tu.rotation.y = 0; }
     setView(u.v, this.inspect && this.mode !== 'off' ? this.mode : 'normal');
