@@ -1368,8 +1368,8 @@ function startBattle(n, o = {}) {
       battle.recoveryId = (match && match.recoveryId) || createBattleRecoveryId();
       storeBattleRecovery();
     } else {
+      // Test Drive has no recovery record; keep any previous pending reward save.
       battle.recoveryId = null;
-      clearBattleRecovery();
     }
 
     mode = 'battle';
@@ -1671,7 +1671,7 @@ function toHangar() {
   }
 }
 function bank(showNotice = true) {
-  if (battle.test) { clearBattleRecovery(battle.recoveryId || null); return false; }
+  if (battle.test) return false;
   const earnedSL = Math.max(0, Math.floor(Number(battle.earnSL) || 0));
   const earnedRP = Math.max(0, Math.floor(Number(battle.earnRP) || 0));
   const recoveryId = battle.recoveryId ? String(battle.recoveryId) : null;
