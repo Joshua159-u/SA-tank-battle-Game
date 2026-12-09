@@ -2850,3 +2850,30 @@ body.mp-joining-active .mp-joining-card button {
 #mpJoiningBattle.mp-joining-battle[hidden] {
   display: none !important;
 }
+
+
+/* Explicit Guest/You readiness label in the compact 1 vs 1 controls. */
+.mp-readiness-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px 8px;
+  color: #cbd5df;
+  background: rgba(15, 23, 32, .9);
+  border: 1px solid rgba(135, 151, 166, .42);
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: .02em;
+}
+.mp-readiness-value.is-ready {
+  color: #8be79c;
+  text-shadow: 0 0 7px rgba(80, 210, 115, .28);
+}
+.mp-readiness-value.is-not-ready {
+  color: #aeb8c2;
+  text-shadow: none;
+}
