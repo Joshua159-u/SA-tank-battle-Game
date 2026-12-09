@@ -85,24 +85,24 @@ function appendHitcamProjectiles(scene, projectiles, R) {
   const entry = R.entry || new THREE.Vector3(0, 1, 0);
   const direction = R.dirL || new THREE.Vector3(0, 0, 1);
   addHitcamProjectile(scene, projectiles, entry.clone().addScaledVector(direction, -6),
-    entry, 0xffdf75, .038, 0, 1.4);
+    entry, 0xffdf75, .038, 0, .35);
   if (R.kind === 'pen' || R.kind === 'blast') {
     for (const path of (R.paths || []).slice(0, 18)) {
       const distance = path.a.distanceTo(path.b);
       if (distance < .12) continue;
       addHitcamProjectile(scene, projectiles, path.a, path.b,
         path.main ? 0xff9f43 : 0xffa51f, path.main ? .034 : .019,
-        .85, clamp(distance / 6, .75, 2.4));
+        .38, clamp(distance / 18, .14, .48));
     }
   } else if (R.kind === 'ricochet' && R.refl) {
     addHitcamProjectile(scene, projectiles, entry,
-      entry.clone().addScaledVector(R.refl, 5.5), 0xffdf75, .032, .85, 1.3);
+      entry.clone().addScaledVector(R.refl, 5.5), 0xffdf75, .032, .38, .32);
   } else if (R.kind === 'nopen') {
     if (R.refl) addHitcamProjectile(scene, projectiles, entry,
-      entry.clone().addScaledVector(R.refl, 1.6), 0xffdf75, .026, .85, 1.0);
+      entry.clone().addScaledVector(R.refl, 1.6), 0xffdf75, .026, .38, .25);
     for (const fragment of (R.frags || []).slice(0, 7)) {
       addHitcamProjectile(scene, projectiles, entry,
-        entry.clone().addScaledVector(fragment, 1.1), 0xffa51f, .018, .85, 1.2);
+        entry.clone().addScaledVector(fragment, 1.1), 0xffa51f, .018, .38, .3);
     }
   }
 }
@@ -121,7 +121,7 @@ export class Battle {
     this.RC = new THREE.Raycaster();
     this.K = {}; this.mouse = { l: 0, r: 0 }; this.ay = 0; this.cpn = .05; this.zoom = false;
     this.hc = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(40, 1.6, .05, 100), t: 99 };
-    this.hc.scene.background = null;
+    this.hc.scene.background = new THREE.Color(0x3a4e62);
     this.hc.scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 3.2), new THREE.AmbientLight(0xffffff, 1.2)); const hl = new THREE.DirectionalLight(0xffffff, 2.6); hl.position.set(4, 8, 3); this.hc.scene.add(hl); const hl2 = new THREE.DirectionalLight(0xffffff, 1.6); hl2.position.set(-5, 4, -6); this.hc.scene.add(hl2);
     const grid = new THREE.GridHelper(20, 20, 0x8fb0cc, 0x5d7890); this.hc.scene.add(grid);
     this.ov = $('ov').getContext('2d'); this.dmgCtx = $('dmg').getContext('2d'); this.miniCtx = $('mini').getContext('2d'); this.fullCtx = $('fullc').getContext('2d');
@@ -558,19 +558,15 @@ export class Battle {
     const off = this.kc.cp.clone().sub(c); this.kc.dist = off.length(); this.kc.yaw = Math.atan2(off.x, off.z); this.kc.pit = Math.asin(clamp(off.y / this.kc.dist, -1, 1));
   }
   stepKillLines() {
-    // X-ray shows module condition and the moving shell only; do not leave
-    // persistent trajectory or penetration lines on the vehicle.
-    const lines = this.kc && this.kc.lines;
-    if (lines) while (lines.children.length) {
-      const item = lines.children[0];
-      lines.remove(item);
-      item.traverse?.((part) => {
-        if (part.geometry) part.geometry.dispose();
-        if (part.material) {
-          if (Array.isArray(part.material)) part.material.forEach((material) => material.dispose());
-          else part.material.dispose();
-        }
-      });
+    const K0 = this.kc, R = K0.R, L = K0.lines; if (!L || !R) return;
+    while (L.children.length) L.remove(L.children[0]);
+    const t = K0.real, e = R.entry || new THREE.Vector3(), dL = R.dirL || new THREE.Vector3(0, 0, 1), st = e.clone().addScaledVector(dL, -6);
+    addLine(L, st, st.clone().lerp(e, Math.min(1, t / .6)), 0xfde047, 1);
+    if (t > .6) {
+      const k = Math.min(1, (t - .6) / 1.2), at = R.at || e;
+      if (R.kind === 'pen') for (const pt of R.paths) addLine(L, pt.a, pt.a.clone().lerp(pt.b, k), pt.main ? 0xff3b1a : 0xffa53a, pt.main ? 1 : .85);
+      if (R.kind === 'ricochet' && R.refl) addLine(L, at, at.clone().addScaledVector(R.refl, 7 * k), 0xfde047, 1);
+      const blink = (t * 5 | 0) % 2; this.pl.v.modules.forEach((m) => { if (R.hits.has(m.id)) m.mat.emissiveIntensity = blink ? 1.3 : .6; });
     }
   }
   endKillcam() {
@@ -1840,8 +1836,37 @@ export class Battle {
       $('hctxt').textContent = H.baseLabel + (switching.length ? ' · ' + switching.map((role) => role.toUpperCase() + ' SWITCHING').join(' / ') : '');
       if (switching.length) $('hctxt').style.color = '#ffb020';
     }
-    // Keep the X-ray clean: show the slow-moving projectile meshes and impact marker,
-    // but never draw persistent trajectory / penetration lines.
+    const L = H.rep.lines; while (L.children.length) L.remove(L.children[0]);
+    const blink = (H.t * 6 | 0) % 2, many = H.list.length > 1;
+    for (const { R, t0 } of H.list) {
+      const t = H.t - t0, e = R.entry || new THREE.Vector3(), dL = R.dirL || new THREE.Vector3(0, 0, 1);
+      const k = Math.min(1, t / (many ? .15 : .4)), st = e.clone().addScaledVector(dL, many ? -3 : -5);
+      addLine(L, st, st.clone().lerp(e, k), 0xfde047, many ? .7 : 1);
+      if (t < (many ? .15 : .4)) continue;
+      const p = Math.min(1, (t - (many ? .15 : .4)) / (many ? .4 : .8)), at = R.at || e;
+      if (R.kind === 'pen') for (const pt of R.paths) addLine(L, pt.a, pt.a.clone().lerp(pt.b, p), pt.main ? 0xff3b1a : 0xffa53a, pt.main ? 1 : .85);
+      // Explosive splash damage also gets visible internal X-ray traces.
+      if (R.kind === 'blast') for (const pt of R.paths) addLine(L, pt.a, pt.a.clone().lerp(pt.b, p), 0xffa53a, .9);
+      // how the shell bounced: a ricochet glances off along the reflected path, a non-penetration breaks up into fragments
+      if (R.kind === 'ricochet' && R.refl) addLine(L, at, at.clone().addScaledVector(R.refl, (many ? 3 : 7) * p), 0xfde047, 1);
+      if (R.kind === 'nopen') { if (R.refl) addLine(L, at, at.clone().addScaledVector(R.refl, 1.6 * p), 0xfde047, .9); if (R.frags && !many) for (const f of R.frags) addLine(L, at, at.clone().addScaledVector(f, 1.1 * p), 0xd1d5db, .8); }
+      // impact marker for every round: white = stopped by the armor, red = went through
+      const mk = new THREE.Mesh(HC_MK, R.kind === 'pen' || R.kind === 'blast' ? HC_MK_PEN : HC_MK_HIT); mk.renderOrder = 10; mk.position.copy(at); if (R.kind === 'pen') mk.position.copy(e); L.add(mk);
+    }
+    H.rep.modules.forEach((m) => { if (H.hits.has(m.id) && m.hp > 0) m.mat.emissiveIntensity = blink ? 1.0 : .5; });
+    if (H.orbit) {
+      const progress = Math.min(1, H.t / H.orbitDuration);
+      const eased = progress * progress * (3 - 2 * progress);
+      const yaw = H.orbitStartYaw + Math.PI * 2 * eased;
+      H.cam.position.set(
+        H.orbitCenter.x + Math.sin(yaw) * H.orbitRadius,
+        H.orbitCenter.y + H.orbitHeight,
+        H.orbitCenter.z + Math.cos(yaw) * H.orbitRadius
+      );
+      H.cam.lookAt(H.orbitCenter);
+    } else {
+      H.cam.lookAt(H.look);
+    }
   }
 
   // ───────────── multiplayer ─────────────
@@ -2534,7 +2559,7 @@ export class Battle {
       if (!p.air || p.air === 'heli') {
         // Keep the turret following the camera direction in both free-look and zoom.
         // Pass the view ray separately so nearby rocks cannot pull the turret sideways.
-        p.aim(this.aimPt, dt);
+        p.aim(this.aimPt, dt, null, viewRay);
       }
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
@@ -2741,11 +2766,7 @@ export class Battle {
       const x = r.left - cr.left, y = cr.bottom - r.bottom;
       this.RN.setScissorTest(true); this.RN.setScissor(x, y, r.width, r.height); this.RN.setViewport(x, y, r.width, r.height);
       this.hc.cam.aspect = r.width / r.height; this.hc.cam.updateProjectionMatrix();
-      const oldClearColor = this.RN.getClearColor(new THREE.Color()).clone();
-      const oldClearAlpha = this.RN.getClearAlpha();
-      this.RN.setClearColor(0x3a4e62, .25);
       this.RN.render(this.hc.scene, this.hc.cam);
-      this.RN.setClearColor(oldClearColor, oldClearAlpha);
       this.RN.setScissorTest(false); this.RN.setViewport(0, 0, vw, vh);
     }
     this.hud(dt, vw, vh, sniper);
