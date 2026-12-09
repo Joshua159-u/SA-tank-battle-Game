@@ -1824,7 +1824,9 @@ battle.onDeath = () => {
     battle.awaitingSpawn = false;
     $('over').style.display = 'none';
     battle.sendNetworkPacket({ type: 'battle-player-out', role: battle.networkRole, playerName: ACTIVE_ACCOUNT.displayName });
-    if (battle.networkOpponentOut || battle.networkOpponentLeft) {
+    if (battle.networkOnlyPlayers) {
+      battle.finishBattle('DEFEAT', 'You have run out of vehicles. The other player wins.');
+    } else if (battle.networkOpponentOut || battle.networkOpponentLeft) {
       battle.finishBattle('BATTLE COMPLETE', battle.networkOpponentLeft ? 'The other player left. The battle is complete.' : 'Both players have run out of vehicles.');
       multiplayer.endMatch();
     } else battle.say('OUT OF VEHICLES · WAITING FOR THE OTHER PLAYER', 5, true);
