@@ -277,7 +277,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
       return `
         <div class="mp-player-chip ${online ? 'mp-online-ring-online' : 'mp-online-ring-offline'}" title="${esc(name)} · ${esc(status)} · ${online ? 'Online' : 'Offline'}" aria-label="${esc(name)} · ${esc(status)} · ${online ? 'Online' : 'Offline'}">
           <span class="mp-player-avatar">${esc(initials(name))}</span>
-          <span class="mp-ready-dot ${ready ? 'is-ready' : 'is-waiting'}" role="img" aria-label="${ready ? 'Ready' : 'Not ready'}" title="${ready ? 'Ready' : 'Not ready'}"></span>
+          ${!isPlayerHost ? `<span class="mp-ready-dot ${ready ? 'is-ready' : 'is-waiting'}" role="img" aria-label="${ready ? 'Ready' : 'Not ready'}" title="${ready ? 'Ready' : 'Not ready'}"></span>` : ''}
           ${isPlayerHost ? '<span class="mp-player-star" aria-label="Host">★</span>' : ''}
         </div>`;
     };
