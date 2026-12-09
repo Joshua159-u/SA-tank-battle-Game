@@ -2598,8 +2598,11 @@ export class Battle {
     // is correctly lined up with the centre ray.
     if (p.alive && p.air !== 'plane' && p.v.gp) {
       p.g.updateMatrixWorld(true);
-      const barrelOrigin = p.v.gp.getWorldPosition(new THREE.Vector3());
-      const barrelQ = p.v.gp.getWorldQuaternion(new THREE.Quaternion());
+      // Use the same muzzle transform as muzzleShot(), so the green marker
+      // represents the direction that the game actually fires along.
+      const firingPoint = p.v.muzzle || p.v.gp;
+      const barrelOrigin = firingPoint.getWorldPosition(new THREE.Vector3());
+      const barrelQ = firingPoint.getWorldQuaternion(new THREE.Quaternion());
       const barrelDir = new THREE.Vector3(0, 0, 1).applyQuaternion(barrelQ).normalize();
       const cameraForward = this.cam.getWorldDirection(new THREE.Vector3()).normalize();
       const aimDepth = this.aimPt
