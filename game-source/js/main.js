@@ -17,6 +17,42 @@ const $ = (id) => document.getElementById(id);
 const body = document.body;
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
+const CURRENT_BUILD_ID = import.meta.env.VITE_APP_BUILD || 'dev';
+let gameUpdateAvailable = false;
+let updatePromptDeferred = false;
+let battleFinishedSinceLoad = false;
+
+function maybeShowGameUpdate() {
+  if (!gameUpdateAvailable || !battleFinishedSinceLoad || updatePromptDeferred) return;
+  const screen = $('updateScreen');
+  if (screen) screen.style.display = 'grid';
+}
+
+async function checkForGameUpdate() {
+  if (CURRENT_BUILD_ID === 'dev') return;
+  try {
+    const url = new URL('version.txt', document.baseURI);
+    url.searchParams.set('check', String(Date.now()));
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) return;
+    const latestBuild = (await response.text()).trim();
+    if (latestBuild && latestBuild !== CURRENT_BUILD_ID) {
+      gameUpdateAvailable = true;
+      maybeShowGameUpdate();
+    }
+  } catch (_) {
+    // Update checks are optional. A network hiccup must never interrupt a battle.
+  }
+}
+
+$('updateReload').addEventListener('click', () => location.reload());
+$('updateLater').addEventListener('click', () => {
+  updatePromptDeferred = true;
+  $('updateScreen').style.display = 'none';
+});
+setTimeout(checkForGameUpdate, 6000);
+setInterval(checkForGameUpdate, 60000);
+
 // Country flags are local SVG files so they render consistently on every device.
 const nationFlagImage = (nation, className = 'nation-flag') =>
   '<img class="' + className + '" src="' + nation.flagImage + '" alt="" aria-hidden="true" draggable="false">';
@@ -60,12 +96,75 @@ if (!GRAPHICS[graphicsQuality]) graphicsQuality = LOW_POWER_DEVICE ? 'low' : 'hi
 
 S.load(ACTIVE_ACCOUNT.gameState || {});
 setCloudProfileUserId(ACTIVE_ACCOUNT.userId, ACTIVE_ACCOUNT.id);
+
+const BATTLE_RECOVERY_KEY = 'tankBattleRecovery_v1_' + encodeURIComponent(String(ACTIVE_ACCOUNT.id || ''));
+let recoveredBattleNotice = null;
+
+function createBattleRecoveryId() {
+  return String(ACTIVE_ACCOUNT.id || 'player') + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 9);
+}
+
+function restoreInterruptedBattleProgress() {
+  let record = null;
+  try { record = JSON.parse(localStorage.getItem(BATTLE_RECOVERY_KEY) || 'null'); } catch (_) {}
+  if (!record || typeof record !== 'object' || !record.id) return;
+
+  const recoveryId = String(record.id);
+  if (S.lastBattleRecoveryId !== recoveryId) {
+    const kills = Math.max(0, Math.min(100000, Math.floor(Number(record.kills) || 0)));
+    const earnSL = Math.max(0, Math.min(1000000000, Math.floor(Number(record.earnSL) || 0)));
+    const earnRP = Math.max(0, Math.min(1000000000, Math.floor(Number(record.earnRP) || 0)));
+    if (earnSL || earnRP) {
+      const recoveryNation = VEH[record.vehicleName]?.nat || S.nat;
+      S.sl += earnSL;
+      S.xp += earnRP;
+      S.addRP(recoveryNation, earnRP);
+      S.lastBattleRecoveryId = recoveryId;
+      S.save();
+      const killText = kills + (kills === 1 ? ' tank destroyed' : ' tanks destroyed');
+      recoveredBattleNotice = {
+        title: 'Battle Progress Recovered',
+        text: 'The previous battle ended unexpectedly. Your saved progress has been restored: ' +
+          killText + ' · +' + fmt(earnSL) + ' SL · +' + fmt(earnRP) + ' RP.'
+      };
+    }
+  }
+  try { localStorage.removeItem(BATTLE_RECOVERY_KEY); } catch (_) {}
+}
+restoreInterruptedBattleProgress();
 if (!S.named && S.name === 'Commander') {
   S.name = ACTIVE_ACCOUNT.displayName;
   S.save();
 }
 const hangar = new Hangar(RN);
 const battle = new Battle(RN);
+
+function clearBattleRecovery() {
+  try { localStorage.removeItem(BATTLE_RECOVERY_KEY); } catch (_) {}
+}
+
+function storeBattleRecovery() {
+  if (!battle || !battle.active || !battle.pl || battle.test || !battle.recoveryId) return;
+  const record = {
+    id: String(battle.recoveryId),
+    vehicleName: String(battle.pl.name || ''),
+    kills: Math.max(0, Math.floor(Number(battle.kills) || 0)),
+    earnSL: Math.max(0, Math.floor(Number(battle.earnSL) || 0)),
+    earnRP: Math.max(0, Math.floor(Number(battle.earnRP) || 0)),
+    wave: Math.max(0, Math.floor(Number(battle.wave) || 0)),
+    savedAt: Date.now()
+  };
+  if (!record.kills && !record.earnSL && !record.earnRP) {
+    clearBattleRecovery();
+    return;
+  }
+  try { localStorage.setItem(BATTLE_RECOVERY_KEY, JSON.stringify(record)); } catch (_) {}
+}
+battle.onProgress = storeBattleRecovery;
+addEventListener('pagehide', storeBattleRecovery);
+addEventListener('beforeunload', storeBattleRecovery);
+addEventListener('error', storeBattleRecovery);
+addEventListener('unhandledrejection', storeBattleRecovery);
 const multiplayer = initMultiplayer({
   userId: ACTIVE_ACCOUNT.userId,
   playerName: ACTIVE_ACCOUNT.displayName,
@@ -767,7 +866,9 @@ async function confirmLeaveMultiplayerTeam(destination) {
 function startSinglePlayerBattle() {
   closeBattleModeMenu();
   activateModeSession('singlePlayer');
-  match = { preset: S.N.cur, started: false, rules: selectedBattleRules };
+  match = { preset: S.N.cur, started: false, rules: selectedBattleRules, recoveryId: createBattleRecoveryId() };
+  updatePromptDeferred = false;
+  battleFinishedSinceLoad = false;
   dead.clear();
   beginMapIntro();
 }
@@ -1232,7 +1333,16 @@ function startBattle(n, o = {}) {
       ? o.playerVehiclesRemaining
       : S.preset.slots.filter((v) => v && !dead.has(v)).length;
     const multiplayerOptions = o.multiplayer || (match && match.multiplayer) || undefined;
+    const keepBattleProgress = !!o.keepWave;
     battle.start(n, { ...o, multiplayer: multiplayerOptions, rules, playerVehiclesRemaining, camo: curCamo(n), mode: bmode });
+    if (!battle.test) {
+      if (match && (!keepBattleProgress || !match.recoveryId)) match.recoveryId = createBattleRecoveryId();
+      battle.recoveryId = (match && match.recoveryId) || createBattleRecoveryId();
+      storeBattleRecovery();
+    } else {
+      battle.recoveryId = null;
+      clearBattleRecovery();
+    }
 
     mode = 'battle';
     body.className = 'battle';
@@ -1332,6 +1442,7 @@ function enterMultiplayerBattle(payload = {}) {
   match = {
     preset: S.N.cur,
     started: true,
+    recoveryId: createBattleRecoveryId(),
     deployed: false,
     rules: 'realistic',
     mapId,
@@ -1356,6 +1467,10 @@ function enterMultiplayerBattle(payload = {}) {
       multiplayer: multiplayerOptions,
       awaitingSpawn: true
     });
+    battle.recoveryId = match.recoveryId;
+    storeBattleRecovery();
+    updatePromptDeferred = false;
+    battleFinishedSinceLoad = false;
     battle.networkLocalName = ACTIVE_ACCOUNT.displayName;
     battle.say('2 PLAYER BATTLE · HIT THE OTHER PLAYER TO DEAL DAMAGE', 2, true);
     mode = 'battle';
@@ -1508,22 +1623,35 @@ function toHangar() {
     leaveMultiplayerBattle();
     return;
   }
+  const completedBattle = !!(match && match.started && !battle.test);
   if (mode === 'battle' || mode === 'deploy') bank();
   battle.stop(); battle.clear(); match = null; dead.clear();
   mode = 'hangar'; body.className = 'hangar'; $('pause').style.display = 'none'; $('over').style.display = 'none';
   const collapsed = readInfoCollapsed();
   setInfoCollapsed(collapsed);
   display(sel || S.preset.slots.find(Boolean));
+  if (completedBattle) {
+    battleFinishedSinceLoad = true;
+    checkForGameUpdate().finally(maybeShowGameUpdate);
+    maybeShowGameUpdate();
+  }
 }
-function bank() {
-  if (battle.test || !battle.earnSL && !battle.earnRP) return;
-  const nat = VEH[battle.pl.name].nat;
-  S.sl += battle.earnSL; S.xp += battle.earnRP; S.addRP(nat, battle.earnRP); S.save();
+function bank(showNotice = true) {
+  if (battle.test) { clearBattleRecovery(); return false; }
+  const earnedSL = Math.max(0, Math.floor(Number(battle.earnSL) || 0));
+  const earnedRP = Math.max(0, Math.floor(Number(battle.earnRP) || 0));
+  if (!earnedSL && !earnedRP) { clearBattleRecovery(); return false; }
+  const nat = VEH[battle.pl.name]?.nat || S.nat;
+  S.sl += earnedSL; S.xp += earnedRP; S.addRP(nat, earnedRP);
+  if (battle.recoveryId) S.lastBattleRecoveryId = String(battle.recoveryId);
+  S.save();
   const msg = battle.networkMode
-    ? 'You earned ' + fmt(battle.earnSL) + ' SL and ' + fmt(battle.earnRP) + ' RP (' + battle.kills + ' multiplayer kills).'
-    : 'You earned ' + fmt(battle.earnSL) + ' SL and ' + fmt(battle.earnRP) + ' RP (' + battle.kills + ' kills, wave ' + battle.wave + ').';
+    ? 'You earned ' + fmt(earnedSL) + ' SL and ' + fmt(earnedRP) + ' RP (' + battle.kills + ' multiplayer kills).'
+    : 'You earned ' + fmt(earnedSL) + ' SL and ' + fmt(earnedRP) + ' RP (' + battle.kills + ' kills, wave ' + battle.wave + ').';
   battle.earnSL = 0; battle.earnRP = 0;
-  setTimeout(() => flash({ title: 'Battle results', text: msg }), 50);
+  clearBattleRecovery();
+  if (showNotice) setTimeout(() => flash({ title: 'Battle results', text: msg }), 50);
+  return true;
 }
 
 // ───────────── loop ─────────────
@@ -1552,6 +1680,8 @@ function loop(t) {
     if (mode === 'battle' || mode === 'deploy') {
       const wasMultiplayer = !!battle.networkMode;
       const detail = String(error && error.message ? error.message : error).slice(0, 240);
+      // Commit any confirmed kills/captures before recovering from the error.
+      try { bank(false); } catch (saveError) { console.warn('Could not commit battle rewards after the error:', saveError); }
       if (wasMultiplayer) {
         try { battle.sendNetworkPacket({ type: 'battle-end', reason: 'A game error stopped the battle.' }); } catch (_) {}
       }
@@ -1570,8 +1700,19 @@ function loop(t) {
       });
     }
   }
+  releaseBootScreen();
   music(mode !== 'battle' && !Sound.muted);
   requestAnimationFrame(loop);
+}
+
+let bootScreenReleased = false;
+function releaseBootScreen() {
+  if (bootScreenReleased) return;
+  bootScreenReleased = true;
+  const overlay = $('bootLoading');
+  if (!overlay) return;
+  overlay.classList.add('is-hidden');
+  setTimeout(() => overlay.remove(), 550);
 }
 
 // first run
@@ -1579,6 +1720,7 @@ display(S.preset.slots.find(Boolean) || S.N.owned[0]);
 setInfoCollapsed(readInfoCollapsed());
 requestAnimationFrame(loop);
 if (!S.named) setTimeout(askName, 300);
+if (recoveredBattleNotice) setTimeout(() => flash(recoveredBattleNotice), 2200);
 
 // ───────────── sound settings (top-left menu and the pause screen) ─────────────
 function sndUi() {
