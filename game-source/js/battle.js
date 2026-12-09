@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { VEH, NATIONS, SHELL, MOD, isAir } from './data.js';
 import { Unit, wrapA, AIR_SCALE, HELI_SCALE } from './vehicle.js';
-import { buildWorld, mapImage, hf, sky, ARENA, AIR, DEPOT, MAP_NAME, SPAWNS, ENEMY_SPAWNS, setMap, mapFor, MAP_ID, MAP_SKY, MAP_FOG, onRunway, onRunwayAt, runway, enemyRunway } from './terrain.js';
+import { buildWorld, mapImage, hf, sky, ARENA, AIR, MAP_NAME, SPAWNS, ENEMY_SPAWNS, setMap, mapFor, MAP_ID, MAP_SKY, MAP_FOG, onRunway, onRunwayAt, runway, enemyRunway } from './terrain.js';
 import { traceArmor, resolveHit, blast } from './damage.js';
 import { buildVehicle, setView, paintDamage } from './models.js';
 import { drawDamage, drawMini, drawFull } from './hud.js';
@@ -687,12 +687,41 @@ export class Battle {
     this.repT = 0;
   }
   repairRate(unit) {
-    const atDepot = !unit.air && Math.hypot(unit.x - DEPOT.x, unit.z - DEPOT.z) < DEPOT.r;
     const direction = this.playerTeam === 1 ? -1 : 1;
     const onFriendlyPoint = !unit.air && this.caps.some((c) =>
       c.own === direction && Math.hypot(unit.x - c.x, unit.z - c.z) < c.r
     );
-    return atDepot || airService(unit) ? 3 : onFriendlyPoint ? 2 : 1;
+    return airService(unit) ? 3 : onFriendlyPoint ? 2 : 1;
+  }
+  friendlyCapturePoint(unit) {
+    if (!unit || !unit.alive) return null;
+    if (unit.air && (unit.y - hf(unit.x, unit.z) >= 5 || Math.abs(unit.spd) >= 3)) return null;
+    const owner = unit.team === 1 ? -1 : 1;
+    return this.caps.find((c) => c.own === owner && Math.hypot(unit.x - c.x, unit.z - c.z) < c.r) || null;
+  }
+  resupplyAtCapturePoints(dt) {
+    for (const unit of this.units || []) {
+      if (!unit || !unit.alive || unit.networkPlayer || unit.networkAI) continue;
+      const point = this.friendlyCapturePoint(unit);
+      if (!point) {
+        unit.capAmmoResupplyT = 0;
+        continue;
+      }
+      unit.capAmmoResupplyT = (unit.capAmmoResupplyT || 0) + dt;
+      if (unit.capAmmoResupplyT < 1.5) continue;
+      unit.capAmmoResupplyT = 0;
+      let supplied = 0;
+      const refill = (stock) => {
+        if (!stock || !Number.isFinite(stock.c) || !Number.isFinite(stock.max) || stock.c >= stock.max) return;
+        const amount = Math.min(stock.max - stock.c, Math.max(1, Math.ceil(stock.max / 4)));
+        stock.c += amount;
+        supplied += amount;
+      };
+      for (const stock of unit.ammo) refill(stock);
+      refill(unit.mg);
+      refill(unit.sec);
+      if (supplied && unit.spec.gun.mag) unit.mag = unit.spec.gun.mag;
+    }
   }
   // Capture points: stand inside to take them (8 s). Enemies inside push it back the other way.
   stepCaps(dt) {
@@ -1372,6 +1401,13 @@ export class Battle {
     const targets = this.units.filter((u) => u !== e && !u.networkAI && u.alive && (u.team || 0) !== (e.team || 0) && !u.air);
     targets.sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z));
     if (!targets.length) {
+      if (e.needsRepair()) {
+        A.rep = (A.rep || 0) + dt;
+        if (Math.abs(e.spd) > 1.2) A.rep = 0;
+        else if (A.rep >= 8) { e.repairStep(); A.rep = 0; }
+        return { thr: 0, steer: 0, brake: true };
+      }
+      A.rep = 0;
       // Keep opening bots active while the opposite side's queued vehicles are
       // still being built. They advance toward the opposing deployment lane.
       const point = A.spawnTarget || (e.team === this.playerTeam ? this.enemySpawnPoint : this.friendlySpawnPoint) || this.playerSpawnPoint;
@@ -1399,6 +1435,16 @@ export class Battle {
     } else {
       A.lastSeenT = Math.max(0, (A.lastSeenT || 0) - dt);
     }
+
+    const mobilityDamaged = !e.canDrive()
+      || e.v.modules.some((m) => (m.kind === 'track' || m.kind === 'wheel') && m.hp <= 0);
+    if (e.needsRepair() && (!visible || mobilityDamaged)) {
+      A.rep = (A.rep || 0) + dt;
+      if (Math.abs(e.spd) > 1.2) A.rep = 0;
+      else if (A.rep >= 8) { e.repairStep(); A.rep = 0; }
+      return { thr: 0, steer: 0, brake: true };
+    }
+    A.rep = 0;
 
     const spawn = A.spawnTarget || this.playerSpawnPoint || { x: -126, z: 0 };
     let targetX = visible ? p.x : (A.lastSeenT > 0 ? A.lastSeen.x : spawn.x);
@@ -1510,12 +1556,6 @@ export class Battle {
     }
     if (A.back > 0) { A.back -= dt; thr = -.65; inp.steer = -inp.steer || 1; }
     inp.thr = thr;
-
-    if (e.needsRepair() && (!e.canDrive() || e.v.modules.some((m) => (m.kind === 'track' || m.kind === 'wheel') && m.hp <= 0))) {
-      A.rep += dt;
-      if (Math.abs(e.spd) < 1) inp.thr = 0;
-      if (A.rep > 14) { e.repairStep(); A.rep = 0; }
-    } else A.rep = 0;
 
     A.offT -= dt;
     if (A.offT <= 0) {
@@ -2654,8 +2694,7 @@ export class Battle {
       if (!u.alive && Math.random() < dt * 4) this.fx.puff(new THREE.Vector3(u.x + (Math.random() - .5), u.y + 1.6, u.z), 0x2b2b2b, 4, 2.5, 3.5);
     }
     // repair / resupply / extinguish
-    const atDepot = !p.air && Math.hypot(p.x - DEPOT.x, p.z - DEPOT.z) < DEPOT.r;
-    // Aircraft service: a plane stopped on the runway, or a helicopter landed on the runway or the repair pad,
+    // Aircraft service: a plane stopped on the runway, or a helicopter landed on the runway,
     // is repaired, patched up and rearmed by the ground crew.
     if (p.alive && airService(p)) {
       this.svcT = (this.svcT || 0) + dt;
@@ -2676,6 +2715,7 @@ export class Battle {
         if (aiAircraft.spec.gun.mag) aiAircraft.mag = aiAircraft.spec.gun.mag;
       }
     }
+    this.resupplyAtCapturePoints(dt);
     if (this.ext > 0) { this.ext -= dt; if (this.ext <= 0) { p.fire = 0; this.say('Fire extinguished'); } }
     if (this.repairing && p.air && !airService(p)) {
       this.repairing = false; this.repairStartHold = null; this.resetRepairPlan(); this.fHold = null;
@@ -3008,7 +3048,10 @@ export class Battle {
       if (this.repairing) st.push('<span class="ok">🔧 Repairing</span>');
       else if (p.needsRepair() && p.alive && p.air && !airService(p)) st.push('<span>Land at your own airfield to repair</span>');
       else if (p.needsRepair() && p.alive) st.push('<span>F – repair</span>');
-      if (atDepotTxt(p)) st.push('<span class="ok">At repair point: resupplying</span>');
+      const resupplyPoint = this.friendlyCapturePoint(p);
+      const needsAmmo = p.ammo.some((a) => a.c < a.max)
+        || (p.mg && p.mg.c < p.mg.max) || (p.sec && p.sec.c < p.sec.max);
+      if (resupplyPoint && needsAmmo) st.push('<span class="ok">⚑ ' + resupplyPoint.name + ' · ammo resupply</span>');
       if (p.alive && airService(p)) st.push('<span class="ok">🛬 Airfield: repairing & rearming' + (p.air === 'plane' ? ' · throttle up (W) and pull up to take off' : '') + '</span>');
       else if (p.air === 'plane' && p.landed) st.push('<span class="ok">On the runway · slow down to repair and rearm</span>');
       else if (p.air === 'plane' && p.alive && onRunway(p.x, p.z, 120) && p.y - hf(p.x, p.z) < 60) st.push(p.gearDown ? '<span class="ok">Landing: throttle down (S), keep the wings level and descend gently</span>' : '<span class="bad">Lower the landing gear (G) to land</span>');
@@ -3100,4 +3143,3 @@ const airService = (p) => {
   if (!homeRunway || !onRunwayAt(p.x, p.z, homeRunway, 4) || p.spd >= 3) return false;
   return p.air === 'plane' ? p.landed : p.air === 'heli' && p.y - hf(p.x, p.z) < 2.5;
 };
-const atDepotTxt = (p) => !p.air && Math.hypot(p.x - DEPOT.x, p.z - DEPOT.z) < DEPOT.r && Math.abs(p.spd) < 2;
