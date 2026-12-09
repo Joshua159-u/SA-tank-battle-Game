@@ -697,28 +697,30 @@ export class Battle {
     });
     cvs.addEventListener('pointermove', (e) => {
       if (!this.active || this.deploySelectionOpen || this.awaitingSpawn) return;
-      if (this.kc && this.kc.cp) {
-        if (document.pointerLockElement === cvs || e.buttons) {
-          const K0 = this.kc;
-          K0.yaw -= (e.movementX || 0) * .005;
-          K0.pit = clamp(K0.pit + (e.movementY || 0) * .004, .08, 1.45);
-        }
+      // Only pointer-lock movement controls any battle camera.
+      // Moving or dragging the ordinary visible cursor must not rotate the view.
+      if (document.pointerLockElement !== cvs) {
+        this.lastPointerPosition = null;
         return;
       }
-      let dx = e.movementX || 0, dy = e.movementY || 0;
-      if (document.pointerLockElement !== cvs) {
-        const previous = this.lastPointerPosition;
-        this.lastPointerPosition = { x: e.clientX, y: e.clientY };
-        if (!previous) return;
-        dx = e.clientX - previous.x;
-        dy = e.clientY - previous.y;
-      } else {
-        this.lastPointerPosition = null;
+      if (this.kc && this.kc.cp) {
+        const K0 = this.kc;
+        K0.yaw -= (e.movementX || 0) * .005;
+        K0.pit = clamp(K0.pit + (e.movementY || 0) * .004, .08, 1.45);
+        return;
       }
+      this.lastPointerPosition = null;
+      const dx = e.movementX || 0, dy = e.movementY || 0;
       const scale = this.zoom ? .0009 : .0028;
-      this.ay -= dx * scale;
+      // Keep horizontal sight rotation within a clean -180° to +180° range.
+      this.ay = wrapA(this.ay - dx * scale);
       const plane = this.pl && this.pl.air === 'plane';
-      this.cpn = clamp(this.cpn - dy * scale, plane ? -1.4 : -.45, plane ? 1.4 : .75);
+      const verticalLimit = Math.PI / 2 - .02;
+      this.cpn = clamp(
+        this.cpn - dy * scale,
+        plane ? -1.4 : -verticalLimit,
+        plane ? 1.4 : verticalLimit
+      );
     });
     addEventListener('wheel', (e) => {
       if (!this.active) return;
@@ -2575,23 +2577,26 @@ export class Battle {
       o.fillStyle = '#fff'; o.fillRect(cx - 1, cy - 1, 2, 2);
     }
 
-    // Green marker is a point-blank reference: keep the camera's elevation and
-    // use the turret's current horizontal direction. This removes range-based
-    // ballistic elevation from this HUD marker without changing aiming or shots.
-    if (p.alive && p.air !== 'plane' && p.v.muzzle && p.v.tu) {
+    // Green marker follows the actual barrel axis, not the camera's elevation.
+    // A lightly filtered screen position prevents visible jumps when the sight
+    // ray changes between nearby terrain and vehicle surfaces.
+    if (p.alive && p.air !== 'plane' && p.v.muzzle && p.v.gp) {
       p.g.updateMatrixWorld(true);
       const muzzlePos = p.v.muzzle.getWorldPosition(new THREE.Vector3());
-      const cameraDir = this.cam.getWorldDirection(new THREE.Vector3()).normalize();
-      const turretQ = p.v.tu.getWorldQuaternion(new THREE.Quaternion());
-      const turretDir = new THREE.Vector3(0, 0, 1).applyQuaternion(turretQ);
-      const cameraYaw = Math.atan2(cameraDir.x, cameraDir.z);
-      const turretYaw = Math.atan2(turretDir.x, turretDir.z);
-      const yawDelta = wrapA(turretYaw - cameraYaw);
-      const pointBlankDir = cameraDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yawDelta).normalize();
-      const markerWorld = muzzlePos.addScaledVector(pointBlankDir, 120);
+      const barrelQ = p.v.gp.getWorldQuaternion(new THREE.Quaternion());
+      const barrelDir = new THREE.Vector3(0, 0, 1).applyQuaternion(barrelQ).normalize();
+      const markerWorld = muzzlePos.clone().addScaledVector(barrelDir, 120);
       const marker = proj(markerWorld);
-      if (marker && Number.isFinite(marker[0]) && Number.isFinite(marker[1])) {
-        const markerX = marker[0], markerY = marker[1];
+      const markerInFront = markerWorld.clone().sub(this.cam.position)
+        .dot(this.cam.getWorldDirection(new THREE.Vector3())) > 0;
+      if (marker && markerInFront && Number.isFinite(marker[0]) && Number.isFinite(marker[1])) {
+        if (!this.greenAimMarker) this.greenAimMarker = { x: marker[0], y: marker[1] };
+        else {
+          const smooth = 1 - Math.exp(-dt * 24);
+          this.greenAimMarker.x += (marker[0] - this.greenAimMarker.x) * smooth;
+          this.greenAimMarker.y += (marker[1] - this.greenAimMarker.y) * smooth;
+        }
+        const markerX = this.greenAimMarker.x, markerY = this.greenAimMarker.y;
         o.strokeStyle = p.rl > 0 ? 'rgba(255,190,60,.9)' : 'rgba(120,255,140,.95)';
         o.lineWidth = 2;
         o.beginPath();
