@@ -377,21 +377,34 @@ export class Unit {
     const dd = Math.hypot(dx, dz), dh = pt.y - turretOrigin.y;
     let want = Math.atan2(dx, dz);
     const playerMechanicalAim = this.isPlayer && !this.air;
-    if (playerMechanicalAim && this.v.gp) {
-      // The gun pivot is offset from the turret centre and moves around it as the turret turns.
-      // Iterate the yaw solution so the actual barrel pivot points at the sight target.
-      for (let i = 0; i < 6; i++) {
-        this.v.tu.rotation.y = want - this.hd;
+    let playerRootInverse = null;
+    const playerAimObject = this.v.muzzle || this.v.gp;
+    if (playerMechanicalAim && playerAimObject && this.v.gp) {
+      // Solve from the exact muzzle used by muzzleShot(), in the vehicle's local frame.
+      // This accounts for turret offset and hull pitch/roll without a guessed pixel trim.
+      playerRootInverse = this.g.getWorldQuaternion(new THREE.Quaternion()).invert();
+      const minPitch = G.dep[0] * Math.PI / 180;
+      const maxPitch = G.dep[1] * Math.PI / 180;
+      let candidateYaw = this.ty, candidatePitch = this.gpit;
+      for (let i = 0; i < 8; i++) {
+        this.v.tu.rotation.y = candidateYaw - this.hd;
+        this.v.gp.rotation.x = -candidatePitch;
         this.g.updateMatrixWorld(true);
-        const pivot = this.v.gp.getWorldPosition(new THREE.Vector3());
-        const pivotYaw = Math.atan2(pt.x - pivot.x, pt.z - pivot.z);
-        // Tiny horizontal trim only: front/left had a slight left offset,
-        // while right/back had the opposite offset. Keep pitch and follow speed unchanged.
-        const relativeYaw = wrapA(pivotYaw - this.hd);
-        const horizontalTrim = (0.2 * Math.PI / 180)
-          * Math.cos(relativeYaw - Math.PI / 4) * Math.SQRT2;
-        want = wrapA(pivotYaw + horizontalTrim);
+        const muzzlePosition = playerAimObject.getWorldPosition(new THREE.Vector3());
+        const localDirection = pt.clone().sub(muzzlePosition).applyQuaternion(playerRootInverse);
+        const horizontalDistance = Math.hypot(localDirection.x, localDirection.z);
+        candidateYaw = wrapA(this.hd + Math.atan2(localDirection.x, localDirection.z));
+        candidatePitch = clamp(
+          Math.atan2(localDirection.y, horizontalDistance),
+          minPitch,
+          maxPitch
+        );
       }
+      want = candidateYaw;
+      // Restore the live mechanical angles; only the target angles above are provisional.
+      this.v.tu.rotation.y = this.ty - this.hd;
+      this.v.gp.rotation.x = -this.gpit;
+      this.g.updateMatrixWorld(true);
     }
     const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
     // Keep AI traverse unchanged. The local player's horizontal and vertical
@@ -439,10 +452,18 @@ export class Unit {
       this.g.updateMatrixWorld(true);
     }
     const pitchOrigin = new THREE.Vector3();
-    if (playerMechanicalAim && this.v.gp) this.v.gp.getWorldPosition(pitchOrigin);
-    else pitchOrigin.copy(turretOrigin);
-    const pitchDx = pt.x - pitchOrigin.x, pitchDz = pt.z - pitchOrigin.z;
-    const pitchDd = Math.hypot(pitchDx, pitchDz), pitchDh = pt.y - pitchOrigin.y;
+    let pitchDd, pitchDh;
+    if (playerMechanicalAim && playerAimObject && playerRootInverse) {
+      playerAimObject.getWorldPosition(pitchOrigin);
+      const localDirection = pt.clone().sub(pitchOrigin).applyQuaternion(playerRootInverse);
+      pitchDd = Math.hypot(localDirection.x, localDirection.z);
+      pitchDh = localDirection.y;
+    } else {
+      pitchOrigin.copy(turretOrigin);
+      const pitchDx = pt.x - pitchOrigin.x, pitchDz = pt.z - pitchOrigin.z;
+      pitchDd = Math.hypot(pitchDx, pitchDz);
+      pitchDh = pt.y - pitchOrigin.y;
+    }
     const am = this.curAmmo() || { t: 'MG' }, vel = SHELL[am.t].v;
     if (this.air === 'heli') {
       // Helicopter guns aim in the airframe's own frame, so body pitch and roll are taken into account.
@@ -467,7 +488,11 @@ export class Unit {
     const rel = this.ty - this.hd;
     const hp = this.air ? 0 : (-this.g.rotation.x) * Math.cos(rel) + this.g.rotation.z * Math.sin(rel);
     const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
-    const local = clamp(p - hp, G.hi ? .5 : Math.max(lo, this.minPitch(rel)), hi);
+    const local = clamp(
+      playerMechanicalAim ? p : p - hp,
+      G.hi ? .5 : Math.max(lo, this.minPitch(rel)),
+      hi
+    );
     if (playerMechanicalAim) {
       const pitchMotion = stepMechanicalAxis(
         local - this.gpit,
