@@ -2779,6 +2779,56 @@ body.mp-joining-active .mp-joining-card button {
   font-weight: 800;
 }
 .mp-joining-card button:hover { filter: brightness(1.15); }
+.mp-joining-action {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: min(100%, 270px);
+  margin: 17px auto 14px;
+}
+.mp-joining-action[hidden] { display: none !important; }
+.mp-joining-action > button {
+  width: 100%;
+  min-height: 50px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+.mp-joining-action > .mp-ready-btn {
+  color: #f2ffe9;
+  background: linear-gradient(#4c8f44, #285526);
+  border: 1px solid #90cf7f;
+}
+.mp-joining-action > .mp-ready-btn.is-ready {
+  background: linear-gradient(#315e32, #1d3c25);
+}
+.mp-joining-action > .mp-to-battle {
+  color: #fff;
+  background: linear-gradient(#d43a2a, #8f1a10);
+  border: 1px solid #e7b04a;
+}
+.mp-joining-ready-state,
+.mp-joining-guest-status {
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.mp-joining-ready-state.is-ready,
+.mp-joining-guest-status .is-ready { color: #8be79c; }
+.mp-joining-ready-state.is-not-ready,
+.mp-joining-guest-status .is-not-ready { color: #aeb8c2; }
+.mp-joining-guest-status {
+  padding: 7px 9px;
+  color: #cbd5df;
+  background: rgba(15, 23, 32, .9);
+  border: 1px solid rgba(135, 151, 166, .42);
+  border-radius: 3px;
+}
 @keyframes mp-joining-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .mp-joining-spinner { animation-duration: 2.5s; }
