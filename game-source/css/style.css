@@ -320,7 +320,7 @@ body.airbattle #bcaps { display: none; }
 #dmg { position: fixed; left: 12px; bottom: 12px; border: 1px solid rgba(255,255,255,.15); }
 #hitcam { position: fixed; right: 12px; top: 12px; z-index: 35; width: 300px; display: none; background: transparent; border: 1px solid #c79b3b; pointer-events: none; }
 .hch { background: #141d26e6; display: flex; justify-content: space-between; padding: 4px 8px; font-size: 11px; color: #fde68a; border-bottom: 1px solid rgba(255,255,255,.1); }
-#hcview { width: 100%; height: 165px; }
+#hcview { width: 100%; height: 165px; background: rgba(58,78,98,.25); }
 #hctxt { background: #141d26e6; padding: 5px 8px; font-size: 12px; font-weight: 600; min-height: 26px; }
 #fullmap { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); pointer-events: none; }
 #fullc { width: min(96vh, 96vw); height: min(96vh, 96vw); border: 2px solid rgba(255,255,255,.4); }
