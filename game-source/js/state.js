@@ -44,7 +44,7 @@ export const S = {
     }
   },
   save() {
-    const profile = { name: this.name, named: this.named, sl: this.sl, ge: this.ge, xp: this.xp, nat: this.nat, nations: this.nations };
+    const profile = { name: this.name, named: this.named, sl: this.sl, ge: this.ge, xp: this.xp, nat: this.nat, nations: this.nations, lastBattleRecoveryId: this.lastBattleRecoveryId || null };
     try { localStorage.setItem(KEY, JSON.stringify(profile)); } catch (_) {}
     queueCloudProfileSave(this.name, profile);
   },
