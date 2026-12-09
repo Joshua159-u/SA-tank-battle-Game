@@ -85,24 +85,24 @@ function appendHitcamProjectiles(scene, projectiles, R) {
   const entry = R.entry || new THREE.Vector3(0, 1, 0);
   const direction = R.dirL || new THREE.Vector3(0, 0, 1);
   addHitcamProjectile(scene, projectiles, entry.clone().addScaledVector(direction, -6),
-    entry, 0xffdf75, .038, 0, .35);
+    entry, 0xffdf75, .038, 0, 1.25);
   if (R.kind === 'pen' || R.kind === 'blast') {
     for (const path of (R.paths || []).slice(0, 18)) {
       const distance = path.a.distanceTo(path.b);
       if (distance < .12) continue;
       addHitcamProjectile(scene, projectiles, path.a, path.b,
         path.main ? 0xff9f43 : 0xffa51f, path.main ? .034 : .019,
-        .38, clamp(distance / 18, .14, .48));
+        .8, clamp(distance / 6, .75, 2.25));
     }
   } else if (R.kind === 'ricochet' && R.refl) {
     addHitcamProjectile(scene, projectiles, entry,
-      entry.clone().addScaledVector(R.refl, 5.5), 0xffdf75, .032, .38, .32);
+      entry.clone().addScaledVector(R.refl, 5.5), 0xffdf75, .032, .8, 1.2);
   } else if (R.kind === 'nopen') {
     if (R.refl) addHitcamProjectile(scene, projectiles, entry,
-      entry.clone().addScaledVector(R.refl, 1.6), 0xffdf75, .026, .38, .25);
+      entry.clone().addScaledVector(R.refl, 1.6), 0xffdf75, .026, .8, 1.0);
     for (const fragment of (R.frags || []).slice(0, 7)) {
       addHitcamProjectile(scene, projectiles, entry,
-        entry.clone().addScaledVector(fragment, 1.1), 0xffa51f, .018, .38, .3);
+        entry.clone().addScaledVector(fragment, 1.1), 0xffa51f, .018, .8, 1.1);
     }
   }
 }
@@ -121,7 +121,7 @@ export class Battle {
     this.RC = new THREE.Raycaster();
     this.K = {}; this.mouse = { l: 0, r: 0 }; this.ay = 0; this.cpn = .05; this.zoom = false;
     this.hc = { scene: new THREE.Scene(), cam: new THREE.PerspectiveCamera(40, 1.6, .05, 100), t: 99 };
-    this.hc.scene.background = new THREE.Color(0x3a4e62);
+    this.hc.scene.background = null;
     this.hc.scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 3.2), new THREE.AmbientLight(0xffffff, 1.2)); const hl = new THREE.DirectionalLight(0xffffff, 2.6); hl.position.set(4, 8, 3); this.hc.scene.add(hl); const hl2 = new THREE.DirectionalLight(0xffffff, 1.6); hl2.position.set(-5, 4, -6); this.hc.scene.add(hl2);
     const grid = new THREE.GridHelper(20, 20, 0x8fb0cc, 0x5d7890); this.hc.scene.add(grid);
     this.ov = $('ov').getContext('2d'); this.dmgCtx = $('dmg').getContext('2d'); this.miniCtx = $('mini').getContext('2d'); this.fullCtx = $('fullc').getContext('2d');
@@ -558,16 +558,8 @@ export class Battle {
     const off = this.kc.cp.clone().sub(c); this.kc.dist = off.length(); this.kc.yaw = Math.atan2(off.x, off.z); this.kc.pit = Math.asin(clamp(off.y / this.kc.dist, -1, 1));
   }
   stepKillLines() {
-    const K0 = this.kc, R = K0.R, L = K0.lines; if (!L || !R) return;
-    while (L.children.length) L.remove(L.children[0]);
-    const t = K0.real, e = R.entry || new THREE.Vector3(), dL = R.dirL || new THREE.Vector3(0, 0, 1), st = e.clone().addScaledVector(dL, -6);
-    addLine(L, st, st.clone().lerp(e, Math.min(1, t / .6)), 0xfde047, 1);
-    if (t > .6) {
-      const k = Math.min(1, (t - .6) / 1.2), at = R.at || e;
-      if (R.kind === 'pen') for (const pt of R.paths) addLine(L, pt.a, pt.a.clone().lerp(pt.b, k), pt.main ? 0xff3b1a : 0xffa53a, pt.main ? 1 : .85);
-      if (R.kind === 'ricochet' && R.refl) addLine(L, at, at.clone().addScaledVector(R.refl, 7 * k), 0xfde047, 1);
-      const blink = (t * 5 | 0) % 2; this.pl.v.modules.forEach((m) => { if (R.hits.has(m.id)) m.mat.emissiveIntensity = blink ? 1.3 : .6; });
-    }
+    // In-game X-ray has moving projectile models, not trajectory/penetration lines.
+    if (this.kc && this.kc.R) paintDamage(this.pl.v, this.kc.R.hits);
   }
   endKillcam() {
     if (!this.kc || this.over) return;
@@ -1689,6 +1681,7 @@ export class Battle {
         continue;
       }
       u.onDebris = (d) => this.fx.addDebris(d);
+      for (const md of u.v.modules) if (md.hp <= 0) md.destroyFlashUntil = 0;
       const wasAlive = u.alive, R = blast(u, p, s.a);
       if (R) { if (u.networkAI) this.sendNetworkAIDamage(u, R); this.report(s, u, R, wasAlive); }
     }
@@ -1701,6 +1694,8 @@ export class Battle {
       return;
     }
     u.onDebris = (d) => this.fx.addDebris(d);
+    // Each new shell ends previous destruction flashes; newly destroyed parts may flash.
+    for (const md of u.v.modules) if (md.hp <= 0) md.destroyFlashUntil = 0;
     const wasAlive = u.alive, R = resolveHit(u, h, dir, s.a, s.dist, s.from);
     const T = SHELL[s.a.t];
     sHit(R.kind, this.dl(h.point), !T.small, u === this.pl, { ammo: s.a.t, source: s.from && s.from.name, weapon: s.a.n });
@@ -1751,7 +1746,7 @@ export class Battle {
     R.frags = R.kind === 'nopen' && R.refl ? Array.from({ length: 7 }, () => R.refl.clone().add(new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(1.1)).normalize()) : null;
     if (stack && H.rep && H.u === u && H.t < H.end - .5 && !H.still) {
       H.list.push({ R, t0: H.t }); if (H.list.length > 40) H.list.shift();
-      H.rep.modules.forEach((m, i) => { const src = u.v.modules[i]; if (src) m.hp = src.hp; });
+      H.rep.modules.forEach((m, i) => { const src = u.v.modules[i]; if (src) { m.hp = src.hp; m.destroyFlashUntil = src.destroyFlashUntil || 0; } });
       H.rep.crewSwitchingRoles = new Set(u.getCrewSwitchingRoles());
       for (const id of R.hits) H.hits.add(id);
       paintDamage(H.rep, H.hits);
@@ -1771,7 +1766,7 @@ export class Battle {
     }
     H.projectiles = [];
     const rep = buildVehicle(u.name, 0);
-    rep.modules.forEach((m, i) => { const src = u.v.modules[i]; if (src) m.hp = src.hp; });
+    rep.modules.forEach((m, i) => { const src = u.v.modules[i]; if (src) { m.hp = src.hp; m.destroyFlashUntil = src.destroyFlashUntil || 0; } });
     rep.wheels.forEach((w, i) => { if (u.v.wheels[i]) w.g.visible = u.v.wheels[i].g.visible; });
     rep.tracks.forEach((t, i) => { if (u.v.tracks[i]) t.mesh.visible = u.v.tracks[i].mesh.visible; });
     if (rep.tu && u.v.tu) rep.tu.rotation.y = u.v.tu.rotation.y;
@@ -1836,24 +1831,7 @@ export class Battle {
       $('hctxt').textContent = H.baseLabel + (switching.length ? ' · ' + switching.map((role) => role.toUpperCase() + ' SWITCHING').join(' / ') : '');
       if (switching.length) $('hctxt').style.color = '#ffb020';
     }
-    const L = H.rep.lines; while (L.children.length) L.remove(L.children[0]);
-    const blink = (H.t * 6 | 0) % 2, many = H.list.length > 1;
-    for (const { R, t0 } of H.list) {
-      const t = H.t - t0, e = R.entry || new THREE.Vector3(), dL = R.dirL || new THREE.Vector3(0, 0, 1);
-      const k = Math.min(1, t / (many ? .15 : .4)), st = e.clone().addScaledVector(dL, many ? -3 : -5);
-      addLine(L, st, st.clone().lerp(e, k), 0xfde047, many ? .7 : 1);
-      if (t < (many ? .15 : .4)) continue;
-      const p = Math.min(1, (t - (many ? .15 : .4)) / (many ? .4 : .8)), at = R.at || e;
-      if (R.kind === 'pen') for (const pt of R.paths) addLine(L, pt.a, pt.a.clone().lerp(pt.b, p), pt.main ? 0xff3b1a : 0xffa53a, pt.main ? 1 : .85);
-      // Explosive splash damage also gets visible internal X-ray traces.
-      if (R.kind === 'blast') for (const pt of R.paths) addLine(L, pt.a, pt.a.clone().lerp(pt.b, p), 0xffa53a, .9);
-      // how the shell bounced: a ricochet glances off along the reflected path, a non-penetration breaks up into fragments
-      if (R.kind === 'ricochet' && R.refl) addLine(L, at, at.clone().addScaledVector(R.refl, (many ? 3 : 7) * p), 0xfde047, 1);
-      if (R.kind === 'nopen') { if (R.refl) addLine(L, at, at.clone().addScaledVector(R.refl, 1.6 * p), 0xfde047, .9); if (R.frags && !many) for (const f of R.frags) addLine(L, at, at.clone().addScaledVector(f, 1.1 * p), 0xd1d5db, .8); }
-      // impact marker for every round: white = stopped by the armor, red = went through
-      const mk = new THREE.Mesh(HC_MK, R.kind === 'pen' || R.kind === 'blast' ? HC_MK_PEN : HC_MK_HIT); mk.renderOrder = 10; mk.position.copy(at); if (R.kind === 'pen') mk.position.copy(e); L.add(mk);
-    }
-    H.rep.modules.forEach((m) => { if (H.hits.has(m.id) && m.hp > 0) m.mat.emissiveIntensity = blink ? 1.0 : .5; });
+    // No lingering bullet/penetration lines; paintDamage controls module states.
     if (H.orbit) {
       const progress = Math.min(1, H.t / H.orbitDuration);
       const eased = progress * progress * (3 - 2 * progress);
@@ -2550,16 +2528,14 @@ export class Battle {
       this.cam.fov += (62 - this.cam.fov) * Math.min(1, dt * 10);
     }
     this.cam.aspect = vw / vh; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
-    // Derive one exact centre-screen ray from the finished camera transform.
-    // Both the displayed impact point and the turret use this same direction.
-    const viewRay = this.cam.getWorldDirection(new THREE.Vector3()).normalize();
-    const ah = this.rayWorld(this.cam.position.clone(), viewRay, 800, p);
+    // Keep the sight anchored to the mouse-controlled camera direction.
+    // This is the original centre calibration; no target tracking is involved.
+    const ah = this.rayWorld(this.cam.position.clone(), cf, 800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
       if (!p.air || p.air === 'heli') {
-        // Keep the turret following the camera direction in both free-look and zoom.
-        // Pass the view ray separately so nearby rocks cannot pull the turret sideways.
-        p.aim(this.aimPt, dt, null, viewRay);
+        // The turret follows only the player's manually controlled camera direction.
+        p.aim(this.aimPt, dt, null, cf);
       }
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
@@ -2766,7 +2742,11 @@ export class Battle {
       const x = r.left - cr.left, y = cr.bottom - r.bottom;
       this.RN.setScissorTest(true); this.RN.setScissor(x, y, r.width, r.height); this.RN.setViewport(x, y, r.width, r.height);
       this.hc.cam.aspect = r.width / r.height; this.hc.cam.updateProjectionMatrix();
+      const oldClearColor = this.RN.getClearColor(new THREE.Color()).clone();
+      const oldClearAlpha = this.RN.getClearAlpha();
+      this.RN.setClearColor(0x3a4e62, .25);
       this.RN.render(this.hc.scene, this.hc.cam);
+      this.RN.setClearColor(oldClearColor, oldClearAlpha);
       this.RN.setScissorTest(false); this.RN.setViewport(0, 0, vw, vh);
     }
     this.hud(dt, vw, vh, sniper);
@@ -2907,7 +2887,9 @@ export class Battle {
       p.g.updateMatrixWorld(true);
       // Use the same muzzle transform as muzzleShot(), so the green marker
       // represents the direction that the game actually fires along.
-      const firingPoint = p.v.muzzle || p.v.gp;
+      // Use the barrel pivot for the calibrated sight marker; the muzzle sits
+      // farther forward and introduces extra third-person parallax on screen.
+      const firingPoint = p.v.gp;
       const barrelOrigin = firingPoint.getWorldPosition(new THREE.Vector3());
       const barrelQ = firingPoint.getWorldQuaternion(new THREE.Quaternion());
       const barrelDir = new THREE.Vector3(0, 0, 1).applyQuaternion(barrelQ).normalize();
