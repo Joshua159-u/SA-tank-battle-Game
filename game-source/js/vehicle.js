@@ -372,10 +372,11 @@ export class Unit {
     if (!this.alive || this.air === 'plane') return;
     const S = this.spec, G = S.gun;
     this.g.updateMatrixWorld(true);
-    // Aim player-controlled ground guns from the actual muzzle, where the shot begins.
-    // AI and aircraft retain their existing turret-origin calculations.
+    // Use the gun pivot: the barrel's rotation axis passes through this point.
+    // Measuring from the muzzle tip adds a small range-dependent parallax error.
+    // Keep AI and aircraft on their existing turret-origin calculation.
     const aimOrigin = new THREE.Vector3();
-    if (this.isPlayer && !this.air && this.v.muzzle) this.v.muzzle.getWorldPosition(aimOrigin);
+    if (this.isPlayer && !this.air && this.v.gp) this.v.gp.getWorldPosition(aimOrigin);
     else this.v.tu.getWorldPosition(aimOrigin);
     const dx = pt.x - aimOrigin.x, dz = pt.z - aimOrigin.z;
     const dd = Math.hypot(dx, dz), dh = pt.y - aimOrigin.y;
