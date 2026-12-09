@@ -79,6 +79,7 @@ export class Battle {
     this.ov = $('ov').getContext('2d'); this.dmgCtx = $('dmg').getContext('2d'); this.miniCtx = $('mini').getContext('2d'); this.fullCtx = $('fullc').getContext('2d');
     this.active = false;
     this.networkMode = false;
+    this.battleModeId = '';
     this.deploySelectionOpen = false;
     this.awaitingSpawn = false;
     this.networkRole = 'host';
@@ -134,6 +135,7 @@ export class Battle {
   start(name, o = {}) {
     const mp = o.multiplayer && typeof o.multiplayer === 'object' ? o.multiplayer : null;
     this.networkMode = !!mp;
+    this.battleModeId = String(o.battleModeId || mp?.battleModeId || '').slice(0, 64);
     this.networkRole = mp?.role === 'guest' ? 'guest' : 'host';
     this.networkOnlyPlayers = this.networkMode && mp?.onlyPlayers === true;
     this.networkAIControl = this.networkMode && this.networkRole === 'host' && !this.networkOnlyPlayers;
@@ -2585,12 +2587,26 @@ export class Battle {
       o.fillStyle = friendly ? '#60c8ff' : '#ef4444'; o.beginPath();
       if (friendly) o.fillRect(s[0] - 4, s[1] - 4, 8, 8);
       else { o.moveTo(s[0], s[1] + 6); o.lineTo(s[0] - 5, s[1]); o.lineTo(s[0], s[1] - 6); o.lineTo(s[0] + 5, s[1]); o.fill(); }
-      // Aircraft pilots need to identify ground vehicles from the air as well.
-      const labelRange = u.air ? AIR * 2.2 : p.air === 'plane' ? 900 : 260;
-      if (d < labelRange) {
-        const distanceLabel = u.air ? (d / 1000).toFixed(2) + ' km' : Math.round(d) + ' m';
-        o.font = '600 11px system-ui'; o.textAlign = 'center'; o.fillStyle = friendly ? 'rgba(180,230,255,.95)' : 'rgba(255,200,200,.9)';
-        o.fillText(u.name + ' · ' + distanceLabel, s[0], s[1] - 10);
+      // Hide ordinary vehicle labels for every enemy type. Only the real
+      // opponent receives a two-line label in Online · 1 vs 1 Arcade.
+      if (this.networkMode && this.networkOnlyPlayers &&
+          this.battleModeId === 'online-1v1-arcade' &&
+          u.networkPlayer && !u.networkAI) {
+        const playerLabel = String(u.displayName || this.networkOpponentName || 'Player').slice(0, 30);
+        o.save();
+        o.textAlign = 'center';
+        o.lineJoin = 'round';
+        o.lineWidth = 3;
+        o.strokeStyle = 'rgba(0,0,0,.88)';
+        o.fillStyle = '#ffffff';
+        o.font = '800 12px system-ui';
+        o.strokeText(playerLabel, s[0], s[1] - 24);
+        o.fillText(playerLabel, s[0], s[1] - 24);
+        o.font = '600 11px system-ui';
+        o.fillStyle = '#e8edf2';
+        o.strokeText(u.name, s[0], s[1] - 10);
+        o.fillText(u.name, s[0], s[1] - 10);
+        o.restore();
       }
     }
     // crosshair
@@ -2792,7 +2808,7 @@ export class Battle {
         return '<span class="cp' + (owner > 0 ? ' us' : owner < 0 ? ' them' : '') + '" title="' + c.name + '">' + c.id + (c.prog > 0 && c.prog < 1 ? '<i style="width:' + Math.round(c.prog * 100) + '%"></i>' : '') + '</span>';
       }).join('');
       if (this.networkMode && this.networkOnlyPlayers) {
-        $('bscore').textContent = MAP_NAME + ' · ONLINE 1 VS 1 · TWO REAL PLAYERS · NO AI';
+        $('bscore').textContent = MAP_NAME + ' · ONLINE 1 VS 1 ' + (this.battleModeId === 'online-1v1-realistic' ? 'REALISTIC' : 'ARCADE') + ' · TWO REAL PLAYERS · NO AI';
       } else if (this.networkMode) {
         const hostBots = this.aiBots[0] || [], guestBots = this.aiBots[1] || [];
         const hostSummary = this.networkTeamSummary && this.networkTeamSummary[0];
@@ -2818,7 +2834,8 @@ export class Battle {
         const friendly = this.teamNationLabel(this.playerTeam || 0), enemy = this.teamNationLabel(1 - (this.playerTeam || 0));
         const friendlyLeft = Math.max(0, this.friendlyBotVehiclesTotal - this.friendlyBotVehiclesLost) + (this.playerVehiclesRemaining || 1), enemyLeft = Math.max(0, this.enemyTanksTotal - this.enemyTanksLost);
         const friendlyBotsLeft = (this.aiBots[this.playerTeam || 0] || []).filter((bot) => !bot.eliminated).length, enemyBotsLeft = (this.aiBots[1 - (this.playerTeam || 0)] || []).filter((bot) => !bot.eliminated).length;
-        $('bscore').textContent = MAP_NAME + ' · GROUND REALISTIC · ' + friendly + ' ' + Math.ceil(this.teamTickets[0]) + ' tickets / ' + friendlyBotsLeft + ' bots · ' + friendlyLeft + ' vehicles — ' + enemy + ' ' + Math.ceil(this.teamTickets[1]) + ' tickets / ' + enemyBotsLeft + ' bots · ' + enemyLeft + ' vehicles';
+        const groundModeLabel = this.battleModeId === 'ground-arcade' ? 'GROUND ARCADE' : 'GROUND REALISTIC';
+        $('bscore').textContent = MAP_NAME + ' · ' + groundModeLabel + ' · ' + friendly + ' ' + Math.ceil(this.teamTickets[0]) + ' tickets / ' + friendlyBotsLeft + ' bots · ' + friendlyLeft + ' vehicles — ' + enemy + ' ' + Math.ceil(this.teamTickets[1]) + ' tickets / ' + enemyBotsLeft + ' bots · ' + enemyLeft + ' vehicles';
       } else {
         $('bscore').textContent = MAP_NAME + ' · Wave ' + this.wave + ' · Enemies ' + this.units.filter((u) => u.team === 1 && u.alive).length + ' · Kills ' + this.kills + (this.test ? ' · TEST DRIVE' : ' · +' + fmtInt(this.earnSL) + ' SL · +' + fmtInt(this.earnRP) + ' RP');
       }
