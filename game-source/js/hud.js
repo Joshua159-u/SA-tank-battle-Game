@@ -48,18 +48,19 @@ export function drawDamage(ctx, unit, flash) {
     if (m.kind === 'crew') {
       m.hb.getWorldPosition(P).applyMatrix4(inv); const [x, y] = tx(P);
       const switching = f <= 0 && typeof unit.isCrewSwitching === 'function' && unit.isCrewSwitching(m.role);
+      const switched = f > 0 && !!m.replacementFor;
       const radius = Math.max(4, .26 * s);
       ctx.fillStyle = fl ? '#fff' : f <= 0 ? '#111' : f < .99 ? '#ffb020' : '#55a8e8';
       ctx.beginPath(); ctx.arc(x, y, radius, 0, 6.3); ctx.fill();
-      ctx.strokeStyle = switching ? '#ffb020' : f <= 0 ? '#ff3030' : '#0b1220';
-      ctx.lineWidth = switching ? 2.5 : 1.5; ctx.stroke();
-      if (switching) {
-        const progress = (performance.now() % 900) / 900;
-        ctx.beginPath(); ctx.strokeStyle = '#ffb020'; ctx.lineWidth = 2.5;
+      ctx.strokeStyle = switching ? '#ffb020' : switched ? '#54e0a5' : f <= 0 ? '#ff3030' : '#0b1220';
+      ctx.lineWidth = switching || switched ? 2.5 : 1.5; ctx.stroke();
+      if (switching || switched) {
+        const progress = switched ? 1 : (performance.now() % 900) / 900;
+        ctx.beginPath(); ctx.strokeStyle = switched ? '#54e0a5' : '#ffb020'; ctx.lineWidth = 2.5;
         ctx.arc(x, y, radius + 3, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
         ctx.stroke();
-        ctx.font = '700 8px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffca65';
-        ctx.fillText('SWITCH', x + radius + 4, y + 3);
+        ctx.font = '700 8px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = switched ? '#a7f3d0' : '#ffca65';
+        ctx.fillText(switched ? 'SWITCHED' : 'SWITCH', x + radius + 4, y + 3);
       }
       continue;
     }
