@@ -5,7 +5,7 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
 }[ch]));
 const initials = (value) => String(value || 'P').trim().split(/\s+/).slice(0, 2).map((part) => part[0] || '').join('').toUpperCase() || 'P';
 
-export function initMultiplayer({ userId, playerName, createStartPayload, onStartMatch, onMatchMessage, onLeaveMatch, onLeaveTeamForBattle } = {}) {
+export function initMultiplayer({ userId, playerName, createStartPayload, getSelectedBattleMode, onStartMatch, onMatchMessage, onLeaveMatch, onLeaveTeamForBattle } = {}) {
   if (!userId) return;
   const root = document.createElement('div');
   root.id = 'mpRoot';
@@ -489,6 +489,16 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
       if (action === 'start-match') {
         if (!lobby || lobby.host_user_id !== userId) {
           throw new Error('Only the Host can start this battle.');
+        }
+        const selectedMode = typeof getSelectedBattleMode === 'function' ? getSelectedBattleMode() : 'online-1v1';
+        // A team match is specifically Online 1 vs 1. Other selected battle modes
+        // leave the lobby cleanly and start as a normal single-player battle.
+        if (selectedMode !== 'online-1v1') {
+          if (typeof onLeaveTeamForBattle === 'function') {
+            await onLeaveTeamForBattle();
+            return;
+          }
+          throw new Error('Choose Online · 1 vs 1 to start a team battle.');
         }
         if (lobby.status !== 'ready' || lobby.guest_ready !== true) {
           if (typeof onLeaveTeamForBattle === 'function') {

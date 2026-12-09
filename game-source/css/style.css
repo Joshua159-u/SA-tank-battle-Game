@@ -2562,3 +2562,90 @@ body.mp-freeplay .mp-freeplay-footer {
 .update-actions #updateLater { border-color: #52615b; background: linear-gradient(#34423f,#1c2928); color: #dce3da; }
 .update-card small { display: block; margin-top: 20px; color: #87948b; font-size: 10px; line-height: 1.5; }
 @media(max-width:520px) { .boot-card,.update-card { padding: 22px 16px; } #bootLoading { padding: 14px; background-position: center, center; } .update-actions { flex-direction: column; } .update-actions button { width: 100%; } }
+
+
+/* Battle category stays directly below To Battle; detailed battle modes sit to its right. */
+#battleTypeWrap {
+  position: fixed;
+  left: calc(50% + 134px);
+  top: 2px;
+  width: 220px;
+  z-index: 104;
+  display: flex;
+  flex-direction: column;
+}
+#battleTypePicker {
+  width: 100%;
+  min-height: 42px;
+  padding: 6px 9px;
+  color: #e8edf2;
+  background: linear-gradient(#273746, #17232e);
+  border: 1px solid rgba(231,176,74,.65);
+  border-radius: 2px;
+  font-size: 10px;
+  line-height: 1.15;
+  letter-spacing: .06em;
+  text-align: center;
+}
+#battleTypePicker:hover:not(:disabled) {
+  color: #ffe08a;
+  background: linear-gradient(#354b5c, #1d2d3a);
+}
+#battleTypePicker:disabled {
+  opacity: .65;
+  cursor: not-allowed;
+}
+.battle-type-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: #18222b;
+  border: 1px solid rgba(231,176,74,.65);
+  box-shadow: 0 5px 18px rgba(0,0,0,.55);
+  z-index: 110;
+}
+.battle-type-menu[hidden] { display: none; }
+.battle-type-menu button {
+  width: 100%;
+  padding: 9px 10px;
+  color: #e5e7eb;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  font-size: 11px;
+  cursor: pointer;
+}
+.battle-type-menu button:hover:not(:disabled),
+.battle-type-menu button[aria-checked="true"] {
+  color: #ffe08a;
+  background: #344656;
+}
+.battle-type-menu button:disabled {
+  color: #8593a0;
+  cursor: not-allowed;
+  opacity: .65;
+}
+/* The Guest Ready marker is on the left; the Host star remains top-right. */
+.mp-ready-dot {
+  left: -2px;
+  right: auto;
+}
+@media (max-width: 700px) {
+  #battleTypeWrap {
+    left: auto;
+    right: 8px;
+    width: 180px;
+  }
+}
+@media (max-width: 540px) {
+  #toBattle, #modePicker { width: 175px; }
+  #battleTypeWrap { width: 155px; right: 6px; }
+  #battleTypePicker { font-size: 9px; padding: 5px 6px; }
+  .battle-type-menu button { padding: 8px 6px; font-size: 10px; }
+}

@@ -197,6 +197,7 @@ addEventListener('unhandledrejection', storeBattleRecovery);
 const multiplayer = initMultiplayer({
   userId: ACTIVE_ACCOUNT.userId,
   playerName: ACTIVE_ACCOUNT.displayName,
+  getSelectedBattleMode: () => selectedBattleMode,
   createStartPayload: () => {
     const vehicleName = multiplayerVehicleForActivePreset() || firstMultiplayerVehicle() || 'Vehicle';
     // Choose a fresh ground map when the Host starts each multiplayer match.
@@ -470,44 +471,111 @@ function display(n) {
 }
 function renderAll() { renderTop(); renderInfo(); renderSlots(); renderPresetBar(); renderRight(); if (treeOpen) renderTree(); }
 
-let selectedBattleRules = S.preset.cat === 'air' ? 'wave' : 'realistic';
+let selectedBattleDomain = S.preset.cat === 'air' ? 'air' : 'ground';
+let selectedBattleRules = selectedBattleDomain === 'air' ? 'wave' : 'realistic';
+let selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-realistic';
+
+function battleModeOptions() {
+  if (selectedBattleDomain === 'air') return [
+    { id: 'air-arcade', label: 'Air Arcade Battles' },
+    { id: 'air-realistic', label: 'Air Realistic Battles · Coming Later', disabled: true }
+  ];
+  return [
+    { id: 'ground-realistic', label: 'Ground Realistic Battles' },
+    { id: 'ground-wave', label: 'Wave Mode' },
+    { id: 'online-1v1', label: 'Online · 1 vs 1' },
+    { id: 'online-pvp', label: 'Online · Players vs Players · Coming Later', disabled: true }
+  ];
+}
 function closeBattleModeMenu() {
   const menu = $('battleModeMenu');
   if (menu) menu.hidden = true;
   const picker = $('modePicker');
   if (picker) picker.setAttribute('aria-expanded', 'false');
+  const typeMenu = $('battleTypeMenu');
+  if (typeMenu) typeMenu.hidden = true;
+  const typePicker = $('battleTypePicker');
+  if (typePicker) typePicker.setAttribute('aria-expanded', 'false');
+}
+function renderBattleSelectors() {
+  $('modePicker').textContent = selectedBattleDomain.toUpperCase() + ' ▾';
+  $('battleModeMenu').querySelectorAll('[data-domain]').forEach((option) => {
+    option.setAttribute('aria-checked', option.dataset.domain === selectedBattleDomain ? 'true' : 'false');
+  });
+  const options = battleModeOptions();
+  const selected = options.find((option) => option.id === selectedBattleMode) || options[0];
+  $('battleTypePicker').textContent = selected.label.toUpperCase() + ' ▾';
+  $('battleTypeMenu').innerHTML = options.map((option) =>
+    '<button type="button" role="menuitemradio" data-battle-mode="' + option.id + '"' +
+      (option.disabled ? ' disabled aria-disabled="true"' : '') +
+      ' aria-checked="' + (option.id === selectedBattleMode ? 'true' : 'false') + '">' +
+      option.label + '</button>'
+  ).join('');
+  $('battleTypePicker').disabled = selectedBattleDomain === 'naval';
+}
+function selectBattleDomain(domain) {
+  if (domain !== 'ground' && domain !== 'air') return;
+  selectedBattleDomain = domain;
+  selectedBattleMode = domain === 'air' ? 'air-arcade' : 'ground-realistic';
+  selectedBattleRules = domain === 'air' ? 'wave' : 'realistic';
+  const presetCategory = domain === 'air' ? 'air' : 'army';
+  const presetIndex = S.N.presets.findIndex((preset) => preset.cat === presetCategory);
+  if (presetIndex < 0) {
+    flash({ title: 'Preset unavailable', text: 'Create an ' + (domain === 'air' ? 'Aviation' : 'Army') + ' preset before entering this battle type.' });
+    selectedBattleDomain = S.preset.cat === 'air' ? 'air' : 'ground';
+    selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-realistic';
+    selectedBattleRules = selectedBattleDomain === 'air' ? 'wave' : 'realistic';
+    renderTop();
+    return;
+  }
+  S.N.cur = presetIndex;
+  S.save();
+  catView = presetCategory;
+  closeBattleModeMenu();
+  const firstVehicle = S.preset.slots.find(Boolean);
+  if (firstVehicle) display(firstVehicle);
+  else renderAll();
 }
 function renderTop() {
   $('pname').textContent = '- ' + S.name + ' -'; $('lvl').textContent = S.level();
   $('sl').textContent = fmt(S.sl);
   const N = S.N; $('rpTop').textContent = fmt(N.free || 0);
   const p = S.preset;
-  const aviationPreset = p.cat === 'air';
-  $('modePicker').textContent = selectedBattleRules === 'wave'
-    ? (aviationPreset ? 'AIR REALISTIC BATTLES ▾' : 'WAVE MODE ▾')
-    : 'GROUND REALISTIC BATTLES ▾';
-  // The air preset's aircraft-versus-aircraft mode uses the existing air battle rules.
-  $('modePicker').style.display = 'block';
-  $('battleModeMenu').querySelectorAll('[data-mode]').forEach((option) => {
-    if (option.dataset.mode === 'realistic') {
-      option.textContent = aviationPreset ? 'Ground Realistic Battles · Aircraft support' : 'Ground Realistic Battles · Teams';
-    } else if (option.dataset.mode === 'wave') {
-      option.textContent = aviationPreset ? 'Air Realistic Battles · Aircraft only' : 'Wave Mode · Co-op';
-    }
-    option.setAttribute('aria-checked', option.dataset.mode === selectedBattleRules ? 'true' : 'false');
-  });
-  $('toBattle').disabled = !p.slots.some(Boolean);
+  renderBattleSelectors();
+  $('toBattle').disabled = !p.slots.some(Boolean) || selectedBattleDomain === 'naval';
   $('nats').innerHTML = NATIONS.map((n) => '<button data-n="' + n.id + '" class="' + (n.id === S.nat ? 'on' : '') + '">' + nationFlagImage(n) + ' ' + n.name + '</button>').join('');
 }
-$('battleModeMenu').querySelectorAll('[data-mode]').forEach((option) => {
-  option.onclick = () => {
-    selectedBattleRules = option.dataset.mode;
-    closeBattleModeMenu();
-    renderTop();
-  };
+$('modePicker').onclick = () => {
+  const menu = $('battleModeMenu');
+  const opening = menu.hidden;
+  closeBattleModeMenu();
+  if (opening) {
+    menu.hidden = false;
+    $('modePicker').setAttribute('aria-expanded', 'true');
+  }
+};
+$('battleModeMenu').querySelectorAll('[data-domain]').forEach((option) => {
+  option.onclick = () => selectBattleDomain(option.dataset.domain);
 });
+$('battleTypePicker').onclick = () => {
+  const menu = $('battleTypeMenu');
+  const opening = menu.hidden;
+  closeBattleModeMenu();
+  if (opening) {
+    menu.hidden = false;
+    $('battleTypePicker').setAttribute('aria-expanded', 'true');
+  }
+};
+$('battleTypeMenu').onclick = (event) => {
+  const option = event.target.closest('[data-battle-mode]');
+  if (!option || option.disabled) return;
+  selectedBattleMode = option.dataset.battleMode;
+  selectedBattleRules = selectedBattleMode === 'ground-wave' || selectedBattleMode === 'air-arcade' ? 'wave' : 'realistic';
+  closeBattleModeMenu();
+  renderTop();
+};
 addEventListener('pointerdown', (e) => {
-  if (!e.target.closest('#battleWrap')) closeBattleModeMenu();
+  if (!e.target.closest('#battleWrap') && !e.target.closest('#battleTypeWrap')) closeBattleModeMenu();
 });
 function armorStr(a) { return a.slice(0, 3).join(' / ') + ' mm'; }
 function renderInfo() {
@@ -674,7 +742,9 @@ $('cats').onclick = (e) => {
   const i = S.N.presets.findIndex((p) => p.cat === catView);
   if (catView && i >= 0) { S.N.cur = i; S.save(); }
   const activeCategory = catView || S.preset.cat;
-  selectedBattleRules = activeCategory === 'air' ? 'wave' : 'realistic';
+  selectedBattleDomain = activeCategory === 'air' ? 'air' : 'ground';
+  selectedBattleRules = selectedBattleDomain === 'air' ? 'wave' : 'realistic';
+  selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-realistic';
   treeCat = catView || treeCat;
   closeBattleModeMenu();
   renderAll();
@@ -682,7 +752,9 @@ $('cats').onclick = (e) => {
 $('presets').onclick = (e) => {
   const b = e.target.closest('[data-p]'); if (!b) return;
   S.N.cur = +b.dataset.p; S.save(); assign = false;
-  selectedBattleRules = S.preset.cat === 'air' ? 'wave' : 'realistic';
+  selectedBattleDomain = S.preset.cat === 'air' ? 'air' : 'ground';
+  selectedBattleRules = selectedBattleDomain === 'air' ? 'wave' : 'realistic';
+  selectedBattleMode = selectedBattleDomain === 'air' ? 'air-arcade' : 'ground-realistic';
   closeBattleModeMenu();
   const f = S.preset.slots.find(Boolean); if (f) display(f); else renderAll();
 };
@@ -896,7 +968,7 @@ async function confirmLeaveMultiplayerTeam(destination) {
 function startSinglePlayerBattle() {
   closeBattleModeMenu();
   activateModeSession('singlePlayer');
-  match = { preset: S.N.cur, started: false, rules: selectedBattleRules, recoveryId: createBattleRecoveryId() };
+  match = { preset: S.N.cur, started: false, domain: selectedBattleDomain, rules: selectedBattleRules, recoveryId: createBattleRecoveryId() };
   updatePromptDeferred = false;
   battleFinishedSinceLoad = false;
   dead.clear();
@@ -910,6 +982,12 @@ async function leaveTeamAndStartBattle() {
 }
 
 $('toBattle').onclick = async () => {
+  if (selectedBattleMode === 'online-1v1') {
+    if (!multiplayer.getLobbyState()) {
+      flash({ title: 'Team required', text: 'Invite a friend and create a team before starting Online · 1 vs 1.' });
+    }
+    return;
+  }
   if (!(await confirmLeaveMultiplayerTeam('enter battle'))) return;
   startSinglePlayerBattle();
 };
@@ -1348,9 +1426,9 @@ $('dGo').onclick = () => {
 const battleMode = (n, test) => {
   if (!VEH[n].plane) return 'ground';
   if (test) return 'air';
-  // In Ground Realistic, aircraft are player vehicles in the ground battle,
-  // not a reason to switch the whole match into Air/Wave mode.
-  return match && match.rules === 'realistic' ? 'ground' : 'air';
+  // The top-level Ground / Air selector now controls the battle domain independently
+  // from the selected ruleset (Realistic or Waves).
+  return match && match.domain === 'air' ? 'air' : 'ground';
 };
 function startBattle(n, o = {}) {
   // Only switch the UI into Battle after Battle.start has successfully created
