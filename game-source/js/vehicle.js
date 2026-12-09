@@ -142,6 +142,7 @@ export class Unit {
   damageModule(md, dmg, R) {
     if (md.hp <= 0) { R && R.hits.add(md.id); return; }
     md.hp = Math.max(0, md.hp - dmg); R && R.hits.add(md.id);
+    if (md.hp <= 0) md.destroyFlashUntil = performance.now() + 900;
     if (md.hp > 0) { R && R.events.push(md.nm + ' damaged'); return; }
     if (md.kind === 'crew') { this.deadT[md.role] = this.time; R && R.events.push(md.nm + ' knocked out'); return; }
     R && R.events.push(md.nm + ' destroyed');
