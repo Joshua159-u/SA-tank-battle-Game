@@ -271,12 +271,15 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     const guestStatus = guestReady ? 'Ready' : (invitePending ? 'Invitation pending' : 'Not ready');
 
     const guestUserId = lobby.guest_user_id || lobby.invited_user_id || lobby.guest_id || friends.find((friend) => friend.player_name === guestName)?.user_id;
-    const playerChip = (name, playerUserId, isPlayerHost, status, fallbackOnline = false) => `
-      <div class="mp-player-chip" title="${esc(name)} · ${esc(status)} · ${playerUserId ? (isOnline(playerUserId) ? 'Online' : 'Offline') : (fallbackOnline ? 'Online' : 'Offline')}" aria-label="${esc(name)} · ${esc(status)}">
-        <span class="mp-player-avatar">${esc(initials(name))}</span>
-        ${presenceDot(playerUserId, fallbackOnline)}
-        ${isPlayerHost ? '<span class="mp-player-star" aria-label="Host">★</span>' : ''}
-      </div>`;
+    const playerChip = (name, playerUserId, isPlayerHost, status, fallbackOnline = false) => {
+      const ready = isPlayerHost || status === 'Ready';
+      return `
+        <div class="mp-player-chip ${ready ? 'mp-ready-ring-ready' : 'mp-ready-ring-waiting'}" title="${esc(name)} · ${esc(status)} · ${playerUserId ? (isOnline(playerUserId) ? 'Online' : 'Offline') : (fallbackOnline ? 'Online' : 'Offline')}" aria-label="${esc(name)} · ${esc(status)}">
+          <span class="mp-player-avatar">${esc(initials(name))}</span>
+          ${presenceDot(playerUserId, fallbackOnline)}
+          ${isPlayerHost ? '<span class="mp-player-star" aria-label="Host">★</span>' : ''}
+        </div>`;
+    };
 
     const inviteAccepted = lobby.status !== 'invited';
     // The Host appears in the squad as soon as the invitation is sent.
