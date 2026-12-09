@@ -2561,14 +2561,16 @@ export class Battle {
       this.cam.fov += (62 - this.cam.fov) * Math.min(1, dt * 10);
     }
     this.cam.aspect = vw / vh; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
-    // Keep the sight anchored to the mouse-controlled camera direction.
-    // This is the original centre calibration; no target tracking is involved.
-    const ah = this.rayWorld(this.cam.position.clone(), cf, 800, p);
+    // Use the camera's actual world-space forward ray for both the sight point
+    // and player turret control. This keeps the visible reticle and gun control
+    // on the exact same screen-centre direction.
+    const sightDirection = this.cam.getWorldDirection(new THREE.Vector3()).normalize();
+    const ah = this.rayWorld(this.cam.position.clone(), sightDirection, 800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
       if (!p.air || p.air === 'heli') {
         // The turret follows only the player's manually controlled camera direction.
-        p.aim(this.aimPt, dt, null, cf);
+        p.aim(this.aimPt, dt, null, sightDirection);
       }
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
@@ -2919,11 +2921,9 @@ export class Battle {
     // is correctly lined up with the centre ray.
     if (p.alive && p.air !== 'plane' && p.v.gp) {
       p.g.updateMatrixWorld(true);
-      // Use the same muzzle transform as muzzleShot(), so the green marker
-      // represents the direction that the game actually fires along.
-      // Use the barrel pivot for the calibrated sight marker; the muzzle sits
-      // farther forward and introduces extra third-person parallax on screen.
-      const firingPoint = p.v.gp;
+      // Read the same muzzle object used by muzzleShot(), so this marker
+      // tracks the actual in-game firing origin and direction.
+      const firingPoint = p.v.muzzle || p.v.gp;
       const barrelOrigin = firingPoint.getWorldPosition(new THREE.Vector3());
       const barrelQ = firingPoint.getWorldQuaternion(new THREE.Quaternion());
       const barrelDir = new THREE.Vector3(0, 0, 1).applyQuaternion(barrelQ).normalize();
@@ -2933,7 +2933,7 @@ export class Battle {
         : 120;
       const originDepth = barrelOrigin.clone().sub(this.cam.position).dot(cameraForward);
       const alongView = barrelDir.dot(cameraForward);
-      const markerDistance = Math.abs(alongView) > 0.02
+      const markerDistance = alongView > 0.02
         ? (aimDepth - originDepth) / alongView
         : 120;
       const markerWorld = Number.isFinite(markerDistance) && markerDistance > 0
@@ -2943,13 +2943,8 @@ export class Battle {
       const markerInFront = markerWorld.clone().sub(this.cam.position)
         .dot(cameraForward) > 0;
       if (marker && markerInFront && Number.isFinite(marker[0]) && Number.isFinite(marker[1])) {
-        if (!this.greenAimMarker) this.greenAimMarker = { x: marker[0], y: marker[1] };
-        else {
-          const smooth = 1 - Math.exp(-dt * 24);
-          this.greenAimMarker.x += (marker[0] - this.greenAimMarker.x) * smooth;
-          this.greenAimMarker.y += (marker[1] - this.greenAimMarker.y) * smooth;
-        }
-        const markerX = this.greenAimMarker.x, markerY = this.greenAimMarker.y;
+        // Draw the marker at the current barrel direction without smoothing lag.
+        const markerX = marker[0], markerY = marker[1];
         o.strokeStyle = p.rl > 0 ? 'rgba(255,190,60,.9)' : 'rgba(120,255,140,.95)';
         o.lineWidth = 2;
         o.beginPath();
