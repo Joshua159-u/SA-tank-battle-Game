@@ -58,6 +58,54 @@ const KC_GHOST = new THREE.MeshStandardMaterial({ color: 0x5fd36a, transparent: 
 const KC_EDGE = new THREE.LineBasicMaterial({ color: 0x7dff8a, transparent: true, opacity: .8 });
 
 const HC_MK = new THREE.SphereGeometry(.07, 8, 6), HC_MK_HIT = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false }), HC_MK_PEN = new THREE.MeshBasicMaterial({ color: 0xff4a2a, depthTest: false });
+function makeHitcamProjectile(color, radius = .034, length = .48) {
+  const group = new THREE.Group();
+  const material = new THREE.MeshBasicMaterial({ color, depthTest: false });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length * .68, 8).rotateX(Math.PI / 2), material);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(radius * 1.08, length * .32, 8).rotateX(Math.PI / 2), material);
+  nose.position.z = length * .5;
+  group.add(body, nose);
+  group.userData.projectileMaterial = material;
+  return group;
+}
+function disposeHitcamProjectile(group) {
+  group.traverse((part) => { if (part.isMesh) part.geometry?.dispose(); });
+  group.userData.projectileMaterial?.dispose();
+}
+function addHitcamProjectile(scene, projectiles, from, to, color, radius, delay, duration) {
+  if (!from || !to || from.distanceToSquared(to) < .015) return;
+  const mesh = makeHitcamProjectile(color, radius);
+  const direction = to.clone().sub(from);
+  mesh.position.copy(from);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction.normalize());
+  scene.add(mesh);
+  projectiles.push({ mesh, from: from.clone(), to: to.clone(), delay, duration, elapsed: 0, done: false });
+}
+function appendHitcamProjectiles(scene, projectiles, R) {
+  const entry = R.entry || new THREE.Vector3(0, 1, 0);
+  const direction = R.dirL || new THREE.Vector3(0, 0, 1);
+  addHitcamProjectile(scene, projectiles, entry.clone().addScaledVector(direction, -6),
+    entry, 0xffdf75, .038, 0, .35);
+  if (R.kind === 'pen' || R.kind === 'blast') {
+    for (const path of (R.paths || []).slice(0, 18)) {
+      const distance = path.a.distanceTo(path.b);
+      if (distance < .12) continue;
+      addHitcamProjectile(scene, projectiles, path.a, path.b,
+        path.main ? 0xff9f43 : 0xffa51f, path.main ? .034 : .019,
+        .38, clamp(distance / 18, .14, .48));
+    }
+  } else if (R.kind === 'ricochet' && R.refl) {
+    addHitcamProjectile(scene, projectiles, entry,
+      entry.clone().addScaledVector(R.refl, 5.5), 0xffdf75, .032, .38, .32);
+  } else if (R.kind === 'nopen') {
+    if (R.refl) addHitcamProjectile(scene, projectiles, entry,
+      entry.clone().addScaledVector(R.refl, 1.6), 0xffdf75, .026, .38, .25);
+    for (const fragment of (R.frags || []).slice(0, 7)) {
+      addHitcamProjectile(scene, projectiles, entry,
+        entry.clone().addScaledVector(fragment, 1.1), 0xffa51f, .018, .38, .3);
+    }
+  }
+}
 export class Battle {
   constructor(renderer) {
     this.RN = renderer;
@@ -1704,36 +1752,90 @@ export class Battle {
     if (stack && H.rep && H.u === u && H.t < H.end - .5 && !H.still) {
       H.list.push({ R, t0: H.t }); if (H.list.length > 40) H.list.shift();
       H.rep.modules.forEach((m, i) => { const src = u.v.modules[i]; if (src) m.hp = src.hp; });
-      for (const id of R.hits) H.hits.add(id); paintDamage(H.rep, H.hits);
+      H.rep.crewSwitchingRoles = new Set(u.getCrewSwitchingRoles());
+      for (const id of R.hits) H.hits.add(id);
+      paintDamage(H.rep, H.hits);
+      appendHitcamProjectiles(H.scene, H.projectiles, R);
       H.end = H.t + 4;
       const n = H.list.length, pens = H.list.filter((x) => x.R.kind === 'pen').length;
-      $('hctxt').textContent = label + ' · ' + n + ' hits' + (pens ? ' (' + pens + ' pen.)' : '');
-      $('hctxt').style.color = pens || R.killed ? '#ff8a5a' : '#cbd5e1';
+      H.baseLabel = label + ' · ' + n + ' hits' + (pens ? ' (' + pens + ' pen.)' : '');
+      const switching = u.getCrewSwitchingRoles();
+      $('hctxt').textContent = H.baseLabel + (switching.length ? ' · ' + switching.map((role) => role.toUpperCase() + ' SWITCHING').join(' / ') : '');
+      $('hctxt').style.color = switching.length ? '#ffb020' : pens || R.killed ? '#ff8a5a' : '#cbd5e1';
       return;
     }
     H.still = !!still;
     if (H.rep) H.scene.remove(H.rep.root);
+    for (const projectile of H.projectiles || []) {
+      H.scene.remove(projectile.mesh); disposeHitcamProjectile(projectile.mesh);
+    }
+    H.projectiles = [];
     const rep = buildVehicle(u.name, 0);
     rep.modules.forEach((m, i) => { const src = u.v.modules[i]; if (src) m.hp = src.hp; });
     rep.wheels.forEach((w, i) => { if (u.v.wheels[i]) w.g.visible = u.v.wheels[i].g.visible; });
     rep.tracks.forEach((t, i) => { if (u.v.tracks[i]) t.mesh.visible = u.v.tracks[i].mesh.visible; });
-    if (rep.tu && u.v.tu) rep.tu.rotation.y = u.v.tu.rotation.y; if (rep.gp && u.v.gp) rep.gp.rotation.x = u.v.gp.rotation.x;
+    if (rep.tu && u.v.tu) rep.tu.rotation.y = u.v.tu.rotation.y;
+    if (rep.gp && u.v.gp) rep.gp.rotation.x = u.v.gp.rotation.x;
     H.hits = new Set(R.hits);
+    rep.crewSwitchingRoles = new Set(u.getCrewSwitchingRoles());
     setView(rep, 'xray'); paintDamage(rep, H.hits);
     rep.lines = new THREE.Group(); rep.root.add(rep.lines);
     H.scene.add(rep.root); H.rep = rep; H.u = u; H.list = [{ R, t0: 0 }]; H.t = 0; H.end = 4.5;
     const e = R.entry || new THREE.Vector3(0, 1, 0), dL = R.dirL || new THREE.Vector3(0, 0, -1);
     const focus = R.focus || e;
-    const side = new THREE.Vector3().crossVectors(dL, new THREE.Vector3(0, 1, 0)).normalize(); if (side.lengthSq() < .1) side.set(1, 0, 0);
+    const side = new THREE.Vector3().crossVectors(dL, new THREE.Vector3(0, 1, 0)).normalize();
+    if (side.lengthSq() < .1) side.set(1, 0, 0);
     H.cam.position.copy(focus).addScaledVector(side, 6.5).addScaledVector(dL, -4).add(new THREE.Vector3(0, 3.2, 0));
     H.look = focus.clone().addScaledVector(dL, 1);
-    $('hctxt').textContent = label; $('hcname').textContent = u.name;
-    $('hctxt').style.color = R.kind === 'pen' || R.kind === 'blast' || R.killed ? '#ff8a5a' : R.kind === 'ricochet' ? '#fde047' : '#cbd5e1';
+    H.baseLabel = label;
+    const switching = u.getCrewSwitchingRoles();
+    $('hctxt').textContent = label + (switching.length ? ' · ' + switching.map((role) => role.toUpperCase() + ' SWITCHING').join(' / ') : '');
+    $('hcname').textContent = u.name;
+    $('hctxt').style.color = switching.length ? '#ffb020' : R.kind === 'pen' || R.kind === 'blast' || R.killed ? '#ff8a5a' : R.kind === 'ricochet' ? '#fde047' : '#cbd5e1';
+
+    const ammoDetonated = !!(R.killed && /^ammo rack detonated$/i.test(u.deathReason || ''));
+    H.orbit = ammoDetonated;
+    H.orbitCenter = new THREE.Vector3(0, Math.max(.35, (rep.spec?.m?.H || 1) * .48), 0);
+    H.orbitRadius = Math.max(9, (rep.L || 5) * 1.8);
+    H.orbitHeight = Math.max(4.5, (rep.spec?.m?.H || 1) * 1.15 + 2.5);
+    H.orbitStartYaw = Math.atan2(H.cam.position.x - H.orbitCenter.x, H.cam.position.z - H.orbitCenter.z);
+    H.orbitDuration = 3.8;
+    appendHitcamProjectiles(H.scene, H.projectiles, R);
     $('hitcam').style.display = 'block';
   }
   stepHitcam(dt) {
     const H = this.hc; if (!H.rep) return; H.t += dt;
-    if (H.t > H.end) { $('hitcam').style.display = 'none'; return; }
+    if (H.t > H.end) {
+      $('hitcam').style.display = 'none';
+      for (const projectile of H.projectiles || []) {
+        H.scene.remove(projectile.mesh); disposeHitcamProjectile(projectile.mesh);
+      }
+      H.projectiles = [];
+      return;
+    }
+    for (const projectile of H.projectiles || []) {
+      projectile.elapsed += dt;
+      if (projectile.elapsed < projectile.delay) continue;
+      const progress = clamp((projectile.elapsed - projectile.delay) / projectile.duration, 0, 1);
+      const direction = projectile.to.clone().sub(projectile.from);
+      projectile.mesh.position.copy(projectile.from).lerp(projectile.to, progress);
+      if (direction.lengthSq() > .001) {
+        projectile.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction.normalize());
+      }
+      if (progress >= 1) {
+        H.scene.remove(projectile.mesh);
+        disposeHitcamProjectile(projectile.mesh);
+        projectile.done = true;
+      }
+    }
+    H.projectiles = (H.projectiles || []).filter((projectile) => !projectile.done);
+    const switching = H.u && typeof H.u.getCrewSwitchingRoles === 'function' ? H.u.getCrewSwitchingRoles() : [];
+    H.rep.crewSwitchingRoles = new Set(switching);
+    paintDamage(H.rep, H.hits);
+    if (H.baseLabel) {
+      $('hctxt').textContent = H.baseLabel + (switching.length ? ' · ' + switching.map((role) => role.toUpperCase() + ' SWITCHING').join(' / ') : '');
+      if (switching.length) $('hctxt').style.color = '#ffb020';
+    }
     const L = H.rep.lines; while (L.children.length) L.remove(L.children[0]);
     const blink = (H.t * 6 | 0) % 2, many = H.list.length > 1;
     for (const { R, t0 } of H.list) {
@@ -1751,9 +1853,20 @@ export class Battle {
       // impact marker for every round: white = stopped by the armor, red = went through
       const mk = new THREE.Mesh(HC_MK, R.kind === 'pen' || R.kind === 'blast' ? HC_MK_PEN : HC_MK_HIT); mk.renderOrder = 10; mk.position.copy(at); if (R.kind === 'pen') mk.position.copy(e); L.add(mk);
     }
-    H.rep.modules.forEach((m) => { if (H.hits.has(m.id)) m.mat.emissiveIntensity = blink ? 1.3 : .6; });
-    if (!H.still) H.rep.root.rotation.y = Math.sin(H.t * .4) * .25;
-    H.cam.lookAt(H.look);
+    H.rep.modules.forEach((m) => { if (H.hits.has(m.id) && m.hp > 0) m.mat.emissiveIntensity = blink ? 1.0 : .5; });
+    if (H.orbit) {
+      const progress = Math.min(1, H.t / H.orbitDuration);
+      const eased = progress * progress * (3 - 2 * progress);
+      const yaw = H.orbitStartYaw + Math.PI * 2 * eased;
+      H.cam.position.set(
+        H.orbitCenter.x + Math.sin(yaw) * H.orbitRadius,
+        H.orbitCenter.y + H.orbitHeight,
+        H.orbitCenter.z + Math.cos(yaw) * H.orbitRadius
+      );
+      H.cam.lookAt(H.orbitCenter);
+    } else {
+      H.cam.lookAt(H.look);
+    }
   }
 
   // ───────────── multiplayer ─────────────
@@ -2437,16 +2550,16 @@ export class Battle {
       this.cam.fov += (62 - this.cam.fov) * Math.min(1, dt * 10);
     }
     this.cam.aspect = vw / vh; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
-    // Keep the sight ray anchored to the camera. Using the moving muzzle as
-    // the ray origin makes nearby scenery shift sideways as the turret turns,
-    // which can feed a large left/right correction back into the aim solver.
-    const ah = this.rayWorld(this.cam.position.clone(), cf, 800, p);
+    // Derive one exact centre-screen ray from the finished camera transform.
+    // Both the displayed impact point and the turret use this same direction.
+    const viewRay = this.cam.getWorldDirection(new THREE.Vector3()).normalize();
+    const ah = this.rayWorld(this.cam.position.clone(), viewRay, 800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
       if (!p.air || p.air === 'heli') {
         // Keep the turret following the camera direction in both free-look and zoom.
         // Pass the view ray separately so nearby rocks cannot pull the turret sideways.
-        p.aim(this.aimPt, dt, null, cf);
+        p.aim(this.aimPt, dt, null, viewRay);
       }
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
