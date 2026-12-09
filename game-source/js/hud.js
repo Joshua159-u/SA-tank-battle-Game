@@ -97,7 +97,7 @@ export function drawDamage(ctx, unit, flash) {
 }
 
 // Small north-up minimap (top-right).
-export function drawMini(ctx, img, player, units, R = 120, caps, rw) {
+export function drawMini(ctx, img, player, units, R = 120, caps, rw, hideEnemies = false) {
   const c = ctx.canvas, S = c.width; ctx.clearRect(0, 0, S, S);
   ctx.save(); ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 2, 0, 6.3); ctx.clip();
   const HS = MAP_SPAN / 2, k = img.width / MAP_SPAN, sx = (player.x + HS) * k - R * k, sz = (player.z + HS) * k - R * k;
@@ -107,7 +107,14 @@ export function drawMini(ctx, img, player, units, R = 120, caps, rw) {
   drawCaps(ctx, caps, tx, m);
   // airfield: runway strip with a plane icon (it sits outside the ground battle area)
   if (rw) { const [x, y] = tx(rw.x, rw.z); ctx.save(); ctx.translate(x, y); ctx.rotate(-rw.hd + Math.PI / 2); ctx.fillStyle = 'rgba(40,40,40,.85)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; const L = Math.max(10, rw.len * m), Wd = Math.max(4, rw.w * m); ctx.fillRect(-L / 2, -Wd / 2, L, Wd); ctx.strokeRect(-L / 2, -Wd / 2, L, Wd); ctx.restore(); ctx.fillStyle = '#fff'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('✈', Math.max(8, Math.min(S - 8, x)), Math.max(14, Math.min(S - 4, y - 6))); }
-  for (const u of units) if (u !== player) { const [x, y] = tx(u.x, u.z); if (Math.hypot(x - S / 2, y - S / 2) > S / 2) continue; arrow(ctx, x, y, u.hd, u.alive ? (u.team ? '#ef4444' : '#4ade80') : '#555', 5); }
+  for (const u of units) {
+    if (u === player) continue;
+    const friendly = (u.team || 0) === (player.team || 0);
+    if (hideEnemies && !friendly) continue;
+    const [x, y] = tx(u.x, u.z);
+    if (Math.hypot(x - S / 2, y - S / 2) > S / 2) continue;
+    arrow(ctx, x, y, u.hd, u.alive ? (friendly ? '#4ade80' : '#ef4444') : '#555', 5);
+  }
   arrow(ctx, S / 2, S / 2, player.hd, '#fde047', 7);
   ctx.restore(); ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 2, 0, 6.3); ctx.stroke();
   ctx.fillStyle = '#fff'; ctx.font = '700 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText('N', S / 2, 12);
@@ -120,15 +127,18 @@ function arrow(ctx, x, y, hd, col, r) {
 }
 
 // Whole battlefield (M key).
-export function drawFull(ctx, img, player, units, wave, caps) {
+export function drawFull(ctx, img, player, units, wave, caps, hideEnemies = false) {
   const c = ctx.canvas, S = c.width; ctx.clearRect(0, 0, S, S);
   ctx.drawImage(img, 0, 0, S, S);
   const HS = MAP_SPAN / 2, k = S / MAP_SPAN, tx = (x, z) => [(x + HS) * k, (z + HS) * k];
   drawCaps(ctx, caps, tx, k);
   for (const u of units) {
-    if (u === player) continue; const [x, y] = tx(Math.max(-HS, Math.min(HS, u.x)), Math.max(-HS, Math.min(HS, u.z)));
+    if (u === player) continue;
+    const friendly = (u.team || 0) === (player.team || 0);
+    if (hideEnemies && !friendly) continue;
+    const [x, y] = tx(Math.max(-HS, Math.min(HS, u.x)), Math.max(-HS, Math.min(HS, u.z)));
     if (!u.alive) { ctx.strokeStyle = '#222'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 5, y - 5); ctx.lineTo(x + 5, y + 5); ctx.moveTo(x + 5, y - 5); ctx.lineTo(x - 5, y + 5); ctx.stroke(); continue; }
-    arrow(ctx, x, y, u.hd, u.team ? '#ef4444' : '#4ade80', 8);
+    arrow(ctx, x, y, u.hd, friendly ? '#4ade80' : '#ef4444', 8);
   }
   const [px, py] = tx(Math.max(-HS, Math.min(HS, player.x)), Math.max(-HS, Math.min(HS, player.z)));
   arrow(ctx, px, py, player.hd, '#fde047', 11);
