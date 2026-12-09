@@ -314,7 +314,7 @@ export class Unit {
   }
   kill(reason, R) {
     if (!this.alive) return;
-    this.alive = false; this.deathReason = reason; this.fire = 0;
+    this.alive = false; this.deathReason = reason; this.fire = 0; this.fireExtinguishing = false;
     if (/^ammo rack detonated$/i.test(String(reason || '').trim())) this.detachTurretForAmmoExplosion();
     if (R) R.events.push(reason.toUpperCase()), (R.killed = true);
     for (const m of this.v.ext) if (m.material && !m.material.transparent) m.material = burnt;
@@ -329,6 +329,7 @@ export class Unit {
     if (target === 'fire') {
       if (this.fire <= 0) return null;
       this.fire = 0;
+      this.fireExtinguishing = false;
       return 'Fire extinguished';
     }
     const m = target && this.v.modules.includes(target) && target.kind !== 'crew' && target.hp < target.max
@@ -1021,7 +1022,9 @@ export class Unit {
   tick(dt) {
     this.rl = Math.max(0, this.rl - dt); this.srl = Math.max(0, this.srl - dt); this.mgRl = Math.max(0, this.mgRl - dt);
     if (this.fire > 0 && this.alive) {
-      this.fire -= dt;
+      // Keep the vehicle alive while the extinguisher is actively working.
+      // The engine still takes fire damage until the extinguishing finishes.
+      if (!this.fireExtinguishing) this.fire -= dt;
       const e = this.mods('engine')[0]; if (e && e.hp > 0) e.hp = Math.max(0, e.hp - dt * 3);
       if (this.fire <= 0) this.kill('Burned out');
     }
