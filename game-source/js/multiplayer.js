@@ -301,11 +301,12 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     const actionName = isHost ? 'start-match' : 'ready';
     const actionLabel = matchStarted ? 'Battle Active' : (isHost ? 'To Battle' : (guestReady ? 'Ready ✓' : 'Ready'));
     const actionClass = isHost ? 'mp-to-battle' : ('mp-ready-btn' + (guestReady ? ' is-ready' : ''));
-    // Keep the Host's To Battle button active while waiting for the friend.
-    // Clicking it offers Leave team / Cancel until the friend is ready.
-    const actionDisabled = !matchChannelReady || matchStarted || (isHost
-      ? isStarting
-      : (invitePending || isStarting));
+    // Keep the Host's To Battle action available even before the Guest accepts
+    // or the lobby channel finishes connecting. It cancels the pending invite
+    // and starts a normal solo battle.
+    const actionDisabled = (isHost && invitePending)
+      ? (matchStarted || isStarting)
+      : (!matchChannelReady || matchStarted || (isHost ? isStarting : (invitePending || isStarting)));
     const caption = !matchChannelReady
       ? 'CONNECTING TO MULTIPLAYER'
       : matchStarted
