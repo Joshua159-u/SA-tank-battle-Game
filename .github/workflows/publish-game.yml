@@ -34,7 +34,7 @@ jobs:
         working-directory: game-source
         run: |
           VITE_APP_BUILD="$GITHUB_SHA" npm run build -- --base=/SA-tank-battle-Game/
-          printf '%s\\n' "$GITHUB_SHA" > dist/version.txt
+                    printf '%s\n' "$GITHUB_SHA" > dist/version.txt
 
       - name: Publish built website to GitHub Pages root
         shell: bash
