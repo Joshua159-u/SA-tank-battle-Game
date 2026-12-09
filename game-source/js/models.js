@@ -1909,22 +1909,29 @@ export function paintDamage(v, hits, now = performance.now()) {
     ? v.crewSwitchingRoles
     : new Set(Array.isArray(v.crewSwitchingRoles) ? v.crewSwitchingRoles : []);
   for (const md of v.modules) {
-    const f = Math.max(0, md.hp / md.max), hit = hits && hits.has(md.id);
+    const f = md.hp / md.max, hit = hits && hits.has(md.id), def = MOD[md.kind];
     const destroyed = f <= 0, damaged = destroyed || f < .99;
     const switching = md.kind === 'crew' && destroyed && switchingRoles.has(md.role);
-    // X-ray condition palette: intact is black, then yellow, orange, red;
-    // destroyed parts return to black and receive a clear red outline.
-    const col = destroyed ? 0x050505
-      : f < .3 ? 0xef3030
-      : f < .65 ? 0xff741c
-      : damaged ? 0xffd52a : 0x050505;
-    md.mat.color.setHex(switching ? (flashOn ? 0xffd52a : 0x8b4808) : col);
-    md.mat.emissive.setHex(xray && !destroyed ? (damaged ? col : 0x000000) : 0x000000);
-    md.mat.emissiveIntensity = xray && damaged && !destroyed ? .28 : hit ? .9 : 0;
+    // Broken X-ray parts use amber/orange. A destroyed part pulses orange so
+    // its condition remains visible without looking like a healthy module.
+    const col = pen ? 0x050505
+      : destroyed ? (flashOn ? 0xffa51f : 0x713607)
+      : f < .5 ? 0xff6a1a : f < .99 ? 0xffb020 : def.col;
+    md.mat.color.setHex(switching ? (flashOn ? 0xffb020 : 0x8b4808) : col);
+    md.mat.emissive.setHex(pen ? 0x000000
+      : switching ? (flashOn ? 0xffa51f : 0x3b1e03)
+      : destroyed ? (flashOn ? 0xff8a1a : 0x2d1603)
+      : damaged ? (xray ? 0x552704 : col)
+      : xray ? 0x000000 : col);
+    md.mat.emissiveIntensity = pen ? 0
+      : switching ? (flashOn ? 1.8 : .35)
+      : destroyed ? (flashOn ? 1.7 : .22)
+      : damaged ? (xray ? .9 : .25)
+      : xray ? 0 : hit ? .9 : .25;
     const fade = !xray && !hit && !!hits;
     md.mat.transparent = fade;
     md.mat.opacity = fade ? .35 : 1;
-    setModuleOutline(md, xray && destroyed, true, false);
+    setModuleOutline(md, xray, pen, damaged && !pen);
 
     if (md.kind === 'crew' && xray && switching) {
       if (!md.switchRing) {
