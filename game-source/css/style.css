@@ -1946,15 +1946,20 @@ body.hangar.mp-lobby-active #battleWrap #modePicker {
   cursor: not-allowed;
 }
 .mp-battle-caption {
-  width: 100%;
+  order: 0;
+  flex: 1 1 auto;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
   box-sizing: border-box;
-  padding: 5px 8px;
+  padding: 7px 9px;
   color: #e8edf2;
   background: linear-gradient(#273746, #17232e);
   border: 1px solid rgba(231,176,74,.65);
   border-radius: 2px;
   font-size: 9px;
-  line-height: 1.2;
+  line-height: 1.25;
   letter-spacing: .08em;
   text-align: center;
 }
@@ -1966,7 +1971,9 @@ body.hangar.mp-lobby-active #battleWrap #modePicker {
   #mpDock { right: 10px; bottom: 50px; }
   .mp-profile-dock { right: 10px; bottom: 98px; width: min(270px, calc(100vw - 20px)); }
   .mp-toast { right: 10px; bottom: 210px; }
-  .mp-battle-controls { width: min(250px, calc(100vw - 20px)); }
+  .mp-battle-controls { width: min(380px, calc(100vw - 16px)); gap: 5px; }
+  .mp-battle-controls > button { flex-basis: 150px; width: 150px; min-height: 40px; font-size: 15px; }
+  .mp-battle-caption { padding: 5px 6px; font-size: 8px; letter-spacing: .04em; }
 }
 
 
@@ -2097,13 +2104,16 @@ body.hangar.mp-lobby-active #battleWrap #modePicker {
   transform: translateX(-50%);
   z-index: 99;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: min(250px, calc(100vw - 24px));
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  width: min(430px, calc(100vw - 24px));
 }
 .mp-battle-controls > button {
-  width: 100%;
+  order: 1;
+  flex: 0 0 180px;
+  width: 180px;
   min-height: 42px;
   display: flex;
   align-items: center;
@@ -2132,15 +2142,20 @@ body.hangar.mp-lobby-active #battleWrap #modePicker {
   cursor: not-allowed;
 }
 .mp-battle-caption {
-  width: 100%;
+  order: 0;
+  flex: 1 1 auto;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
   box-sizing: border-box;
-  padding: 5px 8px;
+  padding: 7px 9px;
   color: #e8edf2;
   background: linear-gradient(#273746, #17232e);
   border: 1px solid rgba(231,176,74,.65);
   border-radius: 2px;
   font-size: 9px;
-  line-height: 1.2;
+  line-height: 1.25;
   letter-spacing: .08em;
   text-align: center;
 }
@@ -2179,7 +2194,9 @@ body.battle .mp-profile-dock {
   .mp-player-chip { width: 30px; height: 30px; }
   .mp-player-avatar { width: 27px; height: 27px; font-size: 10px; }
   .mp-exit-btn { width: 31px; height: 31px; }
-  .mp-battle-controls { width: min(250px, calc(100vw - 20px)); }
+  .mp-battle-controls { width: min(380px, calc(100vw - 16px)); gap: 5px; }
+  .mp-battle-controls > button { flex-basis: 150px; width: 150px; min-height: 40px; font-size: 15px; }
+  .mp-battle-caption { padding: 5px 6px; font-size: 8px; letter-spacing: .04em; }
   body.battle .mp-profile-dock { right: 8px; bottom: 8px; }
 }
 
