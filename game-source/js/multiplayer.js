@@ -273,10 +273,11 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     const guestUserId = lobby.guest_user_id || lobby.invited_user_id || lobby.guest_id || friends.find((friend) => friend.player_name === guestName)?.user_id;
     const playerChip = (name, playerUserId, isPlayerHost, status, fallbackOnline = false) => {
       const ready = isPlayerHost || status === 'Ready';
+      const online = playerUserId ? isOnline(playerUserId) : Boolean(fallbackOnline);
       return `
-        <div class="mp-player-chip ${ready ? 'mp-ready-ring-ready' : 'mp-ready-ring-waiting'}" title="${esc(name)} · ${esc(status)} · ${playerUserId ? (isOnline(playerUserId) ? 'Online' : 'Offline') : (fallbackOnline ? 'Online' : 'Offline')}" aria-label="${esc(name)} · ${esc(status)}">
+        <div class="mp-player-chip ${online ? 'mp-online-ring-online' : 'mp-online-ring-offline'}" title="${esc(name)} · ${esc(status)} · ${online ? 'Online' : 'Offline'}" aria-label="${esc(name)} · ${esc(status)} · ${online ? 'Online' : 'Offline'}">
           <span class="mp-player-avatar">${esc(initials(name))}</span>
-          ${presenceDot(playerUserId, fallbackOnline)}
+          <span class="mp-ready-dot ${ready ? 'is-ready' : 'is-waiting'}" role="img" aria-label="${ready ? 'Ready' : 'Not ready'}" title="${ready ? 'Ready' : 'Not ready'}"></span>
           ${isPlayerHost ? '<span class="mp-player-star" aria-label="Host">★</span>' : ''}
         </div>`;
     };
