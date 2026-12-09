@@ -24,7 +24,10 @@ let battleFinishedSinceLoad = false;
 let updateCheckInProgress = false;
 
 function maybeShowGameUpdate() {
-  if (!gameUpdateAvailable || !battleFinishedSinceLoad || updatePromptDeferred) return;
+  if (!gameUpdateAvailable || updatePromptDeferred) return;
+  // Never interrupt a live battle, deployment, map intro or shared free-play session.
+  // In the hangar / menus, show the update as soon as it is detected.
+  if (['battle', 'deploy', 'map-intro', 'mp-freeplay'].some((scene) => body.classList.contains(scene))) return;
   const screen = $('updateScreen');
   if (screen) screen.style.display = 'grid';
 }
@@ -1726,9 +1729,9 @@ async function leaveMultiplayerBattle() {
   display(sel || S.preset.slots.find(Boolean) || S.N.owned[0]);
   if (completedBattle) {
     battleFinishedSinceLoad = true;
-    checkForGameUpdate().finally(maybeShowGameUpdate);
-    maybeShowGameUpdate();
+    checkForGameUpdate();
   }
+  maybeShowGameUpdate();
   leavingMultiplayerBattle = false;
 }
 
@@ -1786,6 +1789,7 @@ function leaveMultiplayerFreePlay() {
   body.className = 'hangar';
   $('deploy').style.display = '';
   display(sel || S.preset.slots.find(Boolean) || S.N.owned[0]);
+  maybeShowGameUpdate();
 }
 
 function updateMultiplayerFreePlay(dt, now) {
@@ -1863,9 +1867,10 @@ function toHangar() {
   display(sel || S.preset.slots.find(Boolean));
   if (completedBattle) {
     battleFinishedSinceLoad = true;
-    checkForGameUpdate().finally(maybeShowGameUpdate);
-    maybeShowGameUpdate();
+    checkForGameUpdate();
   }
+  // Also handles an update detected during a battle that was exited early.
+  maybeShowGameUpdate();
 }
 function bank(showNotice = true) {
   if (battle.test) return false;
