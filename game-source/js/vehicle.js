@@ -370,7 +370,9 @@ export class Unit {
   // ── weapons ──
   // AI-only target-point aiming. The player controls the turret directly with the mouse in Battle.
   aim(pt, dt) {
-    if (!this.alive || this.air === 'plane' || !this.v.muzzle) return;
+    // Player-controlled vehicles must never use this AI target-point solver.
+    // The local player always controls turret yaw and gun pitch directly by mouse.
+    if (this.isPlayer || !this.alive || this.air === 'plane' || !this.v.muzzle) return;
     const S = this.spec, G = S.gun, tu = this.v.tu;
     const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
     this.g.updateMatrixWorld(true);
