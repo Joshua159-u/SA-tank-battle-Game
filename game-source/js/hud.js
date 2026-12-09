@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA, DEPOT, drawCaps, MAP_NAME, MAP_SPAN } from './terrain.js';
+import { ARENA, drawCaps, MAP_NAME, MAP_SPAN } from './terrain.js';
 
 const P = new THREE.Vector3(), M4 = new THREE.Matrix4();
 const stateCol = (f) => f <= 0 ? '#151515' : f < .5 ? '#ff5a1a' : f < .99 ? '#ffb020' : '#3ecf6e';
@@ -156,7 +156,6 @@ export function drawFull(ctx, img, player, units, wave, caps, hideEnemies = fals
   const [px, py] = tx(Math.max(-HS, Math.min(HS, player.x)), Math.max(-HS, Math.min(HS, player.z)));
   arrow(ctx, px, py, player.hd, '#fde047', 11);
   ctx.fillStyle = '#fde047'; ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.fillText('YOU', px, py - 16);
-  const [dx, dy] = tx(DEPOT.x, DEPOT.z); ctx.fillStyle = '#e0f2fe'; ctx.fillText('🔧 Repair & resupply', dx, dy + DEPOT.r * k + 14);
   ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, S - 26, S, 26); ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = '600 12px system-ui';
   ctx.fillText(`${MAP_NAME} · Wave ${wave} · ${units.filter((u) => u.team && u.alive).length} enemies left · battle area ±${ARENA} m · press M to close`, 10, S - 9);
 }
