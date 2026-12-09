@@ -84,8 +84,7 @@ const LOW_POWER_DEVICE =
   CPU_CORES <= 4;
 const RN = new THREE.WebGLRenderer({
   canvas: $('gl'),
-  antialias: !LOW_POWER_DEVICE,
-  alpha: true
+  antialias: !LOW_POWER_DEVICE
 });
 RN.setPixelRatio(Math.min(devicePixelRatio || 1, LOW_POWER_DEVICE ? 0.85 : 2));
 RN.shadowMap.enabled = true; RN.shadowMap.type = THREE.PCFSoftShadowMap;
