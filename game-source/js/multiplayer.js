@@ -627,14 +627,20 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
               ? (guestReady ? 'GUEST READY · HOST VS GUEST' : 'WAITING FOR GUEST')
               : (guestReady ? 'READY · WAITING FOR HOST VS GUEST' : 'TEAM LOBBY · HOST VS GUEST');
 
-    battleControls.innerHTML = invitePending
-      ? `<div class="mp-battle-caption">${caption}</div>`
-      : `
+    if (waitingForAccept) {
+      // Keep the normal single-player To Battle button available until the
+      // invited player accepts. Do not show the multiplayer Ready / To Battle strip.
+      battleControls.innerHTML = '';
+      battleControls.hidden = true;
+      document.body.classList.remove('mp-lobby-active');
+    } else {
+      battleControls.innerHTML = `
       <button type="button" class="${actionClass}" data-mp-action="${actionName}" ${actionDisabled ? 'disabled' : ''}>${actionLabel}</button>
       <div class="mp-battle-caption">${caption}</div>`;
 
-    battleControls.hidden = false;
-    document.body.classList.add('mp-lobby-active');
+      battleControls.hidden = false;
+      document.body.classList.add('mp-lobby-active');
+    }
     onLobbyChange?.({
       isHost,
       invitePending,
