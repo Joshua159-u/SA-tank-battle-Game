@@ -2639,6 +2639,8 @@ export class Battle {
     // enemy planes also get the visible fireball and smoke (player planes use startKillcam).
     for (const u of this.units) {
       if (u.sAlive && !u.alive) {
+        // Keep local destroyed vehicles as battlefield wrecks briefly, then remove them.
+        u.wreckDespawnAt = performance.now() + 45000;
         const at = new THREE.Vector3(u.x, u.y + 1.2, u.z);
         if (this.rules === 'realistic' && this.mode === 'ground' && u !== p && !u.lossCounted) {
           u.lossCounted = true;
@@ -2675,6 +2677,15 @@ export class Battle {
       }
       u.sAlive = u.alive;
     }
+    // Despawn local wrecks after 45 seconds. Network players and replicated AI
+    // remain owned by their existing multiplayer synchronization lifecycle.
+    const wreckNow = performance.now();
+    this.units = this.units.filter((u) => {
+      if (u.alive || u.networkPlayer || u.networkAI ||
+          !Number.isFinite(u.wreckDespawnAt) || wreckNow < u.wreckDespawnAt) return true;
+      this.scene.remove(u.g);
+      return false;
+    });
     { const G = p.spec.gun, big = !G.rof || G.mag; if (p.alive && this.sRl > 0 && p.rl <= 0 && big && p.ammo.some((a) => a.c > 0) && !(G.mag && p.mag < G.mag)) sReloaded({ vehicle: p.name, weapon: G.name }); this.sRl = p.rl; }
     {
       const M = p.spec.m, E = p.spec.engine || {};
