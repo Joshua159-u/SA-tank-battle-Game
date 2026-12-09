@@ -5,7 +5,7 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
 }[ch]));
 const initials = (value) => String(value || 'P').trim().split(/\s+/).slice(0, 2).map((part) => part[0] || '').join('').toUpperCase() || 'P';
 
-export function initMultiplayer({ userId, playerName, createStartPayload, onStartMatch, onMatchMessage, onLeaveMatch } = {}) {
+export function initMultiplayer({ userId, playerName, createStartPayload, onStartMatch, onMatchMessage, onLeaveMatch, onLeaveTeamForBattle } = {}) {
   if (!userId) return;
   const root = document.createElement('div');
   root.id = 'mpRoot';
@@ -246,28 +246,28 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
       </div>`;
 
     const inviteAccepted = lobby.status !== 'invited';
-    if (inviteAccepted) {
-      profileDock.innerHTML = `
-        <div class="mp-player-icons" aria-label="Lobby players">
-          ${playerChip(hostName, 'host', true, 'Host')}
-          ${playerChip(guestName, 'guest', false, guestStatus)}
-        </div>
-        <button type="button" class="mp-exit-btn" data-mp-action="leave-lobby" aria-label="Leave lobby" title="Leave lobby">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10" />
-            <path d="M13 8l5 4-5 4M18 12H9" />
-          </svg>
-        </button>`;
-    } else {
-      profileDock.innerHTML = '';
-    }
-    profileDock.hidden = !inviteAccepted;
+    // The Host appears in the squad as soon as the invitation is sent.
+    // Do not show a Guest placeholder until the friend accepts and joins.
+    profileDock.innerHTML = `
+      <div class="mp-player-icons" aria-label="Lobby players">
+        ${playerChip(hostName, 'host', true, 'Host')}
+        ${inviteAccepted ? playerChip(guestName, 'guest', false, guestStatus) : ''}
+      </div>
+      <button type="button" class="mp-exit-btn" data-mp-action="leave-lobby" aria-label="Leave lobby" title="Leave lobby">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10" />
+          <path d="M13 8l5 4-5 4M18 12H9" />
+        </svg>
+      </button>`;
+    profileDock.hidden = false;
 
     const actionName = isHost ? 'start-match' : 'ready';
     const actionLabel = matchStarted ? 'Battle Active' : (isHost ? 'To Battle' : (guestReady ? 'Ready ✓' : 'Ready'));
     const actionClass = isHost ? 'mp-to-battle' : ('mp-ready-btn' + (guestReady ? ' is-ready' : ''));
+    // Keep the Host's To Battle button active while waiting for the friend.
+    // Clicking it offers Leave team / Cancel until the friend is ready.
     const actionDisabled = !matchChannelReady || matchStarted || (isHost
-      ? (!guestReady || waitingForAccept || isStarting)
+      ? isStarting
       : (invitePending || isStarting));
     const caption = !matchChannelReady
       ? 'CONNECTING TO MULTIPLAYER'
@@ -286,6 +286,30 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     battleControls.hidden = false;
     document.body.classList.add('mp-lobby-active');
   }
+  function getLobbyState() {
+    if (!lobby || lobby.status === 'closed') return null;
+    return {
+      status: lobby.status,
+      guestReady: lobby.guest_ready === true,
+      waitingForFriend: lobby.status === 'invited' || lobby.guest_ready !== true
+    };
+  }
+
+  async function leaveLobby() {
+    if (!lobby || lobby.status === 'closed') return false;
+    const lobbyId = lobby.id;
+    if (matchStarted && matchChannelReady) {
+      await sendMatchMessage({ type: 'battle-player-left', role: lobby.host_user_id === userId ? 'host' : 'guest', reason: 'The other player left the lobby.' }).catch(() => {});
+    }
+    await call('leave_lobby', { lobby_id: lobbyId });
+    if (lobby?.id === lobbyId) lobby = null;
+    await ensureMatchChannel();
+    renderLobby();
+    onLeaveMatch?.();
+    notify('You left the lobby.', 'info');
+    return true;
+  }
+
   async function resetGuestReady() {
     if (!lobby || lobby.host_user_id === userId || lobby.guest_ready !== true) return;
     const lobbyId = lobby.id;
@@ -419,20 +443,19 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
         return;
       }
       if (action === 'leave-lobby') {
-        if (matchStarted && matchChannelReady) {
-          await sendMatchMessage({ type: 'battle-player-left', role: lobby.host_user_id === userId ? 'host' : 'guest', reason: 'The other player left the lobby.' }).catch(() => {});
-        }
-        await call('leave_lobby', { lobby_id: lobby.id });
-        lobby = null;
-        await ensureMatchChannel();
-        renderLobby();
-        onLeaveMatch?.();
-        notify('You left the lobby.', 'info');
+        await leaveLobby();
         return;
       }
       if (action === 'start-match') {
-        if (!lobby || lobby.host_user_id !== userId || lobby.status !== 'ready' || lobby.guest_ready !== true) {
-          throw new Error('The Host can continue only after the invited player accepts and presses Ready.');
+        if (!lobby || lobby.host_user_id !== userId) {
+          throw new Error('Only the Host can start this battle.');
+        }
+        if (lobby.status !== 'ready' || lobby.guest_ready !== true) {
+          if (typeof onLeaveTeamForBattle === 'function') {
+            await onLeaveTeamForBattle();
+            return;
+          }
+          throw new Error('The invited player must accept and press Ready, or you can leave the team.');
         }
         if (matchStarted && document.body.classList.contains('battle')) {
           notify('The multiplayer battle is already open.', 'info');
@@ -517,5 +540,5 @@ export function initMultiplayer({ userId, playerName, createStartPayload, onStar
     renderLobby();
   }
 
-  return { sendMatchMessage, endMatch };
+  return { sendMatchMessage, endMatch, getLobbyState, leaveLobby };
 }
