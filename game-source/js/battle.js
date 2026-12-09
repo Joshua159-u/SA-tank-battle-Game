@@ -113,6 +113,7 @@ function syncHitcamReplica(rep, source) {
     module.hp = original.hp;
     module.destroyFlashUntil = original.destroyFlashUntil || 0;
     module.crewSwitchStartedAt = original.crewSwitchStartedAt || 0;
+    module.crewSwitchStartedAtReal = original.crewSwitchStartedAtReal || 0;
     if (module.kind === 'crew') {
       module.role = original.role;
       module.originalRole = original.originalRole;
@@ -575,7 +576,7 @@ export class Battle {
     $('kctxt').textContent = k ? 'You have been killed by ' + k.name : 'You have been destroyed';
     $('kcam').style.display = 'block'; $('bmsg').textContent = ''; $('hitcam').style.display = 'none';
     const v = p.v, R = this.killR;
-    setView(v, 'xray'); paintDamage(v, R ? R.hits : new Set());
+    setView(v, 'xray'); paintDamage(v, R ? R.hits : new Set(), performance.now(), p.time);
     for (const m of v.ext) { m.material = KC_GHOST; if (m.userData.edges) m.userData.edges.material = KC_EDGE; }
     this.kc.lines = new THREE.Group(); v.root.add(this.kc.lines); this.kc.R = R;
     // camera: above and behind the shell's line of flight, looking down on the hit
@@ -590,7 +591,7 @@ export class Battle {
   }
   stepKillLines() {
     // In-game X-ray has moving projectile models, not trajectory/penetration lines.
-    if (this.kc && this.kc.R) paintDamage(this.pl.v, this.kc.R.hits);
+    if (this.kc && this.kc.R) paintDamage(this.pl.v, this.kc.R.hits, performance.now(), this.pl.time);
   }
   endKillcam() {
     if (!this.kc || this.over) return;
@@ -1835,7 +1836,7 @@ export class Battle {
       syncHitcamReplica(H.rep, u.v);
       H.rep.crewSwitchingRoles = new Set(u.getCrewSwitchingRoles());
       for (const id of R.hits) H.hits.add(id);
-      paintDamage(H.rep, H.hits);
+      paintDamage(H.rep, H.hits, performance.now(), u.time);
       appendHitcamProjectiles(H.rep.root, H.projectiles, R);
       H.end = H.t + 4;
       const n = H.list.length, pens = H.list.filter((x) => x.R.kind === 'pen').length;
@@ -1855,7 +1856,7 @@ export class Battle {
     syncHitcamReplica(rep, u.v);
     H.hits = new Set(R.hits);
     rep.crewSwitchingRoles = new Set(u.getCrewSwitchingRoles());
-    setView(rep, 'xray'); paintDamage(rep, H.hits);
+    setView(rep, 'xray'); paintDamage(rep, H.hits, performance.now(), u.time);
     rep.lines = new THREE.Group(); rep.root.add(rep.lines);
     H.scene.add(rep.root); H.rep = rep; H.u = u; H.list = [{ R, t0: 0 }]; H.t = 0; H.end = 4.5;
     const e = R.entry || new THREE.Vector3(0, 1, 0), dL = R.dirL || new THREE.Vector3(0, 0, -1);
@@ -1911,7 +1912,7 @@ export class Battle {
     H.projectiles = (H.projectiles || []).filter((projectile) => !projectile.done);
     const switching = H.u && typeof H.u.getCrewSwitchingRoles === 'function' ? H.u.getCrewSwitchingRoles() : [];
     H.rep.crewSwitchingRoles = new Set(switching);
-    paintDamage(H.rep, H.hits);
+    paintDamage(H.rep, H.hits, performance.now(), H.u ? H.u.time : null);
     if (H.baseLabel) {
       $('hctxt').textContent = H.baseLabel + (switching.length ? ' · ' + switching.map((role) => role.toUpperCase() + ' SWITCHING').join(' / ') : '');
       if (switching.length) $('hctxt').style.color = '#ffb020';
@@ -2561,7 +2562,11 @@ export class Battle {
     const cf = fwdOf(this.ay, this.cpn);
     // player input
     const inp = { thr: (K.w || K.arrowup ? 1 : 0) - (K.s || K.arrowdown ? 1 : 0), steer: (K.a || K.arrowleft ? 1 : 0) - (K.d || K.arrowright ? 1 : 0), brake: !!K[' '] && p.air !== 'plane' && false };
-    if (p.air === 'heli') { inp.lift = (K.e ? 1 : 0) - (K.q ? 1 : 0); }
+    if (p.air === 'heli') {
+      inp.steer = (K.a ? 1 : 0) - (K.d ? 1 : 0);
+      inp.strafe = (K.arrowright ? 1 : 0) - (K.arrowleft ? 1 : 0);
+      inp.lift = (K.e ? 1 : 0) - (K.q ? 1 : 0);
+    }
     // Start a repair only after F has remained down for one full second.
     if (this.repairStartHold && !this.repairing) {
       const canStartRepair = p.alive && p.needsRepair() && (!p.air || airService(p));
