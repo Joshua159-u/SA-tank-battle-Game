@@ -2662,7 +2662,8 @@ export class Battle {
         for (const a of p.ammo) a.c = Math.min(a.max, a.c + Math.ceil(a.max / 4)); if (p.mg) p.mg.c = Math.min(p.mg.max, p.mg.c + Math.ceil(p.mg.max / 4)); if (p.sec) p.sec.c = Math.min(p.sec.max, p.sec.c + Math.ceil(p.sec.max / 4)); if (p.mag !== undefined && p.spec.gun.mag) p.mag = p.spec.gun.mag; }
     } else this.svcT = 0;
     for (const aiAircraft of this.units) {
-      if (aiAircraft === p || !aiAircraft.air || !aiAircraft.alive || !airService(aiAircraft)) continue;
+      if (aiAircraft === p || aiAircraft.networkPlayer || !aiAircraft.ai ||
+          !aiAircraft.air || !aiAircraft.alive || !airService(aiAircraft)) continue;
       aiAircraft.ai.serviceT = (aiAircraft.ai.serviceT || 0) + dt; aiAircraft.thr = 0;
       if (aiAircraft.shp < aiAircraft.shpMax) aiAircraft.shp = Math.min(aiAircraft.shpMax, aiAircraft.shp + aiAircraft.shpMax * dt / 8);
       if (aiAircraft.ai.serviceT > 1.5) {
