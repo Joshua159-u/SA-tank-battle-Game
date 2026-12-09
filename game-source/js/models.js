@@ -1697,6 +1697,10 @@ export function frameOf(v, mesh) { return mesh.userData.armor.frame === 'turret'
 // Keep the pale X-ray hull fill barely visible while leaving its edge outlines clear.
 const ghostMat = new THREE.MeshStandardMaterial({ color: 0xa9bed2, transparent: true, opacity: .10, depthWrite: false, roughness: .4 });
 const edgeMat = new THREE.LineBasicMaterial({ color: 0xdbe9f5, transparent: true, opacity: .6 });
+const penGhostMat = new THREE.MeshBasicMaterial({
+  color: 0x050505, transparent: true, opacity: .18, depthWrite: false, side: THREE.DoubleSide
+});
+const penEdgeMat = new THREE.LineBasicMaterial({ color: 0xff3038, transparent: false, opacity: 1, depthWrite: false });
 export const armorColor = (mm) => {
   const t = Math.min(1, Math.log(Math.max(4, mm) / 4) / Math.log(300 / 4));
   return new THREE.Color().setHSL(.33 - t * .36 < 0 ? .97 : .33 - t * .36, .85, .5 - t * .12);
@@ -1758,6 +1762,7 @@ export function setView(v, mode) {
       // Internal inspection X-ray: neutral translucent hull, with the original
       // component colours visible inside (crew, engine, ammo, transmission, etc.).
       m.material = ghostMat;
+      if (m.userData.edges) m.userData.edges.material = edgeMat;
       m.visible = true;
       m.castShadow = false;
       if (!m.userData.edges && m.geometry && m.geometry.attributes.position.count < 4000) {
@@ -1766,16 +1771,18 @@ export function setView(v, mode) {
       }
       if (m.userData.edges) m.userData.edges.visible = true;
     } else if (mode === 'pen') {
-      // Penetration X-ray: hide the Armor penetration-colour layer and make the
-      // outer hull translucent so the black/damaged internal parts are visible.
-      m.material = ghostMat;
+      // Penetration analysis: dark hull silhouette with a red outline.
+      m.material = penGhostMat;
       m.visible = true;
       m.castShadow = false;
       if (!m.userData.edges && m.geometry && m.geometry.attributes.position.count < 4000) {
-        const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), edgeMat);
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), penEdgeMat);
         e.raycast = () => {}; m.add(e); m.userData.edges = e;
       }
-      if (m.userData.edges) m.userData.edges.visible = true;
+      if (m.userData.edges) {
+        m.userData.edges.material = penEdgeMat;
+        m.userData.edges.visible = true;
+      }
     } else if (mode === 'armor') {
       // Keep the vehicle's original paint/material visible; show an expanded,
       // translucent thickness-colour shell just outside the real surface.
@@ -1806,6 +1813,9 @@ const moduleOutlineMat = new THREE.LineBasicMaterial({
   opacity: .82,
   depthWrite: false
 });
+const modulePenOutlineMat = new THREE.LineBasicMaterial({
+  color: 0xff3038, transparent: false, opacity: 1, depthWrite: false
+});
 // Dark wheel contour is easier to read against the translucent X-ray hull.
 const wheelOutlineMat = new THREE.LineBasicMaterial({
   color: 0x050607,
@@ -1829,12 +1839,12 @@ function inflatedGeometry(source) {
   g.computeBoundingSphere();
   return g;
 }
-function setModuleOutline(md, visible) {
+function setModuleOutline(md, visible, penetration = false) {
   for (const part of md.vis.children) {
     if (!part.isMesh || !part.geometry) continue;
     if (!part.userData.xrayOutline) {
       const wheel = md.kind === 'wheel';
-      const edgeMat = wheel ? wheelOutlineMat : moduleOutlineMat;
+      const edgeMat = penetration ? modulePenOutlineMat : wheel ? wheelOutlineMat : moduleOutlineMat;
       const edge = new THREE.LineSegments(new THREE.EdgesGeometry(part.geometry, 18), edgeMat);
       // Expand the black wheel contour by roughly 1 cm in both X-ray views.
       const wheelRadius = wheel ? Math.max(.05, Math.min(md.size[1], md.size[2]) * .5) : 0;
@@ -1845,6 +1855,7 @@ function setModuleOutline(md, visible) {
       part.add(edge);
       part.userData.xrayOutline = edge;
     }
+    part.userData.xrayOutline.material = penetration ? modulePenOutlineMat : md.kind === 'wheel' ? wheelOutlineMat : moduleOutlineMat;
     part.userData.xrayOutline.visible = visible;
   }
 }
@@ -1887,16 +1898,17 @@ export function paintDamage(v, hits, now = performance.now()) {
     const destroyed = f <= 0;
     // Penetration X-ray uses a black fill for healthy modules; damaged modules
     // keep their yellow/orange-red condition colours, while destroyed ones flash red.
-    const col = destroyed ? (flashOn ? 0xff0000 : 0x4a0000)
+    const col = pen ? 0x050505
+      : destroyed ? (flashOn ? 0xff0000 : 0x4a0000)
       : f < .99 ? (f < .5 ? 0xff5a1a : 0xffb020)
-      : pen ? 0x080a0c : def.col;
+      : def.col;
     md.mat.color.setHex(col);
-    // Use pure red for the destroyed flash so it cannot read as orange.
-    md.mat.emissive.setHex(destroyed ? (flashOn ? 0xff0000 : 0x180000) : xray ? 0x000000 : col);
-    md.mat.emissiveIntensity = destroyed ? (flashOn ? 2.0 : .04) : xray ? 0 : hit ? .9 : .25;
+    // Penetration analysis keeps every module black; the red silhouette shows damage boundaries.
+    md.mat.emissive.setHex(pen ? 0x000000 : destroyed ? (flashOn ? 0xff0000 : 0x180000) : xray ? 0x000000 : col);
+    md.mat.emissiveIntensity = pen ? 0 : destroyed ? (flashOn ? 2.0 : .04) : xray ? 0 : hit ? .9 : .25;
     const fade = !xray && !hit && !!hits;
     md.mat.transparent = fade;
     md.mat.opacity = fade ? .35 : 1;
-    setModuleOutline(md, xray && !destroyed && f >= .99);
+    setModuleOutline(md, pen || (xray && !destroyed && f >= .99), pen);
   }
 }

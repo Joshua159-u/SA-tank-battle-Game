@@ -340,7 +340,7 @@ export class Battle {
     this.ay = this.pl.hd; this.cpn = V.plane ? 0 : .05; this.zoom = false; this.full = false;
     this.spawnT = 6; this.flash = null; this.flashT = 0; this.over = false; this.deadT = 0; this.result = null; this.endReason = '';
     this.kc = null; this.planeDeathT = null; this.killer = null; this.killR = null; document.body.classList.remove('killcam'); $('kcam').style.display = 'none';
-    this.repairing = false; this.repairTarget = null; this.repairStartHold = null; this.repT = 0; this.ext = 0; this.resT = 0; this.prevP = new THREE.Vector3(this.pl.x, this.pl.y, this.pl.z); this.plVel = new THREE.Vector3();
+    this.repairing = false; this.repairStartHold = null; this.resetRepairPlan(); this.ext = 0; this.resT = 0; this.prevP = new THREE.Vector3(this.pl.x, this.pl.y, this.pl.z); this.plVel = new THREE.Vector3();
     this.active = true; this.hc.t = 99; $('hitcam').style.display = 'none'; $('fullmap').style.display = 'none'; $('over').style.display = 'none';
     this.say(V.plane ? (airSpawn === 'ground' ? 'Runway start – W to accelerate, pull up to take off' : airSpawn === 'bomber' ? 'High bomber spawn – mouse to steer, W/S throttle' : 'Air spawn – mouse to steer, W/S throttle') : V.heli ? 'W/S fly, A/D turn, E/Q climb' : 'Battle started', 2);
   }
@@ -426,9 +426,8 @@ export class Battle {
     this.killer = null;
     this.killR = null;
     this.repairing = false;
-    this.repairTarget = null;
     this.repairStartHold = null;
-    this.repT = 0;
+    this.resetRepairPlan();
     this.ext = 0;
     this.resT = 0;
     this.svcT = 0;
@@ -466,8 +465,8 @@ export class Battle {
   startKillcam() {
     const p = this.pl, k = this.killer;
     this.repairing = false;
-    this.repairTarget = null;
     this.repairStartHold = null;
+    this.resetRepairPlan();
     if (p.air === 'plane') {
       // Keep the normal chase camera: planes do not enter the in-world kill/hit camera.
       this.kc = null;
@@ -600,6 +599,34 @@ export class Battle {
     const own = c.own * (this.playerTeam === 1 ? -1 : 1);
     const col = own > 0 ? 0x4ade80 : own < 0 ? 0xef4444 : 0xe5e7eb;
     c.flagM.color.setHex(col); c.ringM.color.setHex(col);
+  }
+  resetRepairPlan() {
+    this.repairQueue = [];
+    this.repairPlan = [];
+    this.repairTotalSeconds = 0;
+    this.repairElapsed = 0;
+    this.repairTarget = null;
+    this.repT = 0;
+  }
+  prepareRepairPlan(unit) {
+    const crewFactor = Math.max(.4, unit.crewAlive().length / Math.max(1, unit.crewN));
+    this.repairQueue = unit.getRepairQueue().map((target) => ({
+      target,
+      seconds: unit.repairDuration(target) / crewFactor
+    }));
+    this.repairPlan = this.repairQueue.slice();
+    this.repairTotalSeconds = this.repairPlan.reduce((sum, item) => sum + item.seconds, 0);
+    this.repairElapsed = 0;
+    this.repairTarget = this.repairQueue.length ? this.repairQueue[0].target : null;
+    this.repT = 0;
+  }
+  repairRate(unit) {
+    const atDepot = !unit.air && Math.hypot(unit.x - DEPOT.x, unit.z - DEPOT.z) < DEPOT.r;
+    const direction = this.playerTeam === 1 ? -1 : 1;
+    const onFriendlyPoint = !unit.air && this.caps.some((c) =>
+      c.own === direction && Math.hypot(unit.x - c.x, unit.z - c.z) < c.r
+    );
+    return atDepot || airService(unit) ? 3 : onFriendlyPoint ? 2 : 1;
   }
   // Capture points: stand inside to take them (8 s). Enemies inside push it back the other way.
   stepCaps(dt) {
@@ -747,16 +774,16 @@ export class Battle {
       this.ay = wrapA(this.ay - dx * scale);
       const plane = this.pl && this.pl.air === 'plane';
       const verticalLimit = Math.PI / 2 - .02;
-      // Let the camera look freely above and below the vehicle, independently
-      // of the gun's mechanical elevation/depression limits. Unit.aim() still
-      // clamps the actual barrel to its own physical limits, so this does not
-      // change the existing sight ray, impact prediction, or aiming behaviour.
-      const cameraPitchLimit = plane ? 1.4 : verticalLimit;
-      this.cpn = clamp(
-        this.cpn - dy * scale,
-        -cameraPitchLimit,
-        cameraPitchLimit
-      );
+      let cameraMin = plane ? -1.4 : -verticalLimit;
+      let cameraMax = plane ? 1.4 : verticalLimit;
+      // Free look remains independent; zoomed aiming follows the gun's limits.
+      if (this.zoom && this.pl && !this.pl.air) {
+        const rel = this.ay - this.pl.hd;
+        const hullPitch = (-this.pl.g.rotation.x) * Math.cos(rel) + this.pl.g.rotation.z * Math.sin(rel);
+        cameraMin = Math.max(cameraMin, minSightPitch(this.pl, this.ay));
+        cameraMax = Math.min(cameraMax, this.pl.spec.gun.dep[1] * Math.PI / 180 + hullPitch);
+      }
+      this.cpn = clamp(this.cpn - dy * scale, cameraMin, cameraMax);
     });
     addEventListener('wheel', (e) => {
       if (!this.active) return;
@@ -1573,8 +1600,13 @@ export class Battle {
         });
         if (ob) {
           if (ob.k === 'tree') {
-            // All game projectiles can set off the simple tree-fall effect.
+            // HE-style blast shells burst against trees rather than passing through them.
             this.knock(ob, from.x, from.z);
+            if (T.splash && !T.small) {
+              this.groundHit(s, to);
+              s.life = 0;
+              break;
+            }
             if (T.small) { s.life = 0; break; }
             s.vel.multiplyScalar(.85);
           } else { this.groundHit(s, to); s.life = 0; break; }
@@ -1600,6 +1632,7 @@ export class Battle {
           this.say('OPPONENT SPAWN SHIELD ACTIVE', 1.0);
           continue;
         }
+        u.onDebris = (d) => this.fx.addDebris(d);
         const wasAlive = u.alive, R = blast(u, p, s.a);
         if (R) {
           if (s.from === this.pl) this.sendNetworkPlayerDamage(u, s.a, R);
@@ -1607,6 +1640,7 @@ export class Battle {
         }
         continue;
       }
+      u.onDebris = (d) => this.fx.addDebris(d);
       const wasAlive = u.alive, R = blast(u, p, s.a);
       if (R) { if (u.networkAI) this.sendNetworkAIDamage(u, R); this.report(s, u, R, wasAlive); }
     }
@@ -1618,7 +1652,8 @@ export class Battle {
       this.say('OPPONENT SPAWN SHIELD ACTIVE', 1.0);
       return;
     }
-    const wasAlive = u.alive, R = resolveHit(u, h, dir, s.a, s.dist);
+    u.onDebris = (d) => this.fx.addDebris(d);
+    const wasAlive = u.alive, R = resolveHit(u, h, dir, s.a, s.dist, s.from);
     const T = SHELL[s.a.t];
     sHit(R.kind, this.dl(h.point), !T.small, u === this.pl, { ammo: s.a.t, source: s.from && s.from.name, weapon: s.a.n });
     if (u.air && u.alive) {
@@ -2342,11 +2377,10 @@ export class Battle {
       else if (performance.now() - this.repairStartHold >= 1000) {
         this.repairStartHold = null;
         this.repairing = true;
-        this.repairTarget = p.getRepairTarget();
-        this.repT = 0;
+        this.prepareRepairPlan(p);
         this.fHold = null;
         if (this.repairTarget) this.say('Repairing started', 1.2, true);
-        else { this.repairing = false; this.say('Nothing to repair'); }
+        else { this.repairing = false; this.resetRepairPlan(); this.say('Nothing to repair'); }
       }
     }
     // No driving while the crew repairs (ground vehicles). Trying to move only shows a warning.
@@ -2354,7 +2388,12 @@ export class Battle {
       if (inp.thr || inp.steer) { this.noMoveT = (this.noMoveT || 0) - dt; if (this.noMoveT <= 0) { this.say("You can't move while repairing", 1.5, true); this.noMoveT = 1.5; } }
       inp.thr = 0; inp.steer = 0; inp.brake = true;
     }
-    if (this.repairing && this.fHold && performance.now() - this.fHold >= 2000) { this.repairing = false; this.repairTarget = null; this.repT = 0; this.fHold = null; this.say('Repair stopped', 1.6, true); }
+    if (this.repairing && this.fHold && performance.now() - this.fHold >= 2000) {
+      this.repairing = false;
+      this.resetRepairPlan();
+      this.fHold = null;
+      this.say('Repair stopped', 1.6, true);
+    }
     if (p.air === 'plane') { inp.aimDir = cf; inp.roll = (K.d ? 1 : 0) - (K.a ? 1 : 0); inp.steer = 0; inp.yaw = (K.q ? 1 : 0) - (K.e ? 1 : 0); }
     if (!this.over) {
       // The player's temporary vehicle stays parked while selecting; AI units still fight.
@@ -2398,11 +2437,26 @@ export class Battle {
       this.cam.fov += (62 - this.cam.fov) * Math.min(1, dt * 10);
     }
     this.cam.aspect = vw / vh; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
-    // The sight ray is extended to 800 m to match the on-screen range scale (not a projectile trajectory).
-    const ah = this.rayWorld(this.cam.position.clone(), cf, 800, p);
+    // The sight ray is extended to 800 m to match the on-screen range scale.
+    // In zoomed gun aiming, originate it at the muzzle so close targets do not
+    // feed camera-to-muzzle parallax back into the turret's aim calculation.
+    const aimOrigin = this.zoom && !p.air && p.v.muzzle
+      ? p.v.muzzle.getWorldPosition(new THREE.Vector3())
+      : this.cam.position.clone();
+    const ah = this.rayWorld(aimOrigin, cf, 800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
-      if (!p.air || p.air === 'heli') p.aim(this.aimPt, dt);
+      if (!p.air || p.air === 'heli') {
+        p.aim(this.aimPt, dt);
+        // While using the gun sight, keep the camera aligned with the barrel's
+        // actual direction so it cannot look beyond the gun's movement limits.
+        if (this.zoom && !p.air && p.v.gp) {
+          const barrelQ = p.v.gp.getWorldQuaternion(new THREE.Quaternion());
+          const barrelDir = new THREE.Vector3(0, 0, 1).applyQuaternion(barrelQ).normalize();
+          this.ay = wrapA(Math.atan2(barrelDir.x, barrelDir.z));
+          this.cpn = Math.asin(clamp(barrelDir.y, -1, 1));
+        }
+      }
       if (this.mouse.l) this.addShots(p.tryFire());
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
       if (K.ctrl) { const s = p.tryFireSec(); if (s) { this.addShell(s); this.say(s.a.n + ' away'); } }
@@ -2508,34 +2562,47 @@ export class Battle {
     }
     if (this.ext > 0) { this.ext -= dt; if (this.ext <= 0) { p.fire = 0; this.say('Fire extinguished'); } }
     if (this.repairing && p.air && !airService(p)) {
-      this.repairing = false; this.repairTarget = null; this.repairStartHold = null; this.repT = 0; this.fHold = null; this.say('Return to your own airfield to repair', 2);
+      this.repairing = false; this.repairStartHold = null; this.resetRepairPlan(); this.fHold = null;
+      this.say('Return to your own airfield to repair', 2);
     }
     if (this.repairing && p.alive && (!p.air || airService(p))) {
-      const crewF = p.crewAlive().length / Math.max(1, p.crewN), need = 7 / Math.max(.4, crewF);
-      const targetStillDamaged = this.repairTarget === 'fire'
+      const crewF = Math.max(.4, p.crewAlive().length / Math.max(1, p.crewN));
+      const stillDamaged = (target) => target === 'fire'
         ? p.fire > 0
-        : !!(this.repairTarget && p.v.modules.includes(this.repairTarget) && this.repairTarget.hp < this.repairTarget.max);
-      // A new fire takes priority. If the selected part was repaired elsewhere, choose the next target.
-      if ((p.fire > 0 && this.repairTarget !== 'fire') || !targetStillDamaged) {
-        this.repairTarget = p.getRepairTarget();
-        this.repT = 0;
+        : !!(target && p.v.modules.includes(target) && target.kind !== 'crew' && target.hp < target.max);
+      this.repairQueue = (this.repairQueue || []).filter((entry) => stillDamaged(entry.target));
+      // Include any new damage without restarting parts already repaired.
+      for (const target of p.getRepairQueue()) {
+        if (this.repairQueue.some((entry) => entry.target === target)) continue;
+        const entry = { target, seconds: p.repairDuration(target) / crewF };
+        this.repairQueue.push(entry);
+        this.repairPlan.push(entry);
+        this.repairTotalSeconds += entry.seconds;
       }
-      if (!this.repairTarget) {
+      const current = this.repairQueue[0] || null;
+      this.repairTarget = current ? current.target : null;
+      if (!current) {
         this.repairing = false;
         this.repairStartHold = null;
-        this.repT = 0;
+        this.resetRepairPlan();
       } else {
-        this.repT += dt * (atDepot || airService(p) ? 3 : 1);
-        if (this.repT >= need) {
+        this.repT += dt * this.repairRate(p);
+        if (this.repT >= current.seconds) {
           this.repT = 0;
-          const r = p.repairStep(this.repairTarget);
-          if (r) { this.feed('🔧 ' + r, '#86efac'); sUi('wrench'); }
-          this.repairTarget = p.getRepairTarget();
-          if (!p.needsRepair()) {
+          const repaired = p.repairStep(current.target);
+          this.repairElapsed += current.seconds;
+          this.repairQueue.shift();
+          if (repaired) {
+            this.feed('🔧 ' + repaired, '#86efac');
+            this.say(repaired, 1.4, true);
+            sUi('wrench');
+          }
+          this.repairTarget = this.repairQueue.length ? this.repairQueue[0].target : null;
+          if (!p.needsRepair() || !this.repairQueue.length) {
             this.repairing = false;
-            this.repairTarget = null;
             this.repairStartHold = null;
-            this.say('Repairs complete');
+            this.resetRepairPlan();
+            this.say('Repairs complete', 1.8, true);
           }
         }
       }
@@ -2898,11 +2965,18 @@ export class Battle {
       rb.style.display = 'block';
       rb.innerHTML = '<div class="rt">PREPARING REPAIR</div><div class="rp">Keep holding F</div><div class="rbar"><i style="width:' + startHold * 100 + '%"></i></div><div class="rs">' + Math.max(0, 1 - (performance.now() - this.repairStartHold) / 1000).toFixed(1) + ' s</div>';
     } else if (this.repairing && p.alive) {
-      const need = 7 / Math.max(.4, p.crewAlive().length / Math.max(1, p.crewN)), hold = this.fHold ? Math.min(1, (performance.now() - this.fHold) / 2000) : 0;
-      const next = this.repairTarget || p.getRepairTarget();
+      const current = this.repairQueue && this.repairQueue[0];
+      const need = current ? current.seconds : 1;
+      const hold = this.fHold ? Math.min(1, (performance.now() - this.fHold) / 2000) : 0;
+      const next = current ? current.target : this.repairTarget;
       const nextName = next === 'fire' ? 'Fire' : (next && next.nm);
+      const speed = this.repairRate(p);
+      const remaining = Math.max(0, this.repairTotalSeconds - this.repairElapsed - this.repT) / speed;
       rb.style.display = 'block';
-      rb.innerHTML = '<div class="rt">🔧 REPAIRING</div>' + (nextName ? '<div class="rp">' + nextName + '</div>' : '') + '<div class="rbar"><i style="width:' + Math.min(100, this.repT / need * 100) + '%"></i></div><div class="rs">' + Math.max(0, need - this.repT).toFixed(1) + ' s' + (p.v.modules.filter((m) => m.kind !== 'crew' && m.hp < m.max).length > 1 ? ' · ' + p.v.modules.filter((m) => m.kind !== 'crew' && m.hp < m.max).length + ' parts left' : '') + '</div>' +
+      rb.innerHTML = '<div class="rt">🔧 REPAIRING</div>' + (nextName ? '<div class="rp">' + nextName + '</div>' : '') +
+        '<div class="rbar"><i style="width:' + Math.min(100, this.repT / need * 100) + '%"></i></div>' +
+        '<div class="rs">' + remaining.toFixed(1) + ' s remaining</div>' +
+        (speed > 1 ? '<div class="rs">' + speed + '× repair speed' + (speed === 2 ? ' on your captured point' : '') + '</div>' : '') +
         '<div class="rh">' + (hold ? 'Stopping repair… <span class="rbar sm"><i style="width:' + hold * 100 + '%"></i></span>' : 'Hold F for 2 s to stop repairing') + '</div>';
     } else rb.style.display = 'none';
     if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) $('bmsg').textContent = ''; }

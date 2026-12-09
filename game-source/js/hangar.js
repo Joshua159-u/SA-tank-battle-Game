@@ -6,6 +6,24 @@ import { predict, resolveHit } from './damage.js';
 import { FX } from './fx.js';
 
 const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function makeAnalysisBullet(color, radius = .034, length = .48) {
+  const group = new THREE.Group();
+  const material = new THREE.MeshBasicMaterial({ color, depthTest: false });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length * .68, 8).rotateX(Math.PI / 2), material);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(radius * 1.08, length * .32, 8).rotateX(Math.PI / 2), material);
+  nose.position.z = length * .5;
+  group.add(body, nose);
+  return group;
+}
+function disposeAnalysisBullet(group) {
+  if (!group) return;
+  group.traverse((part) => {
+    if (!part.isMesh) return;
+    part.geometry?.dispose();
+    part.material?.dispose();
+  });
+}
 
 function standLabel(title, detail) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128;
@@ -653,7 +671,7 @@ sc.add(group);
     const h = this.pick(ex, ey, rect, u.v.armor);
     const xh = $('xh');
     if (!h) { tip.style.display = 'none'; xh.style.display = 'none'; this.aimHit = null; return; }
-    const dir = h.point.clone().sub(this.cam.position).normalize(), am = this.attackerAmmo(), P = predict(u, h, dir, am);
+    const dir = h.point.clone().sub(this.cam.position).normalize(), am = this.attackerAmmo(), P = predict(u, h, dir, am, VEH[this.attacker.veh]);
     this.aimHit = { h, dir };
     // Show the reticle outline only when the selected plate is predicted to be penetrable.
     const canPenetrate = !P.ric && P.chance > .75;
@@ -670,7 +688,7 @@ sc.add(group);
       '<div class="tt-r"><span>Impact angle</span><b>' + Math.round(P.angle) + '°</b></div>' +
       '<div class="tt-r"><span>Effective armor</span><b>' + P.eff + ' mm</b></div>' +
       (P.plates.length > 1 ? '<div class="tt-r"><span>Layers</span><b>' + P.plates.join(' → ') + '</b></div>' : '') +
-      '<div class="tt-r"><span>' + am.n + '</span><b>' + am.pen + ' mm</b></div>' +
+      '<div class="tt-r"><span>' + am.n + '</span><b>' + (P.pen || am.pen) + ' mm</b></div>' +
       '<div class="tt-v" style="color:' + col + '">' + verdict + '</div>' +
       (P.angle > 60 && !P.part ? '<div class="tt-n">The shell meets this plate at a glancing angle, so it has to cross much more steel.</div>' : '') +
       '<div class="tt-n">Click to fire a test shot</div>';
@@ -687,18 +705,55 @@ sc.add(group);
       const h2 = this.lastEv && this.pick(this.lastEv[0], this.lastEv[1], this.lastEv[2], u.v.armor); if (!h2) return;
       h = h2; this.aimHit = { h, dir };
     }
-    const R = resolveHit(u, h, dir, am, 100);
+    const R = resolveHit(u, h, dir, am, 100, VEH[this.attacker.veh]);
     this.lastR = R;
-    if (R.kind === 'pen') {
-      // Only a real armor penetration activates the temporary Penetration X-ray.
+    const ammoDetonated = !!(R.killed && /ammo rack detonated/i.test(u.deathReason || ''));
+    if (R.kind === 'pen' || ammoDetonated) {
       setView(u.v, 'pen');
       paintDamage(u.v, R.hits);
     } else {
-      // Ricochets and non-penetrating hits stay in the regular Armor view.
       setView(u.v, 'armor');
     }
     this.clearShotsKeep();
-    this.anim = { R, t: 0, from: h.point.clone().addScaledVector(dir, -6), at: h.point.clone(), dir, dur: 3, t0: performance.now() };
+    const projectiles = [];
+    const addProjectile = (from, to, color, radius, delay, duration) => {
+      const delta = to.clone().sub(from);
+      if (delta.lengthSq() < .015) return;
+      const mesh = makeAnalysisBullet(color, radius);
+      mesh.position.copy(from);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), delta.clone().normalize());
+      this.shots.add(mesh);
+      projectiles.push({ mesh, from: from.clone(), to: to.clone(), delay, duration, elapsed: 0 });
+    };
+    addProjectile(h.point.clone().addScaledVector(dir, -6), h.point, 0xffdf75, .038, 0, .35);
+    if (R.kind === 'pen') {
+      u.g.updateMatrixWorld(true);
+      for (const path of R.paths.slice(0, 18)) {
+        const from = u.g.localToWorld(path.a.clone());
+        const to = u.g.localToWorld(path.b.clone());
+        const distance = from.distanceTo(to);
+        if (distance < .12) continue;
+        addProjectile(from, to, path.main ? 0xff9f43 : 0xff5148,
+          path.main ? .034 : .019, .38, clamp(distance / 18, .14, .48));
+      }
+    } else if (R.kind === 'ricochet' && R.refl) {
+      u.g.updateMatrixWorld(true);
+      const reflected = R.refl.clone().transformDirection(u.g.matrixWorld);
+      addProjectile(h.point, h.point.clone().addScaledVector(reflected, 5.5), 0xffdf75, .032, .38, .32);
+    }
+    const marker = new THREE.Mesh(
+      new THREE.SphereGeometry(.075, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false })
+    );
+    marker.position.copy(h.point);
+    marker.visible = false;
+    marker.renderOrder = 10;
+    this.shots.add(marker);
+    const duration = ammoDetonated ? 3.8 : 3;
+    this.anim = {
+      R, t: 0, at: h.point.clone(), dir, dur: duration, t0: performance.now(),
+      projectiles, marker, orbit: ammoDetonated, orbitStartYaw: this.yaw, orbitDuration: duration
+    };
     $('tip').style.display = 'none';
     this.onResult && this.onResult(R);
   }
@@ -711,29 +766,43 @@ sc.add(group);
   }
   clearShotsKeep() { while (this.shots.children.length) this.shots.remove(this.shots.children[0]); }
   stepAnim(dt) {
-    const A = this.anim; A.t += dt;
-    const u = this.unit, R = A.R;
-    this.clearShotsKeep();
-    const k = Math.min(1, A.t / .35);
-    const shellPos = A.from.clone().lerp(A.at, k);
-    addLine(this.shots, A.from, shellPos, 0xfde047, 1);
-    if (A.t > .35) {
-      const p = Math.min(1, (A.t - .35) / .6);
-      if (R.kind === 'pen') for (const pt of R.paths) {
-        const a = u.g.localToWorld(pt.a.clone()), b = u.g.localToWorld(pt.b.clone());
-        addLine(this.shots, a, a.clone().lerp(b, p), pt.main ? 0xff3b1a : 0xffa53a, pt.main ? 1 : .8);
-      } else if (R.kind === 'ricochet') {
-        const rd = R.refl.clone().transformDirection(u.g.matrixWorld);
-        addLine(this.shots, A.at, A.at.clone().addScaledVector(rd, 6 * p), 0xfde047, .8);
+    const A = this.anim;
+    A.t += dt;
+    for (const projectile of A.projectiles || []) {
+      projectile.elapsed += dt;
+      if (projectile.elapsed < projectile.delay) continue;
+      const progress = clamp((projectile.elapsed - projectile.delay) / projectile.duration, 0, 1);
+      const direction = projectile.to.clone().sub(projectile.from);
+      projectile.mesh.position.copy(projectile.from).lerp(projectile.to, progress);
+      if (direction.lengthSq() > .001) {
+        projectile.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction.normalize());
       }
-      const mk = new THREE.Mesh(new THREE.SphereGeometry(.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false })); mk.position.copy(A.at); mk.renderOrder = 10; this.shots.add(mk);
+      if (progress >= 1) {
+        this.shots.remove(projectile.mesh);
+        disposeAnalysisBullet(projectile.mesh);
+        projectile.done = true;
+      }
+    }
+    A.projectiles = (A.projectiles || []).filter((projectile) => !projectile.done);
+    if (A.marker) A.marker.visible = A.t > .35;
+    if (A.orbit) {
+      const progress = Math.min(1, A.t / A.orbitDuration);
+      const eased = progress * progress * (3 - 2 * progress);
+      this.yaw = A.orbitStartYaw + Math.PI * 2 * eased;
+      this.idle = 0;
     }
     if ((performance.now() - A.t0) / 1000 > A.dur) this.endShot();
   }
   keepLines() {
-    const R = this.lastR, u = this.unit; if (!R) return;
-    if (R.kind === 'pen') for (const pt of R.paths) addLine(this.shots, u.g.localToWorld(pt.a.clone()), u.g.localToWorld(pt.b.clone()), pt.main ? 0xff3b1a : 0xffa53a, pt.main ? 1 : .8);
-    const mk = new THREE.Mesh(new THREE.SphereGeometry(.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false })); mk.position.copy(this.anim ? this.anim.at : R.entryW); mk.renderOrder = 10; this.shots.add(mk);
+    const R = this.lastR;
+    if (!R) return;
+    const mk = new THREE.Mesh(
+      new THREE.SphereGeometry(.075, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false })
+    );
+    mk.position.copy(this.anim ? this.anim.at : R.entryW);
+    mk.renderOrder = 10;
+    this.shots.add(mk);
   }
 }
 

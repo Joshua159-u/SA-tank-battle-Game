@@ -71,11 +71,20 @@ export class Unit {
   mods(k) { return this.v.modules.filter((m) => m.kind === k); }
   ok(k) { const l = this.mods(k); return !l.length || l.some((m) => m.hp > 0); }
   crewAlive() { return this.v.modules.filter((m) => m.kind === 'crew' && m.hp > 0); }
+  replacementCrew(role) {
+    const available = this.crewAlive().filter((m) => m.role !== 'Driver');
+    if (role === 'Gunner') {
+      // Commander is preferred for the gunner station; the driver stays at the controls.
+      return available.find((m) => m.role === 'Commander')
+        || available.find((m) => ['Loader', 'Radio operator', 'Machine gunner', 'Instructor'].includes(m.role))
+        || null;
+    }
+    return available.find((m) => SPARE.includes(m.role) && m.role !== role) || null;
+  }
   station(role) {
     const l = this.v.modules.filter((m) => m.kind === 'crew' && m.role === role);
     if (!l.length || l.some((m) => m.hp > 0)) return true;
-    const spare = this.crewAlive().some((m) => SPARE.includes(m.role) || (role === 'Gunner' && m.role === 'Commander'));
-    return spare && this.time - (this.deadT[role] || 0) > 5;
+    return !!this.replacementCrew(role) && this.time - (this.deadT[role] || 0) >= 10;
   }
   canDrive() {
     if (this.air) return this.ok('engine') && this.station('Pilot');
@@ -89,6 +98,22 @@ export class Unit {
   travMul() { const d = this.mods('tdrive')[0]; return !d ? 1 : d.hp <= 0 ? .15 : d.hp < d.max * .6 ? .55 : 1; }
   trackBroken(side) { const t = this.v.tracks.find((t) => t.side === side); return t && t.mod.hp <= 0; }
   needsRepair() { return this.fire > 0 || this.v.modules.some((m) => m.kind !== 'crew' && m.hp < m.max); }
+  repairDuration(target) {
+    if (target === 'fire') return 4;
+    const durations = {
+      wheel: 5, track: 6, radiator: 6, barrel: 6, fuel: 6,
+      hdrive: 7, tail: 7, trans: 8, breech: 8, ammo: 8,
+      launcher: 8, tdrive: 8, engine: 10, wing: 10, rotor: 10
+    };
+    return durations[target && target.kind] || 7;
+  }
+  getRepairQueue() {
+    const queue = [];
+    if (this.fire > 0) queue.push('fire');
+    const damaged = this.v.modules.filter((m) => m.kind !== 'crew' && m.hp < m.max);
+    damaged.sort((a, b) => this.repairDuration(a) - this.repairDuration(b));
+    return queue.concat(damaged);
+  }
 
   // ── damage ──
   damageModule(md, dmg, R) {
@@ -141,23 +166,50 @@ export class Unit {
     if (this.air === 'heli' && this.mods('rotor').some((m) => m.hp <= 0)) return this.kill('Rotor destroyed', R);
     if (this.air === 'plane' && this.mods('wing').some((m) => m.hp <= 0)) return this.kill('Wing torn off', R);
   }
+  detachTurretForAmmoExplosion() {
+    const turret = this.v && this.v.tu;
+    if (this.air || !turret || !turret.parent || this.turretDetached || !this.onDebris) return;
+    this.g.updateMatrixWorld(true);
+    turret.updateMatrixWorld(true);
+    const world = turret.matrixWorld.clone();
+    const inverse = world.clone().invert();
+    const position = new THREE.Vector3().setFromMatrixPosition(world);
+    const rotation = new THREE.Quaternion().setFromRotationMatrix(world);
+    const flying = new THREE.Group();
+    turret.traverse((part) => {
+      if (!part.isMesh || !part.geometry) return;
+      const mesh = new THREE.Mesh(part.geometry, part.material);
+      const relative = inverse.clone().multiply(part.matrixWorld);
+      relative.decompose(mesh.position, mesh.quaternion, mesh.scale);
+      mesh.castShadow = part.castShadow;
+      mesh.receiveShadow = part.receiveShadow;
+      flying.add(mesh);
+    });
+    if (!flying.children.length) return;
+    flying.position.copy(position);
+    flying.quaternion.copy(rotation);
+    this.scene.add(flying);
+    turret.visible = false;
+    this.turretDetached = true;
+    const forward = new THREE.Vector3(Math.sin(this.hd), 0, Math.cos(this.hd));
+    const side = new THREE.Vector3(forward.z, 0, -forward.x);
+    this.onDebris({
+      m: flying, r: 2.1,
+      vel: forward.multiplyScalar(1.6).addScaledVector(side, (Math.random() - .5) * 2.2)
+        .add(new THREE.Vector3(0, 7.5, 0)),
+      spin: 0, lean: 0, yaw: this.hd + (turret.rotation.y || 0), life: 13
+    });
+  }
   kill(reason, R) {
-    if (!this.alive) return; this.alive = false; this.deathReason = reason; this.fire = 0;
+    if (!this.alive) return;
+    this.alive = false; this.deathReason = reason; this.fire = 0;
+    if (/ammo rack detonated/i.test(String(reason || ''))) this.detachTurretForAmmoExplosion();
     if (R) R.events.push(reason.toUpperCase()), (R.killed = true);
     for (const m of this.v.ext) if (m.material && !m.material.transparent) m.material = burnt;
   }
 
-  // Pick one exact repair target in priority order. The HUD and repair action both use this.
-  getRepairTarget() {
-    if (this.fire > 0) return 'fire';
-    const order = ['trans', 'engine', 'track', 'wheel', 'breech', 'barrel', 'tdrive', 'radiator', 'fuel', 'ammo', 'launcher', 'wing', 'rotor', 'tail'];
-    for (const k of order) {
-      const damaged = this.mods(k).find((m) => m.hp < m.max);
-      if (damaged) return damaged;
-    }
-    // Keep uncommon module types repairable too, even if they are not in the priority list.
-    return this.v.modules.find((m) => m.kind !== 'crew' && m.hp < m.max) || null;
-  }
+  // The shortest repair is selected first; each finished part is restored immediately.
+  getRepairTarget() { return this.getRepairQueue()[0] || null; }
 
   // Repair the supplied target, not a second independently selected module.
   // Returns a label of what was fixed or null.
@@ -411,7 +463,11 @@ export class Unit {
         const muzzlePosition = playerAimObject.getWorldPosition(new THREE.Vector3());
         const localDirection = pt.clone().sub(muzzlePosition).applyQuaternion(playerRootInverse);
         const horizontalDistance = Math.hypot(localDirection.x, localDirection.z);
-        candidateYaw = wrapA(this.hd + Math.atan2(localDirection.x, localDirection.z));
+        // At near-zero range yaw is undefined (atan2(0, 0)); retain the current
+        // turret heading instead of letting a close target trigger a random snap.
+        if (horizontalDistance > .35) {
+          candidateYaw = wrapA(this.hd + Math.atan2(localDirection.x, localDirection.z));
+        }
         candidatePitch = clamp(
           Math.atan2(localDirection.y, horizontalDistance),
           minPitch,

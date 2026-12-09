@@ -6,6 +6,20 @@ const RC = new THREE.Raycaster();
 const Q = new THREE.Quaternion(), V = new THREE.Vector3();
 const OUTER = /skirt|add-on|Add-on|launcher box/;
 
+// Small game-only matchup adjustment for close Battle Ratings.
+function matchupPenetration(unit, ammo, shooter) {
+  const T = SHELL[ammo && ammo.t];
+  if (!T || T.splash || T.small) return 1;
+  const attackerBR = Number(shooter && (shooter.spec ? shooter.spec.br : shooter.br));
+  const targetBR = Number(unit && unit.spec && unit.spec.br);
+  if (!Number.isFinite(attackerBR) || !Number.isFinite(targetBR)) return 1;
+  const gap = targetBR - attackerBR;
+  if (gap < -.25) return 1;
+  if (gap <= 1.25) return 1.15;
+  if (gap <= 2.0) return 1.08;
+  return 1;
+}
+
 // First armor surface a shell segment touches.
 export function traceArmor(unit, from, dir, len) {
   RC.set(from, dir); RC.near = 0; RC.far = len;
@@ -25,15 +39,16 @@ function plateInfo(unit, x, dir) {
 
 // Resolve a hit. The shell travels through every plate on its line (tracks, skirts, add-on armor, then the hull),
 // and after it gets inside, the main shell and its spall are traced through the internal modules.
-export function resolveHit(unit, h, dir, ammo, dist) {
+export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
   const T = SHELL[ammo.t];
+  const gamePen = (Number(ammo.pen) || 0) * matchupPenetration(unit, ammo, shooter);
   unit.v.root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(unit.v.root.matrixWorld).invert();
   const R = { unit, ammo, entry: toLocal(unit, h.point), entryW: h.point.clone(), dirL: dir.clone().transformDirection(inv), paths: [], hits: new Set(), events: [], plates: [] };
   RC.set(h.point.clone().addScaledVector(dir, -.03), dir); RC.near = 0; RC.far = 8;
   const list = RC.intersectObjects(unit.v.armor, false);
   if (!list.length) list.push(h);
-  let pen = ammo.pen * (T.kin ? Math.max(.6, 1 - dist / 2500) : 1), first = true, inside = null, lastEff = 1;
+  let pen = gamePen * (T.kin ? Math.max(.6, 1 - dist / 2500) : 1), first = true, inside = null, lastEff = 1;
   R.pen = Math.round(pen);
   const seen = new Set(), seenModules = new Set();
   for (const x of list) {
@@ -160,8 +175,9 @@ function cone(dir, half) {
 }
 
 // Hangar protection analysis: what a given shell would meet here, without changing anything.
-export function predict(unit, h, dir, ammo) {
+export function predict(unit, h, dir, ammo, shooter = null) {
   const T = SHELL[ammo.t];
+  const gamePen = (Number(ammo.pen) || 0) * matchupPenetration(unit, ammo, shooter);
   RC.set(h.point.clone().addScaledVector(dir, -.03), dir); RC.near = 0; RC.far = 8;
   const list = RC.intersectObjects(unit.v.armor, false); if (!list.length) list.push(h);
   const first = plateInfo(unit, list[0], dir);
@@ -174,5 +190,6 @@ export function predict(unit, h, dir, ammo) {
   }
   const ric = !first.a.mod && first.angle > T.ric;
   return { zone: first.nm, mm: first.mm, angle: first.angle, eff: Math.round(total), plates, ric, part: !!first.a.mod,
-    chance: ric ? 0 : first.a.mod ? 1 : Math.max(0, Math.min(1, (ammo.pen / total - .85) / .3)) };
+    pen: Math.round(gamePen),
+    chance: ric ? 0 : first.a.mod ? 1 : Math.max(0, Math.min(1, (gamePen / total - .85) / .3)) };
 }
