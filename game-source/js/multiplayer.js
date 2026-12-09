@@ -379,15 +379,13 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     matchmakingActive = false;
     if (matchmakingTimer) clearTimeout(matchmakingTimer);
     matchmakingTimer = null;
-    setJoiningBattle(false);
     stopJoiningPoll();
     renderMatchmakingStatus();
     if (matchmakingRequestPromise) await matchmakingRequestPromise.catch(() => {});
 
     try {
-      // Clear the queue first, then check whether a match was created while the
-      // last search request was in flight. This prevents a cancelled search
-      // from leaving either player stuck in an unseen random lobby.
+      // This backend action now uses one database transaction to remove both
+      // players from the queue and close their shared random 1 vs 1 lobby.
       const cancellation = await call('cancel_matchmaking');
       let currentLobby = knownRandomLobby ? lobby : null;
       if (!currentLobby && (wasActive || hadPendingRequest)) {
@@ -395,27 +393,29 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         currentLobby = data.lobby || null;
       }
 
-      let closedRandomLobby = Boolean(cancellation.cancelled_lobby_id);
-      if (cancellation.cancelled_lobby_id) {
-        if (lobby?.id === cancellation.cancelled_lobby_id) lobby = null;
+      const closedRandomLobby = Boolean(cancellation.cancelled_lobby_id) ||
+        Boolean(currentLobby && currentLobby.match_type === 'random');
+      if (closedRandomLobby) {
+        lobby = null;
         await ensureMatchChannel();
         renderLobby();
+      } else {
+        setJoiningBattle(false);
       }
 
-      if (currentLobby && currentLobby.match_type === 'random' &&
-          currentLobby.status !== 'closed' && !matchStarted &&
-          currentLobby.id !== cancellation.cancelled_lobby_id) {
-        await call('leave_lobby', { lobby_id: currentLobby.id });
-        if (lobby && lobby.id === currentLobby.id) lobby = null;
-        await ensureMatchChannel();
-        renderLobby();
-        closedRandomLobby = true;
+      if (!silent && (wasActive || closedRandomLobby || cancellation.cancelled)) {
+        notify('Matchmaking cancelled. Both players have been removed from the queue.', 'info');
       }
-
-      if (!silent && (wasActive || closedRandomLobby)) notify('Matchmaking cancelled.', 'info');
-      return wasActive || closedRandomLobby;
+      return wasActive || closedRandomLobby || Boolean(cancellation.cancelled);
     } catch (error) {
-      if (!silent) notify(error.message, 'error');
+      // Keep the joining card available so the player can retry if the service
+      // did not confirm that the shared cancellation completed.
+      joiningCancelRequested = false;
+      if (knownRandomLobby && lobby?.status !== 'closed') {
+        setJoiningBattle(true, 'Could not cancel the 1 vs 1. Please press Cancel again.');
+        startJoiningPoll();
+      }
+      if (!silent) notify('Could not cancel the 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
       return false;
     }
   }
@@ -913,20 +913,24 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   joiningCancelButton?.addEventListener('click', async (event) => {
     event.preventDefault();
     event.stopPropagation();
-    if (joiningCancelRequested || matchStarted) return;
+    if (joiningCancelRequested || matchStarted || joiningCancelButton.disabled) return;
     joiningCancelButton.disabled = true;
+    joiningCancelButton.textContent = 'Cancelling...';
     try {
-      // Cancel removes both players from a random 1 vs 1 queue/lobby.
-      // A friend-team joining flow still leaves its lobby as before.
+      // Friend-team starts leave that lobby; random 1 vs 1 uses the shared
+      // queue-cancel transaction for both players.
       if (lobby && lobby.match_type !== 'random' && lobby.status !== 'closed') {
         joiningCancelRequested = true;
-        setJoiningBattle(false);
         stopJoiningPoll();
         await leaveLobby();
+        setJoiningBattle(false);
         return;
       }
       await cancelMatchmaking();
+    } catch (error) {
+      notify('Could not cancel the 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
     } finally {
+      joiningCancelButton.textContent = 'Cancel';
       joiningCancelButton.disabled = false;
     }
   });
