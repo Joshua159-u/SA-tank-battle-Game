@@ -585,33 +585,33 @@ export class Unit {
     let playerRootInverse = null;
     let playerAimLocalDirection = null;
     const playerAimObject = this.v.muzzle || this.v.gp;
-    if (playerMechanicalAim && this.v.gp) {
+    if (playerMechanicalAim && this.v.gp && playerAimObject && pt && pt.isVector3) {
       playerRootInverse = this.g.getWorldQuaternion(new THREE.Quaternion()).invert();
-      if (aimDirection && aimDirection.isVector3 && aimDirection.lengthSq() > 1e-8) {
-        // Use the camera's world-space view ray, not the first surface hit.
-        // Close rocks can be far sideways from the muzzle even when they are
-        // almost centred on screen, which used to yank turret yaw by 45–90°.
-        playerAimLocalDirection = aimDirection.clone().normalize().applyQuaternion(playerRootInverse).normalize();
-        want = wrapA(this.hd + Math.atan2(playerAimLocalDirection.x, playerAimLocalDirection.z));
-      } else if (playerAimObject) {
-        // Fallback for other callers that do not provide the camera ray.
-        const minPitch = G.dep[0] * Math.PI / 180;
-        let candidateYaw = this.ty, candidatePitch = this.gpit;
-        for (let i = 0; i < 8; i++) {
-          this.v.tu.rotation.y = candidateYaw - this.hd;
-          this.v.gp.rotation.x = -candidatePitch;
-          this.g.updateMatrixWorld(true);
-          const muzzlePosition = playerAimObject.getWorldPosition(new THREE.Vector3());
-          const localDirection = pt.clone().sub(muzzlePosition).applyQuaternion(playerRootInverse);
-          const horizontalDistance = Math.hypot(localDirection.x, localDirection.z);
-          if (horizontalDistance > .35) candidateYaw = wrapA(this.hd + Math.atan2(localDirection.x, localDirection.z));
-          candidatePitch = clamp(Math.atan2(localDirection.y, horizontalDistance), minPitch, G.dep[1] * Math.PI / 180);
-        }
-        want = candidateYaw;
-        this.v.tu.rotation.y = this.ty - this.hd;
-        this.v.gp.rotation.x = -this.gpit;
+      // Solve from the actual muzzle position to the world point beneath the
+      // screen-centre reticle. The camera and muzzle are offset in third person,
+      // so a merely parallel camera ray leaves a visible parallax error.
+      const minPitch = G.dep[0] * Math.PI / 180;
+      let candidateYaw = this.ty, candidatePitch = this.gpit;
+      for (let i = 0; i < 8; i++) {
+        this.v.tu.rotation.y = candidateYaw - this.hd;
+        this.v.gp.rotation.x = -candidatePitch;
         this.g.updateMatrixWorld(true);
+        const muzzlePosition = playerAimObject.getWorldPosition(new THREE.Vector3());
+        const localDirection = pt.clone().sub(muzzlePosition).applyQuaternion(playerRootInverse);
+        const horizontalDistance = Math.hypot(localDirection.x, localDirection.z);
+        if (horizontalDistance > .05) {
+          candidateYaw = wrapA(this.hd + Math.atan2(localDirection.x, localDirection.z));
+        }
+        candidatePitch = clamp(
+          Math.atan2(localDirection.y, Math.max(.05, horizontalDistance)),
+          minPitch,
+          G.dep[1] * Math.PI / 180
+        );
       }
+      want = candidateYaw;
+      this.v.tu.rotation.y = this.ty - this.hd;
+      this.v.gp.rotation.x = -this.gpit;
+      this.g.updateMatrixWorld(true);
     }
     const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
     // Keep AI traverse unchanged. The local player's horizontal and vertical
@@ -677,25 +677,48 @@ export class Unit {
     }
     const am = this.curAmmo() || { t: 'MG' }, vel = SHELL[am.t].v;
     if (this.air === 'heli') {
-      // The local player's helicopter gun follows the camera sight ray directly.
-      // Only AI helicopters use the ballistic solver to compensate for projectile drop.
+      // Player helicopter aiming converges from the actual muzzle to the
+      // screen-centre world point. AI helicopters keep their existing solver.
       const tu = this.v.tu, par = tu.parent;
       par.updateMatrixWorld(true);
       let yaw, pit;
-      if (this.isPlayer && aimDirection && aimDirection.isVector3 && aimDirection.lengthSq() > 1e-8) {
+      const playerHeliAim = this.isPlayer && pt && pt.isVector3 && this.v.muzzle;
+      if (playerHeliAim) {
         const parentRotation = par.getWorldQuaternion(new THREE.Quaternion()).invert();
-        const localDirection = aimDirection.clone().normalize().applyQuaternion(parentRotation);
-        yaw = Math.atan2(localDirection.x, localDirection.z);
-        pit = Math.atan2(localDirection.y, Math.hypot(localDirection.x, localDirection.z));
+        let candidateYaw = tu.rotation.y, candidatePitch = this.gpit;
+        const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
+        for (let i = 0; i < 8; i++) {
+          tu.rotation.y = candidateYaw;
+          this.v.gp.rotation.x = -candidatePitch;
+          this.g.updateMatrixWorld(true);
+          const muzzlePosition = this.v.muzzle.getWorldPosition(new THREE.Vector3());
+          const localDirection = pt.clone().sub(muzzlePosition).applyQuaternion(parentRotation);
+          const horizontalDistance = Math.hypot(localDirection.x, localDirection.z);
+          candidateYaw = Math.atan2(localDirection.x, localDirection.z);
+          candidatePitch = clamp(
+            Math.atan2(localDirection.y, Math.max(.05, horizontalDistance)),
+            lo,
+            hi
+          );
+        }
+        yaw = candidateYaw;
+        // Re-measure pitch after applying the current traverse step so the
+        // displayed barrel and its next movement are based on the same point.
+        const hr = Math.max(60, S.trav) * Math.PI / 180 * this.travMul();
+        tu.rotation.y += clamp(wrapA(yaw - tu.rotation.y), -hr * dt, hr * dt);
+        this.g.updateMatrixWorld(true);
+        const muzzlePosition = this.v.muzzle.getWorldPosition(new THREE.Vector3());
+        const localDirection = pt.clone().sub(muzzlePosition).applyQuaternion(parentRotation);
+        pit = Math.atan2(localDirection.y, Math.max(.05, Math.hypot(localDirection.x, localDirection.z)));
       } else {
         const lp = par.worldToLocal(pt.clone()).sub(tu.position);
         yaw = Math.atan2(lp.x, lp.z);
         pit = Math.atan2(lp.y, Math.hypot(lp.x, lp.z));
         const sp = solvePitch(dd, dh, vel, false);
         if (!SHELL[am.t].guided && isFinite(sp)) pit += sp - Math.atan2(dh, dd);
+        const hr = Math.max(60, S.trav) * Math.PI / 180 * this.travMul();
+        tu.rotation.y += clamp(wrapA(yaw - tu.rotation.y), -hr * dt, hr * dt);
       }
-      const hr = Math.max(60, S.trav) * Math.PI / 180 * this.travMul();
-      tu.rotation.y += clamp(wrapA(yaw - tu.rotation.y), -hr * dt, hr * dt);
       const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
       const wantedPitch = clamp(pit, lo, hi);
       this.gpit += clamp(wantedPitch - this.gpit, -dt * 2.5, dt * 2.5);
