@@ -202,7 +202,8 @@ export class Unit {
     if (md.hp > 0) { R && R.events.push(md.nm + ' damaged'); return; }
     if (md.kind === 'crew') {
       this.deadT[md.role] = this.time;
-      md.crewSwitchStartedAt = performance.now();
+      md.crewSwitchStartedAt = this.time;
+      md.crewSwitchStartedAtReal = performance.now();
       R && R.events.push(md.nm + ' knocked out');
       return;
     }
@@ -721,39 +722,36 @@ export class Unit {
         let candidateYaw = tu.rotation.y, candidatePitch = this.gpit;
         const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
         // Let the helicopter door gun traverse from directly ahead to directly behind.
-        const heliYawLeftLimit = Math.PI;
-        const heliYawRightLimit = Math.PI;
         const heliPitchLimit = 15 * Math.PI / 180;
         const aimPitchMin = Math.max(lo, -heliPitchLimit);
         const aimPitchMax = Math.min(hi, heliPitchLimit);
-        candidateYaw = clamp(candidateYaw, -heliYawLeftLimit, heliYawRightLimit);
         candidatePitch = clamp(candidatePitch, aimPitchMin, aimPitchMax);
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < 10; i++) {
           tu.rotation.y = candidateYaw;
           this.v.gp.rotation.x = -candidatePitch;
           this.g.updateMatrixWorld(true);
           const muzzlePosition = this.v.muzzle.getWorldPosition(new THREE.Vector3());
           const localDirection = playerAimPoint.clone().sub(muzzlePosition).applyQuaternion(parentRotation);
           const horizontalDistance = Math.hypot(localDirection.x, localDirection.z);
-          candidateYaw = clamp(Math.atan2(localDirection.x, localDirection.z), -heliYawLeftLimit, heliYawRightLimit);
+          const wrappedYaw = Math.atan2(localDirection.x, localDirection.z);
+          candidateYaw += wrapA(wrappedYaw - candidateYaw);
           candidatePitch = clamp(
             Math.atan2(localDirection.y, Math.max(.05, horizontalDistance)),
             aimPitchMin,
             aimPitchMax
           );
         }
-        yaw = clamp(candidateYaw, -heliYawLeftLimit, heliYawRightLimit);
+        yaw = candidateYaw;
         // Re-measure pitch after applying the current traverse step so the
         // displayed barrel and its next movement are based on the same point.
         // The helicopter gun mount uses its vehicle's traverse drive instead
         // of snapping to the camera direction.
-        const heliDriveRate = 30 * Math.PI / 180 * this.travMul();
-        const currentYaw = clamp(tu.rotation.y, -heliYawLeftLimit, heliYawRightLimit);
-        tu.rotation.y = clamp(
-          currentYaw + clamp(wrapA(yaw - currentYaw), -heliDriveRate * dt, heliDriveRate * dt),
-          -heliYawLeftLimit,
-          heliYawRightLimit
-        );
+        const heliDriveRate = Math.max(45, Number(S.trav) || 0) * Math.PI / 180 * this.travMul();
+        const currentYaw = Number.isFinite(tu.rotation.y) ? tu.rotation.y : 0;
+        // Keep yaw continuous through the rear-facing ±180° boundary. Clamping
+        // the absolute angle here makes the gun stick when it crosses that point.
+        tu.rotation.y = currentYaw
+          + clamp(wrapA(yaw - currentYaw), -heliDriveRate * dt, heliDriveRate * dt);
         this.g.updateMatrixWorld(true);
         const muzzlePosition = this.v.muzzle.getWorldPosition(new THREE.Vector3());
         const localDirection = playerAimPoint.clone().sub(muzzlePosition).applyQuaternion(parentRotation);
