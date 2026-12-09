@@ -431,7 +431,11 @@ export class Unit {
       this.aimErr = Math.abs(wrapA(yaw - tu.rotation.y)) + Math.abs(clamp(pit + drop, lo, hi) - this.gpit);
       return;
     }
-    let p = SHELL[am.t].guided ? Math.atan2(dh, dd) : solvePitch(dd, dh, vel, G.hi || hiOverride);
+    // Player-controlled guns follow the sight's direct line; do not add ballistic elevation that lifts the barrel while aiming.
+    // AI guns keep the ballistic solver so their firing behaviour is unchanged.
+    let p = (playerMechanicalAim || SHELL[am.t].guided)
+      ? Math.atan2(dh, dd)
+      : solvePitch(dd, dh, vel, G.hi || hiOverride);
     const rel = this.ty - this.hd;
     const hp = this.air ? 0 : (-this.g.rotation.x) * Math.cos(rel) + this.g.rotation.z * Math.sin(rel);
     const lo = G.dep[0] * Math.PI / 180, hi = G.dep[1] * Math.PI / 180;
