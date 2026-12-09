@@ -2593,18 +2593,29 @@ export class Battle {
       o.fillStyle = '#fff'; o.fillRect(cx - 1, cy - 1, 2, 2);
     }
 
-    // Green marker follows the actual barrel axis, not the camera's elevation.
-    // A lightly filtered screen position prevents visible jumps when the sight
-    // ray changes between nearby terrain and vehicle surfaces.
-    if (p.alive && p.air !== 'plane' && p.v.muzzle && p.v.gp) {
+    // Compare the barrel axis with the reticle at the same camera-depth as the white aim point.
+    // Projecting a fixed 120 m point causes third-person parallax, even when the barrel
+    // is correctly lined up with the centre ray.
+    if (p.alive && p.air !== 'plane' && p.v.gp) {
       p.g.updateMatrixWorld(true);
-      const muzzlePos = p.v.muzzle.getWorldPosition(new THREE.Vector3());
+      const barrelOrigin = p.v.gp.getWorldPosition(new THREE.Vector3());
       const barrelQ = p.v.gp.getWorldQuaternion(new THREE.Quaternion());
       const barrelDir = new THREE.Vector3(0, 0, 1).applyQuaternion(barrelQ).normalize();
-      const markerWorld = muzzlePos.clone().addScaledVector(barrelDir, 120);
+      const cameraForward = this.cam.getWorldDirection(new THREE.Vector3()).normalize();
+      const aimDepth = this.aimPt
+        ? this.aimPt.clone().sub(this.cam.position).dot(cameraForward)
+        : 120;
+      const originDepth = barrelOrigin.clone().sub(this.cam.position).dot(cameraForward);
+      const alongView = barrelDir.dot(cameraForward);
+      const markerDistance = Math.abs(alongView) > 0.02
+        ? (aimDepth - originDepth) / alongView
+        : 120;
+      const markerWorld = Number.isFinite(markerDistance) && markerDistance > 0
+        ? barrelOrigin.clone().addScaledVector(barrelDir, markerDistance)
+        : barrelOrigin.clone().addScaledVector(barrelDir, 120);
       const marker = proj(markerWorld);
       const markerInFront = markerWorld.clone().sub(this.cam.position)
-        .dot(this.cam.getWorldDirection(new THREE.Vector3())) > 0;
+        .dot(cameraForward) > 0;
       if (marker && markerInFront && Number.isFinite(marker[0]) && Number.isFinite(marker[1])) {
         if (!this.greenAimMarker) this.greenAimMarker = { x: marker[0], y: marker[1] };
         else {
