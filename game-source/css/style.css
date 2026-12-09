@@ -2033,7 +2033,8 @@ body.hangar.mp-lobby-active #battleWrap {
 .mp-player-star {
   position: absolute;
   top: -3px;
-  left: -3px;
+  right: -3px;
+  left: auto;
   z-index: 2;
   display: flex;
   width: 14px;
