@@ -332,6 +332,9 @@ function multiplayerGroundVehicleForOnlineMatch() {
 
   if (S.N.cur !== presetIndex) {
     S.N.cur = presetIndex;
+    // Online matchmaking can move the player to an Army preset automatically.
+    // Remember the chosen 1 vs 1 mode on that preset as well.
+    if (isOnline1v1Mode(selectedBattleMode)) S.preset.lastBattleMode = selectedBattleMode;
     S.save();
     catView = 'army';
   }
