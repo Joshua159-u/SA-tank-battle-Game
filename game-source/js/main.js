@@ -731,9 +731,6 @@ function renderInfo() {
   }
   if (V.parent) h += '<div class="desc" style="font-style:normal">Requires: ' + V.parent + (S.owns(V.parent) ? ' ✓' : '') + '</div>';
   h += '<button class="act" id="testD">🎯 Test drive</button>';
-  if (activeLobbyState && activeLobbyState.matchType !== 'random' && !activeLobbyState.guestReady) {
-    h += '<button class="act" id="leaveTeam">↩ Leave Team</button>';
-  }
   h += '</div>';
   $('info').innerHTML = h;
 }
@@ -960,14 +957,6 @@ $('info').onclick = async (e) => {
     const p = S.preset, empty = p.slots.indexOf(null);
     if (!p.slots.includes(sel) && empty >= 0) { S.setSlot(empty, sel); renderAll(); }
     else { assign = true; renderSlots(); }
-  }
-  if (id === 'leaveTeam') {
-    try {
-      await multiplayer.leaveLobby();
-    } catch (error) {
-      flash({ title: 'Could not leave team', text: error?.message || 'Please try again.' });
-    }
-    return;
   }
   if (id === 'testD') {
     if (!(await confirmLeaveMultiplayerTeam('start a test drive'))) return;
