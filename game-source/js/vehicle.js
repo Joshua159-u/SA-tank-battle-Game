@@ -585,6 +585,20 @@ export class Unit {
     let playerRootInverse = null;
     let playerAimLocalDirection = null;
     const playerAimObject = this.v.muzzle || this.v.gp;
+    // Very close camera-ray hits can sit behind the gun muzzle in third person.
+    // Solving muzzle-to-hitpoint parallax in that case would turn the turret
+    // backwards. For those near hits, keep the gun on the camera's forward ray.
+    let playerAimPoint = pt;
+    if (this.isPlayer && playerAimObject && pt && pt.isVector3 &&
+        aimDirection && aimDirection.isVector3 && aimDirection.lengthSq() > 1e-8) {
+      const muzzlePosition = playerAimObject.getWorldPosition(new THREE.Vector3());
+      const viewForward = aimDirection.clone().normalize();
+      const forwardDepth = playerAimPoint.clone().sub(muzzlePosition).dot(viewForward);
+      const minimumForwardAimDepth = 12;
+      if (forwardDepth < minimumForwardAimDepth) {
+        playerAimPoint = muzzlePosition.addScaledVector(viewForward, minimumForwardAimDepth);
+      }
+    }
     if (playerMechanicalAim && this.v.gp && playerAimObject && pt && pt.isVector3) {
       playerRootInverse = this.g.getWorldQuaternion(new THREE.Quaternion()).invert();
       // Solve from the actual muzzle position to the world point beneath the
@@ -597,7 +611,7 @@ export class Unit {
         this.v.gp.rotation.x = -candidatePitch;
         this.g.updateMatrixWorld(true);
         const muzzlePosition = playerAimObject.getWorldPosition(new THREE.Vector3());
-        const localDirection = pt.clone().sub(muzzlePosition).applyQuaternion(playerRootInverse);
+        const localDirection = playerAimPoint.clone().sub(muzzlePosition).applyQuaternion(playerRootInverse);
         const horizontalDistance = Math.hypot(localDirection.x, localDirection.z);
         if (horizontalDistance > .05) {
           candidateYaw = wrapA(this.hd + Math.atan2(localDirection.x, localDirection.z));
@@ -692,7 +706,7 @@ export class Unit {
           this.v.gp.rotation.x = -candidatePitch;
           this.g.updateMatrixWorld(true);
           const muzzlePosition = this.v.muzzle.getWorldPosition(new THREE.Vector3());
-          const localDirection = pt.clone().sub(muzzlePosition).applyQuaternion(parentRotation);
+          const localDirection = playerAimPoint.clone().sub(muzzlePosition).applyQuaternion(parentRotation);
           const horizontalDistance = Math.hypot(localDirection.x, localDirection.z);
           candidateYaw = Math.atan2(localDirection.x, localDirection.z);
           candidatePitch = clamp(
@@ -708,7 +722,7 @@ export class Unit {
         tu.rotation.y += clamp(wrapA(yaw - tu.rotation.y), -hr * dt, hr * dt);
         this.g.updateMatrixWorld(true);
         const muzzlePosition = this.v.muzzle.getWorldPosition(new THREE.Vector3());
-        const localDirection = pt.clone().sub(muzzlePosition).applyQuaternion(parentRotation);
+        const localDirection = playerAimPoint.clone().sub(muzzlePosition).applyQuaternion(parentRotation);
         pit = Math.atan2(localDirection.y, Math.max(.05, Math.hypot(localDirection.x, localDirection.z)));
       } else {
         const lp = par.worldToLocal(pt.clone()).sub(tu.position);
