@@ -2960,38 +2960,19 @@ export class Battle {
         o.stroke();
       }
     } else if (p.air === 'plane') {
-      // Lead indicators: show where to aim for enemy aircraft AND ground vehicles.
-      // This is useful in Ground Realistic when the player spawns in a plane.
-      const ammoType = (p.curAmmo() || { t: 'MG' }).t;
-      const shotSpeed = Math.max(40, (SHELL[ammoType] || SHELL.MG).v + p.spd);
-      const playerPos = new THREE.Vector3(p.x, p.y, p.z);
-      for (const u of this.units) {
-        // Realistic air combat has no enemy lead/impact hints. Arcade keeps
-        // the predictive marker for enemy aircraft and ground vehicles.
-        if (realisticBattle || u === p || !u.alive || (u.team || 0) === (p.team || 0)) continue;
-        const targetHeight = u.air ? 1.5 : (u.spec.m.clr + u.spec.m.H * .65);
-        const tp = new THREE.Vector3(u.x, u.y + targetHeight, u.z);
-        const d = tp.distanceTo(playerPos);
-        if (d > 900) continue;
-        const targetVelocity = u.air && u.vel
-          ? u.vel
-          : new THREE.Vector3(Math.sin(u.hd || 0) * (u.spd || 0), 0, Math.cos(u.hd || 0) * (u.spd || 0));
-        const t = d / shotSpeed;
-        const lp = tp.clone().addScaledVector(targetVelocity, t);
-        lp.y += .5 * 9.81 * t * t;
-        const q = proj(lp), q0 = proj(tp);
-        if (!q) continue;
-        const close = d < 450;
-        o.strokeStyle = u.air
-          ? (close ? '#ff5a5a' : 'rgba(255,120,120,.6)')
-          : (close ? '#ffc04d' : 'rgba(255,192,77,.65)');
+      // Keep only the aircraft nose-direction marker. Do not calculate enemy lead points
+      // or add a ballistic drop estimate to the player's aiming display.
+      const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(p.q);
+      const s = proj(new THREE.Vector3(p.x, p.y, p.z).addScaledVector(nose, 300));
+      if (s) {
+        o.strokeStyle = '#7dff8f';
         o.lineWidth = 2;
-        o.beginPath(); o.moveTo(q[0], q[1] - 7); o.lineTo(q[0] + 7, q[1]);
-        o.lineTo(q[0], q[1] + 7); o.lineTo(q[0] - 7, q[1]); o.closePath(); o.stroke();
-        if (q0) { o.setLineDash([3, 4]); o.beginPath(); o.moveTo(q0[0], q0[1]); o.lineTo(q[0], q[1]); o.stroke(); o.setLineDash([]); }
+        o.beginPath();
+        o.arc(s[0], s[1], 9, 0, 6.3);
+        o.moveTo(s[0] - 18, s[1]); o.lineTo(s[0] - 9, s[1]);
+        o.moveTo(s[0] + 9, s[1]); o.lineTo(s[0] + 18, s[1]);
+        o.stroke();
       }
-      const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(p.q), s = proj(new THREE.Vector3(p.x, p.y, p.z).addScaledVector(nose, 300));
-      if (s) { o.strokeStyle = '#7dff8f'; o.lineWidth = 2; o.beginPath(); o.arc(s[0], s[1], 9, 0, 6.3); o.moveTo(s[0] - 18, s[1]); o.lineTo(s[0] - 9, s[1]); o.moveTo(s[0] + 9, s[1]); o.lineTo(s[0] + 18, s[1]); o.stroke(); }
     }
     // reload ring
     const G = p.spec.gun, rlMax = G.mag && p.mag === G.mag && p.rl > 1 / (G.rof || 1) + .01 ? G.reload * p.reloadMul() : G.mag ? 1 / G.rof : G.reload * p.reloadMul();
