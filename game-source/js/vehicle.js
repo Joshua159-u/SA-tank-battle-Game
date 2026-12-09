@@ -62,9 +62,22 @@ export class Unit {
       this.vel = new THREE.Vector3(); this.thr = .8;
       this.y = this.air === 'plane' ? hf(this.x, this.z) + 160 : hf(this.x, this.z) + 2;
       this.gearDown = this.air === 'plane';
-      if (this.air === 'plane') this.vel.set(Math.sin(this.hd), 0, Math.cos(this.hd)).multiplyScalar(this.spec.vmax / 3.6 * AIR_SCALE * .75);
+      if (this.air === 'plane') {
+        this.vel.set(Math.sin(this.hd), 0, Math.cos(this.hd)).multiplyScalar(this.spec.vmax / 3.6 * AIR_SCALE * .75);
+        // The aircraft model is built around its centre of gravity; move the
+        // simulation position from the old gear-level origin to that CG point.
+        const cg = this.worldCgOffset();
+        this.x += cg.x; this.y += cg.y; this.z += cg.z;
+      }
     }
     this.place();
+  }
+
+  // World-space offset from the former gear-level model origin to the aircraft CG.
+  worldCgOffset(q = this.q) {
+    return this.air === 'plane' && this.v.cgOffset
+      ? this.v.cgOffset.clone().applyQuaternion(q || new THREE.Quaternion())
+      : new THREE.Vector3();
   }
 
   // ── state queries ──
@@ -397,15 +410,35 @@ export class Unit {
       if (sp < stall) this.vel.y -= GRAV * dt * 2;
       // Stay in the play area: gently steer back
       if (Math.abs(this.x) > AIR * .9 || Math.abs(this.z) > AIR * .9) { this.outT = (this.outT || 0) + dt; } else this.outT = 0;
-      // landing assist: with the gear down low over the runway the sink rate is limited (ground effect / flare)
-      if (this.alive && this.gearDown && onRunway(this.x, this.z, 30) && this.y - gnd < 14) { this.vel.y = Math.max(this.vel.y, -3); sp = Math.min(sp, Math.max(stall * 1.3, sp - dt * 8)); }
+      // The simulation position is now the CG; terrain/runway contact is measured
+      // below the actual landing gear, not below the centre of the airframe.
+      const cgBeforeMove = this.worldCgOffset();
+      const gearXBeforeMove = this.x - cgBeforeMove.x, gearZBeforeMove = this.z - cgBeforeMove.z;
+      const gearGroundBeforeMove = hf(gearXBeforeMove, gearZBeforeMove);
+      if (this.alive && this.gearDown && onRunway(gearXBeforeMove, gearZBeforeMove, 30)
+          && this.y - (gearGroundBeforeMove + cgBeforeMove.y) < 14) {
+        this.vel.y = Math.max(this.vel.y, -3);
+        sp = Math.min(sp, Math.max(stall * 1.3, sp - dt * 8));
+      }
       this.x += this.vel.x * dt; this.z += this.vel.z * dt; this.y += this.vel.y * dt;
       this.x = clamp(this.x, -AIR, AIR); this.z = clamp(this.z, -AIR, AIR);
-      if (this.y < gnd + 1.2) {
+      const cgAtContact = this.worldCgOffset();
+      const gearX = this.x - cgAtContact.x, gearZ = this.z - cgAtContact.z;
+      const gearGround = hf(gearX, gearZ);
+      const gearRunway = onRunway(gearX, gearZ, 15);
+      if (this.y < gearGround + cgAtContact.y + 1.2) {
         // A gentle touchdown on the airfield runway lands the plane instead of crashing it.
         const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q), lUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q);
-        if (this.alive && this.gearDown && onRunway(this.x, this.z, 15) && this.vel.y > -14 && nose.y > -.5 && lUp.y > .55 && sp < stall * 3.4) { this.landed = true; this.y = gnd; this.spd = Math.hypot(this.vel.x, this.vel.z); this.hd = Math.atan2(nose.x, nose.z); this.vel.y = 0; this.place(); return; }
-        this.y = gnd + 1.2; if (this.alive) this.kill(onRunway(this.x, this.z, 15) ? (this.gearDown ? 'Crashed on landing' : 'Belly landing – gear was up') : 'Crashed into the ground'); this.vel.multiplyScalar(.2);
+        if (this.alive && this.gearDown && gearRunway && this.vel.y > -14 && nose.y > -.5 && lUp.y > .55 && sp < stall * 3.4) {
+          this.landed = true;
+          this.y = gearGround + cgAtContact.y;
+          this.spd = Math.hypot(this.vel.x, this.vel.z);
+          this.hd = Math.atan2(nose.x, nose.z);
+          this.vel.y = 0; this.place(); return;
+        }
+        this.y = gearGround + cgAtContact.y + 1.2;
+        if (this.alive) this.kill(gearRunway ? (this.gearDown ? 'Crashed on landing' : 'Belly landing – gear was up') : 'Crashed into the ground');
+        this.vel.multiplyScalar(.2);
       }
       this.y = Math.min(this.y, 900);
       this.spd = this.vel.length();
@@ -425,20 +458,31 @@ export class Unit {
     const aim = inp.aimDir || new THREE.Vector3(Math.sin(this.hd), 0, Math.cos(this.hd));
     const want = Math.atan2(aim.x, aim.z), turn = clamp(wrapA(want - this.hd), -1, 1) * Math.min(1, sp / 6) * .9 - (inp.roll || 0) * .6;
     if (this.alive) this.hd += turn * dt;
-    this.x = clamp(this.x + Math.sin(this.hd) * sp * dt, -AIR, AIR); this.z = clamp(this.z + Math.cos(this.hd) * sp * dt, -AIR, AIR);
-    const g2 = hf(this.x, this.z); this.y = g2;
-    if (!onRunway(this.x, this.z, 30) && sp > stall * .6) { this.landed = false; if (this.alive) this.kill('Crashed off the runway'); }
+    this.x = clamp(this.x + Math.sin(this.hd) * sp * dt, -AIR, AIR);
+    this.z = clamp(this.z + Math.cos(this.hd) * sp * dt, -AIR, AIR);
     const lift = sp > stall * 1.05 && aim.y > .04 && ok;
-    this.q.setFromEuler(new THREE.Euler(-(this.v.root.userData.restPitch || 0) * Math.max(0, 1 - sp / stall) - (lift ? .12 : 0), this.hd, 0, 'YXZ'));
-    this.vel.set(Math.sin(this.hd), 0, Math.cos(this.hd)).multiplyScalar(sp); this.spd = sp;
-    if (lift) { this.landed = false; this.y = g2 + 1.5; this.vel.y = 3; }
+    this.q.setFromEuler(new THREE.Euler(
+      -(this.v.root.userData.restPitch || 0) * Math.max(0, 1 - sp / stall) - (lift ? .12 : 0),
+      this.hd, 0, 'YXZ'
+    ));
+    const cg = this.worldCgOffset();
+    const gearX = this.x - cg.x, gearZ = this.z - cg.z;
+    const g2 = hf(gearX, gearZ);
+    this.y = g2 + cg.y;
+    if (!onRunway(gearX, gearZ, 30) && sp > stall * .6) {
+      this.landed = false;
+      if (this.alive) this.kill('Crashed off the runway');
+    }
+    this.vel.set(Math.sin(this.hd), 0, Math.cos(this.hd)).multiplyScalar(sp);
+    this.spd = sp;
+    if (lift) { this.landed = false; this.y = g2 + 1.5 + cg.y; this.vel.y = 3; }
     this.gearDown = true;
     if (this.v.prop) this.v.prop.rotation.z += dt * (this.alive ? 10 + this.thr * 40 : 0);
     this.place();
   }
 
   // ── weapons ──
-  aim(pt, dt, hiOverride) {
+  aim(pt, dt, hiOverride, aimDirection = null) {
     if (!this.alive || this.air === 'plane') return;
     const S = this.spec, G = S.gun;
     this.g.updateMatrixWorld(true);
@@ -448,37 +492,35 @@ export class Unit {
     let want = Math.atan2(dx, dz);
     const playerMechanicalAim = this.isPlayer && !this.air;
     let playerRootInverse = null;
+    let playerAimLocalDirection = null;
     const playerAimObject = this.v.muzzle || this.v.gp;
-    if (playerMechanicalAim && playerAimObject && this.v.gp) {
-      // Solve from the exact muzzle used by muzzleShot(), in the vehicle's local frame.
-      // This accounts for turret offset and hull pitch/roll without a guessed pixel trim.
+    if (playerMechanicalAim && this.v.gp) {
       playerRootInverse = this.g.getWorldQuaternion(new THREE.Quaternion()).invert();
-      const minPitch = G.dep[0] * Math.PI / 180;
-      const maxPitch = G.dep[1] * Math.PI / 180;
-      let candidateYaw = this.ty, candidatePitch = this.gpit;
-      for (let i = 0; i < 8; i++) {
-        this.v.tu.rotation.y = candidateYaw - this.hd;
-        this.v.gp.rotation.x = -candidatePitch;
-        this.g.updateMatrixWorld(true);
-        const muzzlePosition = playerAimObject.getWorldPosition(new THREE.Vector3());
-        const localDirection = pt.clone().sub(muzzlePosition).applyQuaternion(playerRootInverse);
-        const horizontalDistance = Math.hypot(localDirection.x, localDirection.z);
-        // At near-zero range yaw is undefined (atan2(0, 0)); retain the current
-        // turret heading instead of letting a close target trigger a random snap.
-        if (horizontalDistance > .35) {
-          candidateYaw = wrapA(this.hd + Math.atan2(localDirection.x, localDirection.z));
+      if (aimDirection && aimDirection.isVector3 && aimDirection.lengthSq() > 1e-8) {
+        // Use the camera's world-space view ray, not the first surface hit.
+        // Close rocks can be far sideways from the muzzle even when they are
+        // almost centred on screen, which used to yank turret yaw by 45–90°.
+        playerAimLocalDirection = aimDirection.clone().normalize().applyQuaternion(playerRootInverse).normalize();
+        want = wrapA(this.hd + Math.atan2(playerAimLocalDirection.x, playerAimLocalDirection.z));
+      } else if (playerAimObject) {
+        // Fallback for other callers that do not provide the camera ray.
+        const minPitch = G.dep[0] * Math.PI / 180;
+        let candidateYaw = this.ty, candidatePitch = this.gpit;
+        for (let i = 0; i < 8; i++) {
+          this.v.tu.rotation.y = candidateYaw - this.hd;
+          this.v.gp.rotation.x = -candidatePitch;
+          this.g.updateMatrixWorld(true);
+          const muzzlePosition = playerAimObject.getWorldPosition(new THREE.Vector3());
+          const localDirection = pt.clone().sub(muzzlePosition).applyQuaternion(playerRootInverse);
+          const horizontalDistance = Math.hypot(localDirection.x, localDirection.z);
+          if (horizontalDistance > .35) candidateYaw = wrapA(this.hd + Math.atan2(localDirection.x, localDirection.z));
+          candidatePitch = clamp(Math.atan2(localDirection.y, horizontalDistance), minPitch, G.dep[1] * Math.PI / 180);
         }
-        candidatePitch = clamp(
-          Math.atan2(localDirection.y, horizontalDistance),
-          minPitch,
-          maxPitch
-        );
+        want = candidateYaw;
+        this.v.tu.rotation.y = this.ty - this.hd;
+        this.v.gp.rotation.x = -this.gpit;
+        this.g.updateMatrixWorld(true);
       }
-      want = candidateYaw;
-      // Restore the live mechanical angles; only the target angles above are provisional.
-      this.v.tu.rotation.y = this.ty - this.hd;
-      this.v.gp.rotation.x = -this.gpit;
-      this.g.updateMatrixWorld(true);
     }
     const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
     // Keep AI traverse unchanged. The local player's horizontal and vertical
@@ -527,7 +569,11 @@ export class Unit {
     }
     const pitchOrigin = new THREE.Vector3();
     let pitchDd, pitchDh;
-    if (playerMechanicalAim && playerAimObject && playerRootInverse) {
+    if (playerMechanicalAim && playerAimLocalDirection) {
+      // Keep pitch on the same stable sight ray as yaw.
+      pitchDd = Math.hypot(playerAimLocalDirection.x, playerAimLocalDirection.z);
+      pitchDh = playerAimLocalDirection.y;
+    } else if (playerMechanicalAim && playerAimObject && playerRootInverse) {
       playerAimObject.getWorldPosition(pitchOrigin);
       const localDirection = pt.clone().sub(pitchOrigin).applyQuaternion(playerRootInverse);
       pitchDd = Math.hypot(localDirection.x, localDirection.z);
