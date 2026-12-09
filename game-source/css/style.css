@@ -2837,26 +2837,32 @@ body.mp-joining-active .mp-joining-card button {
   top: 6px;
 }
 
-/* Keep the 1 vs 1 Joining Battle overlay visible even if the dock's usual scene rule hides #mpRoot. */
+/* The joining dialog is outside #mpRoot so scene visibility cannot hide it. */
 body.mp-joining-active #mpRoot {
-  display: block !important;
-  position: fixed !important;
-  inset: 0 !important;
-  right: auto !important;
-  bottom: auto !important;
-  width: 100vw !important;
-  height: 100vh !important;
   z-index: 10000 !important;
   pointer-events: none !important;
 }
-body.mp-joining-active #mpDock,
-body.mp-joining-active #mpPanel,
-body.mp-joining-active #mpToast,
-body.mp-joining-active #mpMatchmakingStatus,
-body.mp-joining-active #mpProfileDock,
-body.mp-joining-active #mpBattleControls {
+body.mp-joining-active #mpRoot #mpDock,
+body.mp-joining-active #mpRoot #mpPanel,
+body.mp-joining-active #mpRoot #mpToast,
+body.mp-joining-active #mpRoot #mpMatchmakingStatus,
+body.mp-joining-active #mpRoot #mpProfileDock,
+body.mp-joining-active #mpRoot #mpBattleControls {
   visibility: hidden !important;
   pointer-events: none !important;
+}
+body.mp-joining-active #mpJoiningBattle.mp-joining-battle:not([hidden]) {
+  display: grid !important;
+  visibility: visible !important;
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 10050 !important;
+  pointer-events: auto !important;
+}
+body.mp-joining-active #mpJoiningBattle .mp-joining-card,
+body.mp-joining-active #mpJoiningBattle .mp-joining-card button {
+  visibility: visible !important;
+  pointer-events: auto !important;
 }
 body.mp-joining-active #mpJoiningBattle:not([hidden]) {
   display: grid !important;
