@@ -502,9 +502,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         const actionDisabled = (!matchChannelReady || matchStarted || isStarting || (isHost && !guestReady)) ? 'disabled' : '';
         const compactAction = isHost
           ? `<button type="button" class="mp-to-battle" data-mp-action="start-match" ${actionDisabled}>To Battle</button>`
-          : `<button type="button" class="mp-ready-btn ${guestReady ? 'is-ready' : ''}" data-mp-action="ready" ${actionDisabled}>
-              <span>${guestReady ? 'Unready' : 'Ready'}</span>
-              <small class="mp-readiness-value ${guestStateClass}">${guestStateText}</small>
+          : `<button type="button" class="mp-ready-btn ${guestStateClass}" data-mp-action="ready" ${actionDisabled}>
+              <span>${guestStateText}</span>
             </button>`;
         const caption = isHost
           ? (guestReady ? 'FOUND BATTLE · GUEST READY' : 'FOUND BATTLE · WAITING FOR GUEST')
@@ -568,11 +567,11 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       ? 'Battle Active'
       : isHost
         ? 'To Battle'
-        : (guestReady ? 'Unready' : 'Ready');
-    const actionClass = isHost ? 'mp-to-battle' : ('mp-ready-btn' + (guestReady ? ' is-ready' : ''));
-    const actionMarkup = isHost
-      ? actionLabel
-      : `<span>${actionLabel}</span><small class="mp-readiness-value ${guestReady ? 'is-ready' : 'is-not-ready'}">${guestReady ? 'Ready' : 'Not ready'}</small>`;
+        : (guestReady ? 'Ready' : 'Not ready');
+    const actionClass = isHost
+      ? 'mp-to-battle'
+      : ('mp-ready-btn ' + (guestReady ? 'is-ready' : 'is-not-ready'));
+    const actionMarkup = actionLabel;
     const actionDisabled = randomMatch
       ? (!matchChannelReady || matchStarted || isStarting)
       : (isHost && invitePending)
@@ -913,7 +912,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   joiningCancelButton?.addEventListener('click', async (event) => {
     event.preventDefault();
     event.stopPropagation();
-    if (joiningCancelRequested || matchStarted || joiningCancelButton.disabled) return;
+    // The abort flag only stops an in-progress start handshake; it must not
+    // block a fresh Cancel click after a previous attempt.
+    if (matchStarted || joiningCancelButton.disabled) return;
     joiningCancelButton.disabled = true;
     joiningCancelButton.textContent = 'Cancelling...';
     try {
