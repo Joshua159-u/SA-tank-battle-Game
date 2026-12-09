@@ -129,7 +129,6 @@ export function drawFull(ctx, img, player, units, wave, caps) {
     if (u === player) continue; const [x, y] = tx(Math.max(-HS, Math.min(HS, u.x)), Math.max(-HS, Math.min(HS, u.z)));
     if (!u.alive) { ctx.strokeStyle = '#222'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 5, y - 5); ctx.lineTo(x + 5, y + 5); ctx.moveTo(x + 5, y - 5); ctx.lineTo(x - 5, y + 5); ctx.stroke(); continue; }
     arrow(ctx, x, y, u.hd, u.team ? '#ef4444' : '#4ade80', 8);
-    ctx.fillStyle = '#fff'; ctx.font = '600 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(u.name, x, y - 12);
   }
   const [px, py] = tx(Math.max(-HS, Math.min(HS, player.x)), Math.max(-HS, Math.min(HS, player.z)));
   arrow(ctx, px, py, player.hd, '#fde047', 11);
