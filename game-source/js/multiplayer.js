@@ -281,7 +281,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     status.innerHTML = `
       <div class="mp-matchmaking-copy">
         <b>SEARCHING FOR A REAL PLAYER</b>
-        <span>Online · 1 vs 1 · Two players only · No AI</span>
+        <span>Online · 1 vs 1 ${matchmakingBattleMode === 'online-1v1-realistic' ? 'Realistic' : 'Arcade'} · Two players only · No AI</span>
       </div>
       <button type="button" data-mp-action="cancel-search">Cancel</button>`;
     status.hidden = false;
