@@ -2685,6 +2685,18 @@ body.mp-freeplay .mp-freeplay-footer {
 }
 
 
+/* Keep the full-screen Joining Battle dialog above the hangar and make its
+   Cancel control clickable even though the dialog is nested in #mpRoot. */
+body.mp-joining-active #mpRoot {
+  z-index: 10000 !important;
+  pointer-events: auto !important;
+}
+body.mp-joining-active .mp-joining-battle,
+body.mp-joining-active .mp-joining-card,
+body.mp-joining-active .mp-joining-card button {
+  pointer-events: auto !important;
+}
+
 /* Direct 1 vs 1 joining screen. Keep the 3D hangar visible behind it. */
 .mp-joining-battle {
   position: fixed;
