@@ -2584,28 +2584,42 @@ export class Battle {
       const s = proj(new THREE.Vector3(u.x, u.y + markerHeight, u.z)); if (!s) continue;
       const friendly = (u.team || 0) === (p.team || 0);
       const d = u.air ? Math.hypot(u.x - p.x, u.y - p.y, u.z - p.z) : Math.hypot(u.x - p.x, u.z - p.z);
-      o.fillStyle = friendly ? '#60c8ff' : '#ef4444'; o.beginPath();
-      if (friendly) o.fillRect(s[0] - 4, s[1] - 4, 8, 8);
-      else { o.moveTo(s[0], s[1] + 6); o.lineTo(s[0] - 5, s[1]); o.lineTo(s[0], s[1] - 6); o.lineTo(s[0] + 5, s[1]); o.fill(); }
-      // Hide ordinary vehicle labels for every enemy type. Only the real
-      // opponent receives a two-line label in Online · 1 vs 1 Arcade.
-      if (this.networkMode && this.networkOnlyPlayers &&
-          this.battleModeId === 'online-1v1-arcade' &&
-          u.networkPlayer && !u.networkAI) {
-        const playerLabel = String(u.displayName || this.networkOpponentName || 'Player').slice(0, 30);
+      // Realistic battles only reveal friendly contacts. Enemy vehicles have
+      // no marker or nameplate, so they can use concealment and cover.
+      const realisticLabels = this.battleModeId.endsWith('-realistic') ||
+        (!this.battleModeId && this.rules === 'realistic');
+      const arcadeLabels = this.battleModeId.endsWith('-arcade') ||
+        (!this.battleModeId && this.rules !== 'realistic' && this.rules !== 'wave');
+      const showFriendlyContact = !realisticLabels || friendly;
+      if (showFriendlyContact) {
+        o.fillStyle = friendly ? '#60c8ff' : '#ef4444'; o.beginPath();
+        if (friendly) o.fillRect(s[0] - 4, s[1] - 4, 8, 8);
+        else { o.moveTo(s[0], s[1] + 6); o.lineTo(s[0] - 5, s[1]); o.lineTo(s[0], s[1] - 6); o.lineTo(s[0] + 5, s[1]); o.fill(); }
+      }
+
+      // Arcade: show every vehicle. Realistic: show only your own team.
+      const showVehicleLabel = arcadeLabels || (realisticLabels && friendly);
+      if (showVehicleLabel) {
+        const playerLabel = u.networkPlayer && !u.networkAI
+          ? String(u.displayName || this.networkOpponentName || 'Player').slice(0, 30)
+          : '';
+        const vehicleLabel = String(u.name || '').slice(0, 42);
         o.save();
         o.textAlign = 'center';
         o.lineJoin = 'round';
         o.lineWidth = 3;
         o.strokeStyle = 'rgba(0,0,0,.88)';
-        o.fillStyle = '#ffffff';
-        o.font = '800 12px system-ui';
-        o.strokeText(playerLabel, s[0], s[1] - 24);
-        o.fillText(playerLabel, s[0], s[1] - 24);
-        o.font = '600 11px system-ui';
+        if (playerLabel) {
+          o.fillStyle = '#ffffff';
+          o.font = '800 12px system-ui';
+          o.strokeText(playerLabel, s[0], s[1] - 24);
+          o.fillText(playerLabel, s[0], s[1] - 24);
+        }
         o.fillStyle = '#e8edf2';
-        o.strokeText(u.name, s[0], s[1] - 10);
-        o.fillText(u.name, s[0], s[1] - 10);
+        o.font = '600 11px system-ui';
+        const vehicleY = playerLabel ? s[1] - 10 : s[1] - 14;
+        o.strokeText(vehicleLabel, s[0], vehicleY);
+        o.fillText(vehicleLabel, s[0], vehicleY);
         o.restore();
       }
     }
