@@ -372,14 +372,11 @@ export class Unit {
     if (!this.alive || this.air === 'plane') return;
     const S = this.spec, G = S.gun;
     this.g.updateMatrixWorld(true);
-    // Use the gun pivot: the barrel's rotation axis passes through this point.
-    // Measuring from the muzzle tip adds a small range-dependent parallax error.
-    // Keep AI and aircraft on their existing turret-origin calculation.
-    const aimOrigin = new THREE.Vector3();
-    if (this.isPlayer && !this.air && this.v.gp) this.v.gp.getWorldPosition(aimOrigin);
-    else this.v.tu.getWorldPosition(aimOrigin);
-    const dx = pt.x - aimOrigin.x, dz = pt.z - aimOrigin.z;
-    const dd = Math.hypot(dx, dz), dh = pt.y - aimOrigin.y;
+    // Horizontal traverse is measured from the turret's rotation centre.
+    // Using the offset gun pivot for yaw makes the aim drift sideways as the turret turns.
+    const turretOrigin = this.v.tu.getWorldPosition(new THREE.Vector3());
+    const dx = pt.x - turretOrigin.x, dz = pt.z - turretOrigin.z;
+    const dd = Math.hypot(dx, dz), dh = pt.y - turretOrigin.y;
     const want = Math.atan2(dx, dz);
     const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
     // Keep AI traverse unchanged. The local player's horizontal and vertical
@@ -421,6 +418,17 @@ export class Unit {
     } else {
       this.ty += clamp(wrapA(want - this.ty), -rate * dt, rate * dt);
     }
+    // Apply the new player turret yaw before measuring gun-pivot height and range.
+    // The pitch solver then follows the exact point where the barrel rotates.
+    if (playerMechanicalAim) {
+      this.v.tu.rotation.y = this.ty - this.hd;
+      this.g.updateMatrixWorld(true);
+    }
+    const pitchOrigin = new THREE.Vector3();
+    if (playerMechanicalAim && this.v.gp) this.v.gp.getWorldPosition(pitchOrigin);
+    else pitchOrigin.copy(turretOrigin);
+    const pitchDx = pt.x - pitchOrigin.x, pitchDz = pt.z - pitchOrigin.z;
+    const pitchDd = Math.hypot(pitchDx, pitchDz), pitchDh = pt.y - pitchOrigin.y;
     const am = this.curAmmo() || { t: 'MG' }, vel = SHELL[am.t].v;
     if (this.air === 'heli') {
       // Helicopter guns aim in the airframe's own frame, so body pitch and roll are taken into account.
@@ -440,7 +448,7 @@ export class Unit {
     // Player-controlled guns follow the sight's direct line; do not add ballistic elevation that lifts the barrel while aiming.
     // AI guns keep the ballistic solver so their firing behaviour is unchanged.
     let p = (playerMechanicalAim || SHELL[am.t].guided)
-      ? Math.atan2(dh, dd)
+      ? Math.atan2(pitchDh, pitchDd)
       : solvePitch(dd, dh, vel, G.hi || hiOverride);
     const rel = this.ty - this.hd;
     const hp = this.air ? 0 : (-this.g.rotation.x) * Math.cos(rel) + this.g.rotation.z * Math.sin(rel);
