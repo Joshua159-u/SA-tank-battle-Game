@@ -3249,7 +3249,11 @@ export class Battle {
       const sp = p.air === 'plane' ? p.spd / AIR_SCALE : p.air === 'heli' ? p.spd / HELI_SCALE : p.spd;
       // shell selector, bottom centre: key, shell type, name, rounds left; the loaded shell shows the reload bar
       const rlF = p.rl > 0 ? Math.max(0, 1 - p.rl / Math.max(.01, rlMax)) : 1;
+      const mgInfo = p.air && p.mg
+        ? '<div class="am mg-info' + (p.mg.c <= 0 ? ' em' : '') + '"><b>MG</b><span>' + fmtInt(p.mg.c) + '</span><i>' + (p.mg.calibre || 'MG') + '</i><div class="nm" title="' + p.mg.name + '">' + p.mg.name + '</div></div>'
+        : '';
       const am = p.ammo.map((a, i) => '<div class="am' + (i === p.sel ? ' on' : '') + (i === p.loaded ? ' ld' : '') + (a.c <= 0 ? ' em' : '') + '"><b>' + (i + 1) + '</b><span>' + a.c + '</span><i>' + a.t.replace('AC_', '') + '</i><div class="nm" title="' + a.n + '">' + a.n + '</div>' + (i === p.loaded && rlF < 1 ? '<div class="rl" style="width:' + Math.round(rlF * 100) + '%"></div>' : '') + '</div>').join('') +
+        mgInfo +
         (p.sec ? '<div class="am sec' + (p.sec.c <= 0 ? ' em' : '') + '"><b>Ctrl</b><span>' + p.sec.c + '</span><i>' + p.sec.t + '</i><div class="nm">' + p.sec.name + '</div>' + (p.srl > 0 ? '<div class="rl" style="width:' + Math.round(Math.max(0, 1 - p.srl / Math.max(.01, p.sec.reload)) * 100) + '%;background:#60a5fa"></div>' : '') + '</div>' : '');
       const st = [];
       if (!p.canDrive() && p.alive) st.push(p.locked ? '<span class="bad">ENGINE OUT – press F to repair</span>' : '<span class="bad">ENGINE OUT – coasting, press S to brake</span>');
