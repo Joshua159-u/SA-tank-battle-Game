@@ -80,33 +80,6 @@ export class Unit {
     this.place();
   }
 
-  // Find the lowest actual point on the model's landing gear, expressed in the
-  // aircraft root's local space. Using wheel geometry is more reliable than a
-  // single centre-of-gravity approximation for nose- and tail-wheel aircraft.
-  findPlaneGearContact() {
-    const root = this.v.root;
-    root.updateMatrixWorld(true);
-    const rootInverse = root.matrixWorld.clone().invert();
-    let lowestY = Infinity;
-    let lowestPoint = null;
-    const point = new THREE.Vector3();
-    for (const part of this.v.gear || []) {
-      const positions = part?.geometry?.attributes?.position;
-      if (!part?.isMesh || !positions) continue;
-      part.updateWorldMatrix(true, false);
-      for (let i = 0; i < positions.count; i++) {
-        point.fromBufferAttribute(positions, i)
-          .applyMatrix4(part.matrixWorld)
-          .applyMatrix4(rootInverse);
-        if (point.y < lowestY) {
-          lowestY = point.y;
-          lowestPoint = point.clone();
-        }
-      }
-    }
-    return lowestPoint || new THREE.Vector3(0, -(this.v.cgOffset?.y || 0), 0);
-  }
-
   // Cache the gear vertices in aircraft-local space. The contact point is
   // selected again for the current attitude, so tail-wheel and nose-wheel
   // aircraft both rest on whichever wheel is lowest at touchdown.
