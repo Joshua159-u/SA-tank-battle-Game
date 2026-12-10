@@ -57,6 +57,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   let matchmakingBattleMode = 'online-1v1-arcade';
   let matchmakingTimer = null;
   let matchmakingRequestPromise = null;
+  let matchmakingGeneration = 0;
+  let lobbyRefreshGeneration = 0;
   let joiningBattleActive = false;
   let joiningCancelRequested = false;
   let joiningPollTimer = null;
@@ -266,7 +268,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     }).subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         matchChannelReady = true;
-        if (lobby?.id === lobbyId) {
+        if (lobby?.id === lobbyId && !joiningCancelRequested) {
           renderLobby();
           if (lobby.host_user_id === userId && typeof getBattleSelection === 'function') {
             const selection = getBattleSelection();
@@ -354,9 +356,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     }, 1200);
   }
 
-  async function beginRandomMatch(foundLobby) {
-    if (!foundLobby || foundLobby.match_type !== 'random') return;
-    joiningCancelRequested = false;
+  async function beginRandomMatch(foundLobby, generation = matchmakingGeneration) {
+    if (!foundLobby || foundLobby.match_type !== 'random' ||
+        generation !== matchmakingGeneration || joiningCancelRequested) return;
     matchmakingActive = false;
     if (matchmakingTimer) clearTimeout(matchmakingTimer);
     matchmakingTimer = null;
@@ -365,7 +367,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     setJoiningBattle(true, 'Connecting to your opponent...');
     startJoiningPoll();
     await ensureMatchChannel();
-    if (joiningCancelRequested || !joiningBattleActive) return;
+    if (generation !== matchmakingGeneration || joiningCancelRequested || !joiningBattleActive) return;
     renderLobby();
   }
 
@@ -375,7 +377,11 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const knownRandomLobby = Boolean(lobby && lobby.match_type === 'random' && lobby.status !== 'closed');
     if (!wasActive && !hadPendingRequest && !knownRandomLobby && !joiningBattleActive) return false;
 
+    // Invalidate every in-flight search and lobby refresh before contacting
+    // the server, so late responses cannot reopen the Joining Battle dialog.
     joiningCancelRequested = true;
+    matchmakingGeneration++;
+    lobbyRefreshGeneration++;
     matchmakingActive = false;
     if (matchmakingTimer) clearTimeout(matchmakingTimer);
     matchmakingTimer = null;
@@ -426,18 +432,18 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     }
   }
 
-  async function pollMatchmaking() {
-    if (!matchmakingActive) return;
+  async function pollMatchmaking(generation = matchmakingGeneration) {
+    if (!matchmakingActive || generation !== matchmakingGeneration) return;
     const request = (async () => {
       try {
         const data = await call('find_match', { battle_mode: matchmakingBattleMode });
-        if (!matchmakingActive) return;
+        if (!matchmakingActive || generation !== matchmakingGeneration) return;
         if (data.matched && data.lobby) {
-          await beginRandomMatch(data.lobby);
+          await beginRandomMatch(data.lobby, generation);
           return;
         }
       } catch (error) {
-        if (matchmakingActive) {
+        if (matchmakingActive && generation === matchmakingGeneration) {
           matchmakingActive = false;
           renderMatchmakingStatus();
           notify('Matchmaking stopped: ' + error.message, 'error');
@@ -447,7 +453,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     matchmakingRequestPromise = request;
     await request;
     if (matchmakingRequestPromise === request) matchmakingRequestPromise = null;
-    if (matchmakingActive) matchmakingTimer = setTimeout(() => { void pollMatchmaking(); }, 2400);
+    if (matchmakingActive && generation === matchmakingGeneration) {
+      matchmakingTimer = setTimeout(() => { void pollMatchmaking(generation); }, 2400);
+    }
   }
 
   function startMatchmaking(battleMode = 'online-1v1-arcade') {
@@ -459,10 +467,11 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     }
     if (matchmakingActive) return false;
     joiningCancelRequested = false;
+    const generation = ++matchmakingGeneration;
     matchmakingBattleMode = battleMode;
     matchmakingActive = true;
     renderMatchmakingStatus();
-    void pollMatchmaking();
+    void pollMatchmaking(generation);
     return true;
   }
 
@@ -646,6 +655,13 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
 
   async function leaveLobby() {
     if (!lobby || lobby.status === 'closed') return false;
+    joiningCancelRequested = true;
+    matchmakingGeneration++;
+    lobbyRefreshGeneration++;
+    matchmakingActive = false;
+    if (matchmakingTimer) clearTimeout(matchmakingTimer);
+    matchmakingTimer = null;
+    stopJoiningPoll();
     const lobbyId = lobby.id;
     if (matchStarted && matchChannelReady) {
       await sendMatchMessage({ type: 'battle-player-left', role: lobby.host_user_id === userId ? 'host' : 'guest', reason: 'The other player left the lobby.' }).catch(() => {});
@@ -689,7 +705,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   }
 
   async function loadLobby() {
+    const generation = lobbyRefreshGeneration;
     const data = await call('get_lobby');
+    if (generation !== lobbyRefreshGeneration) return;
     const previousId = lobby?.id;
     const previousOpponentRole = lobby?.host_user_id === userId ? 'guest' : 'host';
     lobby = data.lobby || null;
