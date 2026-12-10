@@ -527,6 +527,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
 
     if (!lobby || lobby.status === 'closed') {
       profileDock.hidden = true;
+      battleControls.innerHTML = '';
       battleControls.hidden = true;
       document.body.classList.remove('mp-lobby-active');
       if (joiningBattleActive) {
@@ -585,6 +586,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
           : (guestReady ? 'You are Ready. Press Unready to change your status before the Host starts.' : 'Opponent found. Press Ready to confirm you can join.'));
       } else {
         profileDock.hidden = true;
+        battleControls.innerHTML = '';
         battleControls.hidden = true;
         document.body.classList.remove('mp-lobby-active');
         setJoiningBattle(false);

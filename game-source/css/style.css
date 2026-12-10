@@ -3154,7 +3154,7 @@ html body.mp-joining-active #mpJoiningCancelButton {
 
 
 /* FINAL: keep the team status directly underneath its action in the Hangar. */
-body.hangar #mpBattleControls.mp-battle-controls {
+body.hangar #mpBattleControls.mp-battle-controls:not([hidden]) {
   display: flex !important;
   flex-direction: column !important;
   align-items: center !important;
@@ -3248,7 +3248,20 @@ body.battle #bleft { position: fixed !important; left: 12px !important; top: 12p
 #mpInvitationStatus[hidden] { display: none !important; }
 body.battle #mpInvitationStatus, body.deploy #mpInvitationStatus { display: none !important; }
 body.hangar.mp-lobby-active #battleWrap #toBattle { display: none !important; }
-body.hangar.mp-lobby-active #mpBattleControls { display: flex !important; }
+body.hangar.mp-lobby-active #mpBattleControls:not([hidden]) { display: flex !important; }
 html body.mp-joining-active #mpJoiningBattle #mpJoiningCancelButton {
   pointer-events: auto !important; touch-action: manipulation !important; cursor: pointer !important;
+}
+
+
+/* FINAL: an inactive or cleared team action must never overlap the regular To Battle button. */
+html body.hangar #mpRoot #mpBattleControls.mp-battle-controls[hidden] {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+html body.hangar.mp-lobby-active #mpRoot #mpBattleControls.mp-battle-controls:not([hidden]) {
+  display: flex !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
 }
