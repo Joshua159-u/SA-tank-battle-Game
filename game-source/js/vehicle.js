@@ -193,18 +193,26 @@ export class Unit {
         knockedOut.hp > 0 || knockedOut.replacedBy ||
         replacement.hp <= 0 ||
         replacement.replacementFor || replacement.reassignedFrom) return false;
-    // Keep both crew models in their original seats. The role change is shown
-    // with a colour marker, rather than by physically moving either model.
+    // Complete the handover, then swap the crew condition markers:
+    // the original crew member returns to the station at full health,
+    // while the temporary replacement is left knocked out at zero health.
+    // Keep both crew models in their original seats; only station assignment changes.
     const oldRole = replacement.role;
     replacement.reassignedFrom = oldRole;
-    replacement.replacementFor = role;
+    replacement.replacementFor = null;
     replacement.role = role;
     replacement.nm = role;
     replacement.specs = { ...(replacement.specs || {}), Role: role };
     replacement.stationAssignedAt = this.time;
-    knockedOut.replacedBy = replacement.id;
+    replacement.hp = 0;
+    replacement.destroyFlashUntil = 0;
+    knockedOut.hp = knockedOut.max;
+    knockedOut.replacedBy = null;
+    knockedOut.stationAssignedAt = this.time;
+    knockedOut.crewSwitchStartedAt = 0;
+    knockedOut.crewSwitchStartedAtReal = 0;
     this.crewSwitches = this.crewSwitches || {};
-    this.crewSwitches[role] = { from: oldRole, crewId: replacement.id, time: this.time };
+    this.crewSwitches[role] = { from: oldRole, crewId: knockedOut.id, time: this.time };
     return true;
   }
   hasCrewRole(role) {
