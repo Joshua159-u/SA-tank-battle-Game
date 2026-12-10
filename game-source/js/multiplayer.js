@@ -934,18 +934,19 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     renderPanel();
     $('mpPanel').hidden = false;
   });
-  // Bind Cancel directly to the button. The dialog is a body-level modal,
-  // so its own button should receive the click without relying on dock bubbling.
-  const cancelJoiningButton = joiningScreen.querySelector('[data-mp-action="cancel-joining"]');
-  cancelJoiningButton?.addEventListener('click', async (event) => {
+  // Capture the click at document level so scene, dock, and overlay
+  // bubbling handlers cannot swallow the Joining Battle Cancel action.
+  document.addEventListener('click', async (event) => {
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const button = target?.closest?.('#mpJoiningBattle [data-mp-action="cancel-joining"]');
+    if (!button || !joiningScreen.contains(button) || button.disabled) return;
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
-    if (matchStarted || cancelJoiningButton.disabled) return;
-    cancelJoiningButton.disabled = true;
-    cancelJoiningButton.textContent = 'Cancelling...';
+    button.disabled = true;
+    button.textContent = 'Cancelling...';
     const detail = joiningScreen.querySelector('#mpJoiningDetail');
-    if (detail) detail.textContent = 'Cancelling matchmaking...';
+    if (detail) detail.textContent = 'Sending cancellation request...';
     try {
       if (lobby && lobby.match_type !== 'random' && lobby.status !== 'closed') {
         joiningCancelRequested = true;
@@ -954,6 +955,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         setJoiningBattle(false);
         return;
       }
+      // Random matchmaking removes the current player from the queue and,
+      // when paired, closes the shared lobby for both users.
       await cancelMatchmaking();
     } catch (error) {
       notify('Could not cancel the 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
@@ -961,10 +964,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         detail.textContent = 'Could not cancel. Please press Cancel again.';
       }
     } finally {
-      cancelJoiningButton.textContent = 'Cancel';
-      cancelJoiningButton.disabled = false;
+      button.textContent = 'Cancel';
+      button.disabled = false;
     }
-  });
+  }, true);
 
   root.addEventListener('click', onClick);
   root.addEventListener('submit', (event) => {
