@@ -1397,6 +1397,23 @@ function drawSpawns() {
     });
     const airX = (battle.networkMode && battle.playerTeam === 1 ? 1 : -1) * Math.min(850, AIR * .48);
     spots.push({ id: 'air', x: airX, z: 0, dx: -18, dy: 0 });
+    if (battle.networkMode && battle.networkOnlyPlayers) {
+      // Make the other player's air start visible on the opposite side of the map.
+      // It is informational only; only the local player's start buttons are clickable.
+      const enemyX = -airX;
+      const enemyPx = (enemyX - view.centerX + half) * k;
+      const enemyPy = (0 - view.centerZ + half) * k;
+      g.save();
+      g.fillStyle = 'rgba(180,45,45,.96)';
+      g.strokeStyle = '#fff';
+      g.lineWidth = 2;
+      g.beginPath(); g.arc(enemyPx, enemyPy, 10, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = '#fff'; g.font = '800 11px system-ui'; g.textAlign = 'center';
+      g.textBaseline = 'middle'; g.fillText('E', enemyPx, enemyPy);
+      g.textBaseline = 'alphabetic'; g.font = '700 9px system-ui';
+      g.fillText('OPPONENT', enemyPx, enemyPy + 21);
+      g.restore();
+    }
     if (isBomberAircraft(dSel)) {
       // The dedicated bomber button sits beside the normal air button; no leader line is drawn.
       spots.push({ id: 'bomber', x: airX, z: 0, dx: 18, dy: 0 });
