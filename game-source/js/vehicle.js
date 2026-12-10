@@ -36,7 +36,7 @@ export class Unit {
     this.mgRl = 0;
     // Cache the lowest landing-gear point in aircraft-local coordinates. This
     // keeps the wheels on the terrain even when pitch, roll, or yaw changes.
-    this.gearContactLocal = this.air === 'plane' ? this.findPlaneGearContact() : null;
+    this.gearContactPointsLocal = this.air === 'plane' ? this.findPlaneGearContacts() : null;
     // Link aircraft gun groups by calibre. Different calibres fire together;
     // alternate ammo types of the same calibre remain selectable.
     const groupsByCalibre = new Map();
@@ -107,41 +107,44 @@ export class Unit {
     return lowestPoint || new THREE.Vector3(0, -(this.v.cgOffset?.y || 0), 0);
   }
 
-  // Find the lowest actual point on the model's landing gear, expressed in the
-  // aircraft root's local space. This is cached once because the gear geometry
-  // does not change during flight.
-  findPlaneGearContact() {
+  // Cache the gear vertices in aircraft-local space. The contact point is
+  // selected again for the current attitude, so tail-wheel and nose-wheel
+  // aircraft both rest on whichever wheel is lowest at touchdown.
+  findPlaneGearContacts() {
     const root = this.v.root;
     root.updateMatrixWorld(true);
     const rootInverse = root.matrixWorld.clone().invert();
-    let lowestY = Infinity;
-    let lowestPoint = null;
+    const points = [];
     const point = new THREE.Vector3();
     for (const part of this.v.gear || []) {
       const positions = part?.geometry?.attributes?.position;
       if (!part?.isMesh || !positions) continue;
       part.updateWorldMatrix(true, false);
       for (let i = 0; i < positions.count; i++) {
-        point.fromBufferAttribute(positions, i)
+        points.push(point.fromBufferAttribute(positions, i)
           .applyMatrix4(part.matrixWorld)
-          .applyMatrix4(rootInverse);
-        if (point.y < lowestY) {
-          lowestY = point.y;
-          lowestPoint = point.clone();
-        }
+          .applyMatrix4(rootInverse).clone());
       }
     }
-    return lowestPoint || new THREE.Vector3(0, -(this.v.cgOffset?.y || 0), 0);
+    return points;
   }
 
   // World-space offset from the landing-gear ground reference to the aircraft root.
-  // The vector is recalculated for the current attitude so the wheels, not the
-  // fuselage origin, determine terrain contact on every runway and grass landing.
+  // Re-evaluate the lowest gear vertex at the current pitch, roll and yaw.
   worldCgOffset(q = this.q) {
     if (this.air === 'plane') {
-      const contact = this.gearContactLocal
-        || new THREE.Vector3(0, -(this.v.cgOffset?.y || 0), 0);
-      return contact.clone().applyQuaternion(q || new THREE.Quaternion()).negate();
+      const rotation = q || new THREE.Quaternion();
+      let lowestY = Infinity;
+      let contact = null;
+      for (const localPoint of this.gearContactPointsLocal || []) {
+        const rotated = localPoint.clone().applyQuaternion(rotation);
+        if (rotated.y < lowestY) {
+          lowestY = rotated.y;
+          contact = rotated;
+        }
+      }
+      if (contact) return contact.negate();
+      return new THREE.Vector3(0, this.v.cgOffset?.y || 0, 0);
     }
     return new THREE.Vector3();
   }
