@@ -301,7 +301,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         if (matchStarted) return;
         const isHost = lobby.host_user_id === userId;
         try {
-          setJoiningBattle(true, 'The Host has started the battle. Loading the battlefield...');
+          setJoiningBattle(true, 'The Host has started the battle. Loading the battlefield...', { forceDialog: true });
           await waitForJoiningPanelPaint();
           if (joiningCancelRequested || lobby?.id !== lobbyId || matchStarted) {
             setJoiningBattle(false);
@@ -492,10 +492,17 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     status.hidden = false;
   }
 
-  function setJoiningBattle(visible, detail) {
+  function setJoiningBattle(visible, detail, { forceDialog = false } = {}) {
     joiningBattleActive = Boolean(visible);
-    document.body.classList.toggle('mp-joining-active', joiningBattleActive);
-    joiningScreen.hidden = !joiningBattleActive;
+    // Ground random 1 vs 1 needs its Ready / To Battle controls while both
+    // players wait. Keep polling active, but leave the full-screen dialog off
+    // until the Host actually starts loading the battlefield.
+    const waitingForGroundDuelAction = joiningBattleActive &&
+      lobby?.match_type === 'random' && matchmakingDomain === 'ground' &&
+      !matchStarted && !forceDialog;
+    const showDialog = joiningBattleActive && !waitingForGroundDuelAction;
+    document.body.classList.toggle('mp-joining-active', showDialog);
+    joiningScreen.hidden = !showDialog;
     const copy = joiningScreen.querySelector('#mpJoiningDetail');
     if (copy && detail) copy.textContent = detail;
   }
@@ -544,8 +551,11 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   async function cancelMatchmaking(silent = false) {
     const wasActive = matchmakingActive;
     const hadPendingRequest = Boolean(matchmakingRequestPromise);
-    const knownRandomLobby = Boolean(lobby && lobby.match_type === 'random' && lobby.status !== 'closed');
-    const pairedRandomLobby = knownRandomLobby && Boolean(lobby?.host_user_id && lobby?.guest_user_id);
+    const currentLobby = lobby;
+    const currentLobbyId = currentLobby?.id || null;
+    const currentBattleMode = currentLobby?.battle_mode || matchmakingBattleMode;
+    const knownRandomLobby = Boolean(currentLobby && currentLobby.match_type === 'random' && currentLobby.status !== 'closed');
+    const pairedRandomLobby = knownRandomLobby && Boolean(currentLobby?.host_user_id && currentLobby?.guest_user_id);
     if (!wasActive && !hadPendingRequest && !knownRandomLobby && !joiningBattleActive) return false;
 
     // Invalidate every in-flight search and lobby refresh before contacting
@@ -558,6 +568,15 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     matchmakingTimer = null;
     stopJoiningPoll();
     renderMatchmakingStatus();
+    // Return this computer to the Hangar immediately. Keep the Realtime channel
+    // available until the paired-player notice has been sent.
+    if (knownRandomLobby) {
+      lobby = null;
+      setJoiningBattle(false);
+      renderLobby();
+    } else if (joiningBattleActive) {
+      setJoiningBattle(false);
+    }
     // Never wait for the full matchmaking promise here: when a player has
     // just been found, that promise also waits for the Realtime channel to
     // subscribe, which can leave the Joining Battle Cancel button stuck.
@@ -566,12 +585,12 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     try {
       // Notify the paired player before the server closes the lobby. They
       // will return to the Hangar and queue for a fresh opponent afterwards.
-      if (knownRandomLobby && pairedRandomLobby && matchChannelReady && matchChannelId === lobby.id) {
+      if (knownRandomLobby && pairedRandomLobby && matchChannelReady && matchChannelId === currentLobbyId) {
         await withTimeout(sendMatchMessage({
           type: 'cancel-start',
           keepTeam: false,
           restartSearch: true,
-          battleMode: lobby.battle_mode || matchmakingBattleMode
+          battleMode: currentBattleMode
         }), 3500, 'Could not notify the other player that you cancelled.')
           .catch((error) => console.warn('Could not send the opponent requeue notice:', error));
       }
@@ -732,13 +751,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
 
     if (randomMatch) {
       if (joiningBattleActive && !matchStarted) {
+        profileDock.classList.add('mp-profile-dock-cancel');
         profileDock.innerHTML = `
-          <button type="button" class="mp-exit-btn" data-mp-action="leave-lobby" aria-label="Leave team" title="Leave team">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10" />
-              <path d="M13 8l5 4-5 4M18 12H9" />
-            </svg>
-          </button>`;
+          <button type="button" class="mp-random-cancel" data-mp-action="cancel-search"
+            aria-label="Cancel Ground 1 vs 1 matchmaking" title="Cancel 1 vs 1">Cancel 1 vs 1</button>`;
         profileDock.hidden = false;
 
         const guestStateClass = guestReady ? 'is-ready' : 'is-not-ready';
@@ -781,6 +797,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       return;
     }
 
+    profileDock.classList.remove('mp-profile-dock-cancel');
     const guestUserId = lobby.guest_user_id || lobby.invited_user_id || lobby.guest_id || friends.find((friend) => friend.player_name === guestName)?.user_id;
     const playerChip = (name, playerUserId, isPlayerHost, status, fallbackOnline = false) => {
       const ready = isPlayerHost || status === 'Ready';
@@ -1179,7 +1196,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         if (typeof onStartMatch !== 'function') throw new Error('The multiplayer battle screen is not available.');
         try {
           // Show the joining card on the Host before the battle scene replaces the hangar.
-          setJoiningBattle(true, 'Guest is ready. Loading the 1 vs 1 battlefield...');
+          setJoiningBattle(true, 'Guest is ready. Loading the 1 vs 1 battlefield...', { forceDialog: true });
           await waitForJoiningPanelPaint();
           if (joiningCancelRequested || !lobby || lobby.id !== lobbyId || matchStarted) {
             setJoiningBattle(false);
@@ -1281,7 +1298,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         matchStarted = false;
         onCancelJoining?.({ keepTeam: true, remote: false });
         renderLobby();
-        notify('Back to Hangar. Your team is still together.', 'info');
+        notify('Back to Hangar.', 'info');
         return;
       }
 

@@ -1956,7 +1956,6 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
     const hit = hits && hits.has(md.id);
     const destroyed = f <= 0;
     const flashing = !hangarStyle && destroyed && md.kind !== 'crew' && now < (Number(md.destroyFlashUntil) || 0);
-    const switchedOutCrew = md.kind === 'crew' && !!md.reassignedFrom && f >= .999;
     const switchedInKO = md.kind === 'crew' && destroyed && Number.isInteger(md.replacedBy);
     // Keep the knocked-out crew member visible beside the replacement.
     if (xray) md.vis.visible = true;
@@ -1965,21 +1964,25 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
     if (hangarStyle && !pen) {
       // Ordinary Hangar X-ray: preserve the original component colours.
       // Only destroyed modules turn black with a red outline.
-      col = switchedOutCrew || switchedInKO || destroyed ? 0x050505
-        : f < .5 ? 0xff6a1a
-        : f < .99 ? 0xffb020
-        : MOD[md.kind].col;
+      col = switchedInKO || destroyed ? 0x050505
+        : md.kind === 'crew'
+          ? (f < .99 ? 0xffb020 : MOD[md.kind].col)
+          : f < .5 ? 0xff6a1a
+          : f < .99 ? 0xffb020
+          : MOD[md.kind].col;
     } else {
       // Pen X-ray (and the battlefield damage X-ray):
       // untouched = black/no outline, then yellow, orange, red as damage increases.
       // A destroyed module returns to black with a red outline.
-      col = switchedOutCrew || switchedInKO || (destroyed && md.kind === 'crew') ? 0x050505
+      col = switchedInKO || (destroyed && md.kind === 'crew') ? 0x050505
         : destroyed
           ? (flashing ? (flashOn ? 0xff3030 : 0xff941a) : 0x050505)
-          : f < .34 ? 0xff302b
-          : f < .67 ? 0xff791c
-          : f < (hangarStyle ? 1 : .99) ? 0xffd21f
-          : 0x050505;
+          : md.kind === 'crew'
+            ? (f < .99 ? 0xffd21f : MOD[md.kind].col)
+            : f < .34 ? 0xff302b
+            : f < .67 ? 0xff791c
+            : f < (hangarStyle ? 1 : .99) ? 0xffd21f
+            : 0x050505;
     }
     md.mat.color.setHex(col);
     md.mat.emissive.setHex(!hangarStyle && flashing ? (flashOn ? 0xff3020 : 0xff8614) : 0x000000);
@@ -1990,11 +1993,9 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
 
     // Hangar Pen X-ray shows a red outline only on destroyed parts;
     // ordinary Hangar X-ray keeps its earlier neutral outlines.
-    const outlineVisible = switchedOutCrew || switchedInKO
-      ? true
-      : hangarStyle && !pen
-        ? destroyed
-        : destroyed && !flashing;
+    const outlineVisible = hangarStyle && !pen
+      ? destroyed
+      : destroyed && !flashing;
     setModuleOutline(md, xray && outlineVisible, false, destroyed);
 
     const switching = md.kind === 'crew' && destroyed && !md.replacedBy && switchingRoles.has(md.role);

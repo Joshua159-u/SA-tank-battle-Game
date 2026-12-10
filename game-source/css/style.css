@@ -3494,3 +3494,29 @@ html body.hangar #mpBattleControls > .mp-battle-caption {
     font-size: 6.8px !important;
   }
 }
+
+
+/* Cancel control for a matched Ground 1 vs 1: keep it visible and clickable
+   while the two players wait on Ready / To Battle. */
+.mp-profile-dock.mp-profile-dock-cancel {
+  width: min(150px, calc(100vw - 24px));
+  padding: 6px;
+}
+.mp-random-cancel {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 10px;
+  color: #ffe3df;
+  background: linear-gradient(#6e352d, #3f211e);
+  border: 1px solid #c17c62;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.mp-random-cancel:hover { filter: brightness(1.15); }
+.mp-random-cancel:disabled { opacity: .65; cursor: wait; }
