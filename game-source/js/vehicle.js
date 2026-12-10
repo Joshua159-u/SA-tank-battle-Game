@@ -537,6 +537,26 @@ export class Unit {
   fly(dt, inp, world) {
     const S = this.spec, up = new THREE.Vector3(0, 1, 0);
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q), gnd = hf(this.x, this.z);
+    const collideWithTree = (fromX, fromY, fromZ, toX, toY, toZ) => {
+      const dx = toX - fromX, dz = toZ - fromZ;
+      const lengthSq = dx * dx + dz * dz || 1;
+      const airRadius = Math.max(1.35, Math.min(3.2, (this.v.W || 5) * .28));
+      const airHalfHeight = this.air === 'heli' ? 2.2 : 1.55;
+      for (const obstacle of world?.obs || []) {
+        if (!obstacle || obstacle.k !== 'tree' || obstacle.hp <= 0) continue;
+        const along = clamp(((obstacle.x - fromX) * dx + (obstacle.z - fromZ) * dz) / lengthSq, 0, 1);
+        const hitX = fromX + dx * along;
+        const hitZ = fromZ + dz * along;
+        if (Math.hypot(obstacle.x - hitX, obstacle.z - hitZ) > (obstacle.r || .8) + airRadius) continue;
+        const hitY = fromY + (toY - fromY) * along;
+        const treeBase = hf(obstacle.x, obstacle.z);
+        const treeTop = treeBase + (Number(obstacle.h) || 5);
+        if (hitY + airHalfHeight < treeBase || hitY - airHalfHeight > treeTop) continue;
+        this.kill('Tree collision');
+        return true;
+      }
+      return false;
+    };
     // Once a plane's death explosion has played, keep its position fixed for the kill camera.
     if (this.air === 'plane' && this.exploded) { this.spd = 0; this.vel.set(0, 0, 0); this.place(); return; }
     const ok = this.alive && this.canDrive();
@@ -548,7 +568,12 @@ export class Unit {
       if (!this.alive) tgt.y = -18;
       const dv = tgt.sub(this.vel); this.vel.addScaledVector(dv, Math.min(1, dt * (ok ? 1.1 : .6)));
       this.hd += ((ok && tail ? inp.steer * 1.1 : 0) + (!tail && this.alive ? 2.2 : 0)) * dt;
+      const previousX = this.x, previousY = this.y, previousZ = this.z;
       this.x = clamp(this.x + this.vel.x * dt, -AIR, AIR); this.z = clamp(this.z + this.vel.z * dt, -AIR, AIR); this.y += this.vel.y * dt;
+      if (this.alive && collideWithTree(previousX, previousY, previousZ, this.x, this.y, this.z)) {
+        this.place();
+        return;
+      }
       const fl = gnd + 1.6;
       if (this.y < fl) { if (this.vel.y < -9 && this.alive) this.kill('Crashed'); this.y = fl; this.vel.multiplyScalar(.5); this.vel.y = Math.max(0, this.vel.y); }
       this.y = Math.min(this.y, gnd + 220);
@@ -607,8 +632,13 @@ export class Unit {
         const currentSpeed = this.vel.length();
         if (currentSpeed > sp && currentSpeed > .001) this.vel.setLength(sp);
       }
+      const previousX = this.x, previousY = this.y, previousZ = this.z;
       this.x += this.vel.x * dt; this.z += this.vel.z * dt; this.y += this.vel.y * dt;
       this.x = clamp(this.x, -AIR, AIR); this.z = clamp(this.z, -AIR, AIR);
+      if (this.alive && collideWithTree(previousX, previousY, previousZ, this.x, this.y, this.z)) {
+        this.place();
+        return;
+      }
       const cgAtContact = this.worldCgOffset();
       const gearX = this.x - cgAtContact.x, gearZ = this.z - cgAtContact.z;
       const gearGround = this.groundHeightAt(gearX, gearZ);
@@ -618,8 +648,8 @@ export class Unit {
         const lUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q);
         const actualLandingSpeed = Math.hypot(this.vel.x, this.vel.z);
         // Forgiving runway contact: small approach-speed or attitude errors no longer destroy the aircraft.
-        const landingSpeedLimit = gearRunway ? stall * 2.8 : stall * 1.75;
-        const descentLimit = gearRunway ? -16 : -12.5;
+        const landingSpeedLimit = gearRunway ? stall * 2.8 : stall * 2.45;
+        const descentLimit = gearRunway ? -16 : -14.5;
         if (this.alive && this.gearDown && this.vel.y > descentLimit &&
             nose.y > -.58 && lUp.y > .18 && actualLandingSpeed < landingSpeedLimit) {
           this.landed = true;

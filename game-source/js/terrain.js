@@ -848,8 +848,30 @@ function makeVariantMap(spec) {
         if (roadD(x, z) < 4 || onRunway(x, z, 55) || isWaterAt(x, z, 8)) continue;
         const y = hf(x, z), sca = .75 + R() * 1.1;
         const crownY = treeKind === 'drywood' ? 2.05 * sca : crownHeight * sca;
-        dm.position.set(x, y + crownY, z); dm.scale.set(sca, treeKind === 'pine' ? sca : 1, sca); dm.rotation.set(0, R() * 6, 0); dm.updateMatrix(); forest.setMatrixAt(ti, dm.matrix);
-        dm.position.set(x, y + .8 * sca, z); dm.scale.set(sca, sca, sca); dm.rotation.set(0, 0, 0); dm.updateMatrix(); trunks.setMatrixAt(ti, dm.matrix);
+        const yaw = R() * 6;
+        dm.position.set(x, y + crownY, z);
+        dm.scale.set(sca, treeKind === 'pine' ? sca : 1, sca);
+        dm.rotation.set(0, yaw, 0); dm.updateMatrix();
+        const crownMatrix = dm.matrix.clone();
+        forest.setMatrixAt(ti, crownMatrix);
+        dm.position.set(x, y + .8 * sca, z);
+        dm.scale.set(sca, sca, sca); dm.rotation.set(0, 0, 0); dm.updateMatrix();
+        const trunkMatrix = dm.matrix.clone();
+        trunks.setMatrixAt(ti, trunkMatrix);
+        const crownRadius = treeKind === 'pine' ? 1.8 : treeKind === 'olive' ? 2.2
+          : treeKind === 'wetland' ? 1.55 : treeKind === 'scrub' ? 1.15
+          : treeKind === 'vine' ? 1.35 : 2.9;
+        const crownHalfHeight = treeKind === 'pine' ? 3.6 * sca : treeKind === 'olive' ? 2.2
+          : treeKind === 'wetland' ? 1.55 : treeKind === 'scrub' ? 1.15
+          : treeKind === 'vine' ? 1.35 : .45;
+        obs.push({
+          x, z, r: crownRadius * sca, h: crownY + crownHalfHeight,
+          hp: 1, k: 'tree',
+          instanceParts: [
+            { mesh: forest, index: ti, matrix: crownMatrix, pivotY: crownY, scale: [sca, treeKind === 'pine' ? sca : 1, sca], yaw },
+            { mesh: trunks, index: ti, matrix: trunkMatrix, pivotY: .8 * sca, scale: [sca, sca, sca], yaw: 0 }
+          ]
+        });
         ti++;
       }
       forest.count = trunks.count = ti; scene.add(trunks, forest);
@@ -869,10 +891,31 @@ function makeVariantMap(spec) {
           onRunway(x, z, 65) || isWaterAt(x, z, 10)) continue;
         const y = hf(x, z), sca = .72 + farR() * 1.05;
         const crownY = treeKind === 'drywood' ? 2.05 * sca : crownHeight * sca;
-        dm.position.set(x, y + crownY, z); dm.scale.set(sca, treeKind === 'pine' ? sca : 1, sca);
-        dm.rotation.set(0, farR() * 6, 0); dm.updateMatrix(); farForest.setMatrixAt(fi, dm.matrix);
-        dm.position.set(x, y + .8 * sca, z); dm.scale.set(sca, sca, sca);
-        dm.rotation.set(0, 0, 0); dm.updateMatrix(); farTrunks.setMatrixAt(fi, dm.matrix); fi++;
+        const yaw = farR() * 6;
+        dm.position.set(x, y + crownY, z);
+        dm.scale.set(sca, treeKind === 'pine' ? sca : 1, sca);
+        dm.rotation.set(0, yaw, 0); dm.updateMatrix();
+        const crownMatrix = dm.matrix.clone();
+        farForest.setMatrixAt(fi, crownMatrix);
+        dm.position.set(x, y + .8 * sca, z);
+        dm.scale.set(sca, sca, sca); dm.rotation.set(0, 0, 0); dm.updateMatrix();
+        const trunkMatrix = dm.matrix.clone();
+        farTrunks.setMatrixAt(fi, trunkMatrix);
+        const crownRadius = treeKind === 'pine' ? 1.8 : treeKind === 'olive' ? 2.2
+          : treeKind === 'wetland' ? 1.55 : treeKind === 'scrub' ? 1.15
+          : treeKind === 'vine' ? 1.35 : 2.9;
+        const crownHalfHeight = treeKind === 'pine' ? 3.6 * sca : treeKind === 'olive' ? 2.2
+          : treeKind === 'wetland' ? 1.55 : treeKind === 'scrub' ? 1.15
+          : treeKind === 'vine' ? 1.35 : .45;
+        obs.push({
+          x, z, r: crownRadius * sca, h: crownY + crownHalfHeight,
+          hp: 1, k: 'tree',
+          instanceParts: [
+            { mesh: farForest, index: fi, matrix: crownMatrix, pivotY: crownY, scale: [sca, treeKind === 'pine' ? sca : 1, sca], yaw },
+            { mesh: farTrunks, index: fi, matrix: trunkMatrix, pivotY: .8 * sca, scale: [sca, sca, sca], yaw: 0 }
+          ]
+        });
+        fi++;
       }
       farForest.count = farTrunks.count = fi; scene.add(farTrunks, farForest);
       // Ground maps use destructible trees with a biome-matched silhouette.

@@ -1965,9 +1965,7 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
     if (hangarStyle && !pen) {
       // Ordinary Hangar X-ray: preserve the original component colours.
       // Only destroyed modules turn black with a red outline.
-      col = switchedOutCrew ? 0x050505
-        : switchedInKO ? 0x55a8e8
-        : destroyed ? 0x050505
+      col = switchedOutCrew || switchedInKO || destroyed ? 0x050505
         : f < .5 ? 0xff6a1a
         : f < .99 ? 0xffb020
         : MOD[md.kind].col;
@@ -1975,9 +1973,7 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
       // Pen X-ray (and the battlefield damage X-ray):
       // untouched = black/no outline, then yellow, orange, red as damage increases.
       // A destroyed module returns to black with a red outline.
-      col = switchedOutCrew ? 0x050505
-        : switchedInKO ? 0x55a8e8
-        : destroyed && md.kind === 'crew' ? 0x050505
+      col = switchedOutCrew || switchedInKO || (destroyed && md.kind === 'crew') ? 0x050505
         : destroyed
           ? (flashing ? (flashOn ? 0xff3030 : 0xff941a) : 0x050505)
           : f < .34 ? 0xff302b
@@ -1994,14 +1990,12 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
 
     // Hangar Pen X-ray shows a red outline only on destroyed parts;
     // ordinary Hangar X-ray keeps its earlier neutral outlines.
-    const outlineVisible = switchedOutCrew
+    const outlineVisible = switchedOutCrew || switchedInKO
       ? true
-      : switchedInKO
-        ? false
-        : hangarStyle && !pen
-          ? (destroyed || (!destroyed && f >= .99))
-          : destroyed && !flashing;
-    setModuleOutline(md, xray && outlineVisible, switchedOutCrew, switchedInKO ? false : destroyed);
+      : hangarStyle && !pen
+        ? destroyed
+        : destroyed && !flashing;
+    setModuleOutline(md, xray && outlineVisible, false, destroyed);
 
     const switching = md.kind === 'crew' && destroyed && !md.replacedBy && switchingRoles.has(md.role);
     if (md.kind === 'crew' && xray && switching) {

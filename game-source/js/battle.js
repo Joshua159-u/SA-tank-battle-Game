@@ -540,7 +540,24 @@ export class Battle {
     this.pendingAIBotSpawnTimer = 0;
     if (this.shells) for (const s of this.shells) this.scene.remove(s.m);
     this.fx.clear();
-    for (const o of this.obs) if (o.k === 'tree' && o.hp === 0) { o.hp = 1; o.fl = null; const by = hf(o.x, o.z); o.ms.forEach((m, i) => { m.position.set(o.x, by + [.8, 3.3][i], o.z); m.quaternion.identity(); }); }
+    const resetInstancedTrees = new Set();
+    for (const o of this.obs || []) {
+      if (o.k !== 'tree' || o.hp !== 0) continue;
+      o.hp = 1;
+      o.fl = null;
+      const by = hf(o.x, o.z);
+      if (Array.isArray(o.ms)) {
+        o.ms.forEach((m, i) => {
+          m.position.set(o.x, by + [.8, 3.3][i], o.z);
+          m.quaternion.identity();
+        });
+      }
+      for (const part of o.instanceParts || []) {
+        part.mesh.setMatrixAt(part.index, part.matrix);
+        resetInstancedTrees.add(part.mesh);
+      }
+    }
+    for (const mesh of resetInstancedTrees) mesh.instanceMatrix.needsUpdate = true;
   }
   startKillcam() {
     const p = this.pl, k = this.killer;
@@ -921,9 +938,44 @@ export class Battle {
   knock(o, fx, fz) { const l = Math.hypot(o.x - fx, o.z - fz) || 1; o.hp = 0; o.fl = { a: 0, dx: (o.x - fx) / l, dz: (o.z - fz) / l }; }
   fallTrees(dt) {
     const ax = new THREE.Vector3();
-    for (const o of this.obs) if (o.fl && o.fl.a < 1.45) {
-      o.fl.a = Math.min(1.45, o.fl.a + dt * 2.5); const a = o.fl.a, by = hf(o.x, o.z); ax.set(o.fl.dz, 0, -o.fl.dx);
-      o.ms.forEach((m, i) => { const y0 = [.8, 3.3][i]; m.position.set(o.x + o.fl.dx * Math.sin(a) * y0, by + Math.cos(a) * y0, o.z + o.fl.dz * Math.sin(a) * y0); m.quaternion.setFromAxisAngle(ax, a); });
+    const position = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    const rotation = new THREE.Quaternion();
+    const yawRotation = new THREE.Quaternion();
+    const matrix = new THREE.Matrix4();
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const o of this.obs || []) if (o.fl && o.fl.a < 1.45) {
+      o.fl.a = Math.min(1.45, o.fl.a + dt * 2.5);
+      const a = o.fl.a, by = hf(o.x, o.z);
+      ax.set(o.fl.dz, 0, -o.fl.dx);
+      if (Array.isArray(o.instanceParts)) {
+        for (const part of o.instanceParts) {
+          position.set(
+            o.x + o.fl.dx * Math.sin(a) * part.pivotY,
+            by + Math.cos(a) * part.pivotY,
+            o.z + o.fl.dz * Math.sin(a) * part.pivotY
+          );
+          rotation.setFromAxisAngle(ax, a);
+          if (part.yaw) {
+            yawRotation.setFromAxisAngle(up, part.yaw);
+            rotation.multiply(yawRotation);
+          }
+          scale.set(part.scale[0], part.scale[1], part.scale[2]);
+          matrix.compose(position, rotation, scale);
+          part.mesh.setMatrixAt(part.index, matrix);
+          part.mesh.instanceMatrix.needsUpdate = true;
+        }
+      } else if (Array.isArray(o.ms)) {
+        o.ms.forEach((m, i) => {
+          const y0 = [.8, 3.3][i];
+          m.position.set(
+            o.x + o.fl.dx * Math.sin(a) * y0,
+            by + Math.cos(a) * y0,
+            o.z + o.fl.dz * Math.sin(a) * y0
+          );
+          m.quaternion.setFromAxisAngle(ax, a);
+        });
+      }
     }
   }
   los(a, b) {

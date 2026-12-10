@@ -5,7 +5,7 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
 }[ch]));
 const initials = (value) => String(value || 'P').trim().split(/\s+/).slice(0, 2).map((part) => part[0] || '').join('').toUpperCase() || 'P';
 
-export function initMultiplayer({ userId, playerName, createStartPayload, getSelectedBattleMode, getBattleSelection, onLobbyChange, onStartMatch, onMatchMessage, onLeaveMatch, onLeaveTeamForBattle, onConfirmLeaveTeam } = {}) {
+export function initMultiplayer({ userId, playerName, createStartPayload, getSelectedBattleMode, getBattleSelection, onLobbyChange, onStartMatch, onMatchMessage, onLeaveMatch, onLeaveTeamForBattle, onConfirmLeaveTeam, onCancelJoining } = {}) {
   if (!userId) return;
   const root = document.createElement('div');
   root.id = 'mpRoot';
@@ -66,6 +66,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   let channel = null;
   let matchmakingActive = false;
   let matchmakingBattleMode = 'online-1v1-arcade';
+  let matchmakingDomain = 'ground';
+  let airMatchStartLobbyId = null;
+  let airMatchStartInFlight = false;
   let matchmakingTimer = null;
   let matchmakingRequestPromise = null;
   let matchmakingGeneration = 0;
@@ -251,7 +254,15 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     matchStarted = false;
     const lobbyId = lobby.id;
     matchChannel = supabase.channel('battle-' + lobbyId, {
-      config: { broadcast: { ack: true, self: false } }
+      config: {
+        broadcast: { ack: true, self: false },
+        presence: { key: String(userId) }
+      }
+    }).on('presence', { event: 'sync' }, () => {
+      if (lobby?.id === lobbyId && lobby.match_type === 'random' &&
+          matchmakingDomain === 'air' && lobby.host_user_id === userId) {
+        void maybeStartAirRandomMatch(lobbyId);
+      }
     }).on('broadcast', { event: 'game' }, async ({ payload }) => {
       if (!payload || payload.sender === userId) return;
       if (payload.type === 'cancel-start') {
@@ -332,6 +343,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     }).subscribe((status) => {
       if (status === 'SUBSCRIBED') {
         matchChannelReady = true;
+        void matchChannel.track({ user_id: String(userId), online_at: new Date().toISOString() })
+          .catch((error) => console.warn('Could not publish 1 vs 1 connection presence:', error));
         if (lobby?.id === lobbyId && !joiningCancelRequested) {
           renderLobby();
           if (lobby.host_user_id === userId && typeof getBattleSelection === 'function') {
@@ -391,6 +404,74 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     });
     if (result?.status && result.status !== 'ok') {
       throw new Error('Could not send the multiplayer update.');
+    }
+  }
+
+  async function maybeStartAirRandomMatch(lobbyId) {
+    if (matchmakingDomain !== 'air' || !matchChannelReady ||
+        !matchChannel || matchChannelId !== lobbyId ||
+        !lobby || lobby.id !== lobbyId || lobby.match_type !== 'random' ||
+        lobby.host_user_id !== userId || matchStarted ||
+        joiningCancelRequested || airMatchStartLobbyId === lobbyId ||
+        airMatchStartInFlight) return;
+
+    const presence = matchChannel.presenceState?.() || {};
+    const connected = new Set();
+    for (const [key, metas] of Object.entries(presence)) {
+      if (!Array.isArray(metas)) continue;
+      for (const meta of metas) {
+        const id = meta?.user_id || key;
+        if (id) connected.add(String(id));
+      }
+    }
+    if (!connected.has(String(userId)) || connected.size < 2) return;
+
+    airMatchStartInFlight = true;
+    airMatchStartLobbyId = lobbyId;
+    try {
+      const details = typeof createStartPayload === 'function' ? createStartPayload() : {};
+      const packet = {
+        type: 'start',
+        mode: 'battle',
+        ...details,
+        domain: 'air',
+        matchType: 'random'
+      };
+      if (typeof onStartMatch !== 'function') {
+        throw new Error('The multiplayer battle screen is not available.');
+      }
+      setJoiningBattle(true, 'Opponent connected. Opening Air 1 vs 1...');
+      await waitForJoiningPanelPaint();
+      if (joiningCancelRequested || !lobby || lobby.id !== lobbyId || matchStarted) return;
+      await withTimeout(updateBattlePresence(true, lobbyId), 6000,
+        'Could not confirm the Air 1 vs 1 connection.');
+      if (joiningCancelRequested || !lobby || lobby.id !== lobbyId || matchStarted) {
+        await updateBattlePresence(false, lobbyId).catch(() => {});
+        return;
+      }
+      const startDelivery = sendMatchMessage(packet);
+      onStartMatch({
+        ...packet,
+        role: 'host',
+        opponentName: lobby.guest_name || 'Opponent'
+      });
+      matchStarted = true;
+      startBattlePresenceHeartbeat(lobbyId);
+      setJoiningBattle(false);
+      stopJoiningPoll();
+      renderLobby();
+      void startDelivery.catch((error) => {
+        console.warn('Air 1 vs 1 opened locally, but the start notice was not acknowledged:', error);
+        notify('Air battle opened here, but the other player may not have received the start notice.', 'error');
+      });
+    } catch (error) {
+      airMatchStartLobbyId = null;
+      await stopBattlePresenceHeartbeat(lobbyId);
+      setJoiningBattle(true, 'Could not open Air 1 vs 1. Reconnecting to your opponent...');
+      console.warn('Could not auto-start Air 1 vs 1:', error);
+      notify('Could not start Air 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
+    } finally {
+      airMatchStartInFlight = false;
     }
   }
 
@@ -527,11 +608,6 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     } catch (error) {
       // Keep the joining card available so the player can retry if the service
       // did not confirm that the shared cancellation completed.
-      joiningCancelRequested = false;
-      if (knownRandomLobby && lobby?.status !== 'closed') {
-        setJoiningBattle(true, 'Could not cancel the 1 vs 1. Please press Cancel again.');
-        startJoiningPoll();
-      }
       if (!silent) notify('Could not cancel the 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
       return false;
     }
@@ -563,7 +639,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     }
   }
 
-  function startMatchmaking(battleMode = 'online-1v1-arcade') {
+  function startMatchmaking(battleMode = 'online-1v1-arcade', options = {}) {
     if (!['online-1v1-arcade', 'online-1v1-realistic'].includes(battleMode)) {
       throw new Error('Choose Online · 1 vs 1 Arcade or Online · 1 vs 1 Realistic first.');
     }
@@ -574,6 +650,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     joiningCancelRequested = false;
     const generation = ++matchmakingGeneration;
     matchmakingBattleMode = battleMode;
+    matchmakingDomain = options?.domain === 'air' ? 'air' : 'ground';
+    airMatchStartLobbyId = null;
+    airMatchStartInFlight = false;
     matchmakingActive = true;
     renderMatchmakingStatus();
     void pollMatchmaking(generation);
@@ -627,6 +706,29 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const hostName = lobby.host_name || 'Host';
     const guestName = lobby.guest_name || 'Waiting for player';
     const guestStatus = guestReady ? 'Ready' : (invitePending ? 'Invitation pending' : 'Not ready');
+
+    if (randomMatch && matchmakingDomain === 'air') {
+      profileDock.innerHTML = '';
+      profileDock.hidden = true;
+      battleControls.innerHTML = '';
+      battleControls.hidden = true;
+      document.body.classList.remove('mp-lobby-active');
+      if (joiningBattleActive && !matchStarted) {
+        setJoiningBattle(true, isHost
+          ? 'Opponent found. Connecting directly to Air 1 vs 1...'
+          : 'Opponent found. Waiting for the Air battle to open...');
+      }
+      onLobbyChange?.({
+        isHost,
+        invitePending: false,
+        guestReady: false,
+        status: lobby.status,
+        matchType: 'random',
+        battleMode: lobby.battle_mode || matchmakingBattleMode
+      });
+      if (isHost) void maybeStartAirRandomMatch(lobby.id);
+      return;
+    }
 
     if (randomMatch) {
       if (joiningBattleActive && !matchStarted) {
@@ -887,6 +989,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     }
     await ensureMatchChannel();
     renderLobby();
+    if (lobby?.id && lobby.match_type === 'random' && matchmakingDomain === 'air' && lobby.host_user_id === userId) {
+      void maybeStartAirRandomMatch(lobby.id);
+    }
     if (previousId && !lobby) {
       const cancelledRandomMatch = autoRequeueAfterCancel && autoRequeueAfterCancel.lobbyId === previousId
         ? autoRequeueAfterCancel : null;
@@ -1146,50 +1251,58 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     joiningCancelButton.disabled = true;
     joiningCancelButton.setAttribute('aria-busy', 'true');
     joiningCancelButton.textContent = 'Cancelling...';
-    const detail = joiningScreen.querySelector('#mpJoiningDetail');
-    if (detail) detail.textContent = 'Removing you from the matchmaking queue...';
+
+    const currentLobby = lobby;
+    const friendTeam = Boolean(currentLobby && currentLobby.match_type !== 'random' && currentLobby.status !== 'closed');
+
+    // The visible cancellation is immediate. Never leave this button waiting on
+    // Supabase channel acknowledgements or the matchmaking RPC.
+    joiningCancelRequested = true;
+    matchmakingGeneration++;
+    lobbyRefreshGeneration++;
+    matchmakingActive = false;
+    if (matchmakingTimer) clearTimeout(matchmakingTimer);
+    matchmakingTimer = null;
+    stopJoiningPoll();
+    renderMatchmakingStatus();
+    setJoiningBattle(false);
 
     try {
-      if (lobby && lobby.match_type !== 'random' && lobby.status !== 'closed') {
-        const lobbyId = lobby.id;
-        // Cancel only the launch attempt. Keep the current friend team intact.
+      if (friendTeam) {
+        const lobbyId = currentLobby.id;
         if (matchChannelReady && matchChannelId === lobbyId) {
-          await withTimeout(sendMatchMessage({
+          void sendMatchMessage({
             type: 'cancel-start', keepTeam: true, restartSearch: false
-          }), 3500, 'Could not notify the other player that the launch was cancelled.')
-            .catch((error) => console.warn('Could not send the team cancel notice:', error));
+          }).catch((error) => console.warn('Could not send the team cancel notice:', error));
         }
-        joiningCancelRequested = true;
-        matchmakingGeneration++;
-        lobbyRefreshGeneration++;
-        matchmakingActive = false;
-        if (matchmakingTimer) clearTimeout(matchmakingTimer);
-        matchmakingTimer = null;
-        stopJoiningPoll();
-        await stopBattlePresenceHeartbeat(lobbyId);
-        await updateBattlePresence(false, lobbyId).catch(() => {});
+        void stopBattlePresenceHeartbeat(lobbyId)
+          .then(() => updateBattlePresence(false, lobbyId))
+          .catch((error) => console.warn('Could not clear battle presence after Cancel:', error));
         matchStarted = false;
-        setJoiningBattle(false);
         onCancelJoining?.({ keepTeam: true, remote: false });
         renderLobby();
         notify('Back to Hangar. Your team is still together.', 'info');
         return;
       }
 
-      // This transaction removes the queue entry and closes a paired random
-      // lobby for both players before the joining dialog is dismissed.
-      await stopBattlePresenceHeartbeat(lobby?.id);
-      const cancelled = await cancelMatchmaking();
-      if (cancelled) {
-        onCancelJoining?.({ keepTeam: false, remote: false });
-      } else if (joiningBattleActive && detail) {
-        detail.textContent = 'The server has not confirmed cancellation. Press Cancel to try again.';
-      }
+      // Start server cleanup first so it can capture the active queue/lobby state,
+      // then return this computer to the Hangar without waiting for the reply.
+      const cleanup = cancelMatchmaking(true);
+      airMatchStartLobbyId = null;
+      airMatchStartInFlight = false;
+      onCancelJoining?.({ keepTeam: false, remote: false });
+      renderLobby();
+      notify('Back to Hangar. Matchmaking cancellation was sent.', 'info');
+      void cleanup.then((cancelled) => {
+        if (!cancelled) {
+          notify('You are back in the Hangar, but the server did not confirm queue removal.', 'error');
+        }
+      }).catch((error) => {
+        notify('You are back in the Hangar, but queue cleanup failed: ' + (error?.message || 'Please try again.'), 'error');
+      });
     } catch (error) {
-      notify('Could not cancel the 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
-      if (detail) {
-        setJoiningBattle(true, 'Could not confirm cancellation. Press Cancel again to retry.');
-      }
+      console.warn('Joining Cancel cleanup failed:', error);
+      notify('You are back in the Hangar, but multiplayer cleanup reported an error.', 'error');
     } finally {
       joiningCancelInProgress = false;
       joiningCancelButton.removeAttribute('aria-busy');

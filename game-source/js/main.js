@@ -1152,7 +1152,7 @@ $('toBattle').onclick = async () => {
       if (multiplayer.getLobbyState()) await multiplayer.leaveLobby();
     }
     try {
-      multiplayer.startMatchmaking(selectedBattleMode);
+      multiplayer.startMatchmaking(selectedBattleMode, { domain: selectedBattleDomain });
     } catch (error) {
       flash({ title: 'Matchmaking unavailable', text: error?.message || 'Could not search for another player.' });
     }

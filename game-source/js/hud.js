@@ -52,14 +52,11 @@ export function drawDamage(ctx, unit, flash) {
       const switchedInKO = knockedOut && Number.isInteger(m.replacedBy);
       const radius = Math.max(4, .26 * s);
       ctx.fillStyle = fl && !knockedOut && !switchedOut ? '#fff'
-        : switchedOut ? '#050505'
-        : switchedInKO ? '#55a8e8'
-        : knockedOut ? '#050505'
+        : switchedOut || knockedOut ? '#050505'
         : f < .99 ? '#ffb020' : '#55a8e8';
       ctx.beginPath(); ctx.arc(x, y, radius, 0, 6.3); ctx.fill();
-      ctx.strokeStyle = switchedOut ? '#ff3038'
-        : knockedOut && !switchedInKO ? '#ffd22e' : '#0b1220';
-      ctx.lineWidth = switchedOut || (knockedOut && !switchedInKO) ? 2.5 : 1.5;
+      ctx.strokeStyle = switchedOut || knockedOut ? '#ff3038' : '#0b1220';
+      ctx.lineWidth = switchedOut || knockedOut ? 2.5 : 1.5;
       ctx.stroke();
       const switching = knockedOut && !switchedInKO && typeof unit.isCrewSwitching === 'function' && unit.isCrewSwitching(m.role);
       if (switching) {
