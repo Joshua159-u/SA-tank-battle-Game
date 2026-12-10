@@ -760,7 +760,7 @@ function renderInfo() {
   if (st === 'owned') {
     const inP = S.preset.slots.includes(sel), fits = S.fits(S.preset, sel);
     h += '<button class="act green" id="addSlot" ' + (!fits ? 'disabled' : '') + '>' + (inP ? '⇄ Move to another slot' : fits ? '➕ Put in a slot of "' + S.preset.name + '"' : 'Does not fit the "' + S.preset.name + '" preset') + '</button>';
-  } else if (st === 'buy') h += '<button class="act gold" id="buyV">🪙 Purchase for ' + fmt(V.sl) + ' SL</button>';
+  } else if (st === 'buy') h += '<button class="act gold" id="buyV">🪙 Purchase vehicle</button>';
   else if (st === 'locked') h += '<button class="act" disabled>🔒 Research ' + req.text + ' first</button>';
   else {
     const have = S.nations[V.nat].rp[sel] || 0;
