@@ -3541,3 +3541,32 @@ body.hangar:has(#mpToast.mp-toast-request:not([hidden])) #battleWrap #mpInvitati
 body.hangar:has(#mpToast.mp-toast-request:not([hidden])) #battleWrap #modePicker {
   margin-top: 62px !important;
 }
+
+/* Aircraft and helicopter weapon calibres share one combined bottom-centre HUD block. */
+.am.air-ammo-group {
+  display: flex;
+  width: auto;
+  max-width: calc(100vw - 16px);
+  padding: 0;
+  gap: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  box-sizing: border-box;
+  border: 1px solid rgba(255,255,255,.2);
+  border-bottom: 3px solid rgba(255,255,255,.2);
+  background: rgba(10,14,18,.78);
+}
+.air-ammo-entry {
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 0 118px;
+  width: 118px;
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  text-shadow: 0 1px 2px #000;
+  border-right: 1px solid rgba(255,255,255,.16);
+}
+.air-ammo-entry:last-child { border-right: 0; }
+.air-ammo-entry.on { background: rgba(60,45,10,.7); }
+.air-ammo-entry.ld { box-shadow: inset 0 -3px #4ade80; }
+.air-ammo-entry.em { opacity: .4; }
