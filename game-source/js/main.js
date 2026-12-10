@@ -688,8 +688,7 @@ function renderTop() {
   const N = S.N; $('rpTop').textContent = fmt(N.free || 0);
   const p = S.preset;
   renderBattleSelectors();
-  const teamState = multiplayer.getLobbyState();
-  $('toBattle').disabled = !p.slots.some(Boolean) || selectedBattleDomain === 'naval' || !!teamState?.teammateInBattle;
+  $('toBattle').disabled = !p.slots.some(Boolean) || selectedBattleDomain === 'naval';
   $('nats').innerHTML = NATIONS.map((n) => '<button data-n="' + n.id + '" class="' + (n.id === S.nat ? 'on' : '') + '">' + nationFlagImage(n) + ' ' + n.name + '</button>').join('');
 }
 $('modePicker').onclick = () => {
@@ -1099,9 +1098,11 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBattleModeMenu
 async function confirmLeaveMultiplayerTeam(destination) {
   const team = multiplayer.getLobbyState();
   if (!team) return true;
-  const reason = team.waitingForFriend
-    ? 'Your friend has not accepted the invitation or is not ready yet.'
-    : 'You are currently in a team.';
+  const reason = team.teammateInBattle
+    ? 'Your teammate is already in a battle. Leave the team to start another battle.'
+    : team.waitingForFriend
+      ? 'Your friend has not accepted the invitation or is not ready yet.'
+      : 'You are currently in a team.';
   const confirmed = await modal({
     title: 'Leave team?',
     text: reason + ' Leave the team and ' + destination + '?',
@@ -1135,10 +1136,6 @@ async function leaveTeamAndStartBattle() {
 
 $('toBattle').onclick = async () => {
   const lobbyState = multiplayer.getLobbyState();
-  if (lobbyState?.teammateInBattle) {
-    flash({ title: 'Team member already in battle', text: 'Wait until your teammate returns to the Hangar before starting another battle.' });
-    return;
-  }
   const waitingForInvitation = Boolean(lobbyState && (lobbyState.invitePending || lobbyState.status === 'invited'));
   if (waitingForInvitation) {
     // Let the Host play locally while the other computer decides whether to accept.

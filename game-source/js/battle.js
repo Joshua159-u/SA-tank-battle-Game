@@ -1639,6 +1639,10 @@ export class Battle {
         pos:s.pos.toArray(),dir:s.dir.toArray(),speed:Number(s.v)||T.v});
     }
     const m = new THREE.Mesh(T.guided || T.rocket ? misGeo : geoT, projectileMat);
+    if (T.rocket) {
+      // Larger arcade-only visual tracer so rockets remain readable in shared battles.
+      m.scale.set(1.55, 1.55, 2.35);
+    }
     if (T.small) {
       // The Impala Mk I's in-game 7.62 mm MG round is deliberately easier to see than its fine tracer streak.
       const impalaGunRound = s.a.t === 'MG' && s.from && s.from.name === 'Impala Mk I';
@@ -1684,6 +1688,7 @@ export class Battle {
           }
         }
         const to = from.clone().add(step);
+        if (T.rocket) this.fx.puff(from, 0xc8cbd0, 1.15, .5, .32);
         if (s.networkVisualOnly) {
           s.m.position.copy(to); s.dist += len;
           continue;
@@ -3044,8 +3049,21 @@ export class Battle {
       o.strokeRect(cx - 3, cy - 3, 6, 6);
       o.restore();
     } else {
-      o.strokeStyle = 'rgba(255,255,255,.85)'; o.lineWidth = 1.5; o.beginPath(); o.arc(cx, cy, 11, 0, 6.3); o.stroke();
-      o.fillStyle = '#fff'; o.fillRect(cx - 1, cy - 1, 2, 2);
+      const rocketAim = p.sec?.t === 'ROCKET' || (p.curAmmo && p.curAmmo()?.t === 'ROCKET');
+      o.strokeStyle = rocketAim ? 'rgba(255,174,74,.98)' : 'rgba(255,255,255,.85)';
+      o.lineWidth = rocketAim ? 2 : 1.5;
+      o.beginPath(); o.arc(cx, cy, rocketAim ? 14 : 11, 0, 6.3); o.stroke();
+      o.beginPath();
+      o.moveTo(cx - (rocketAim ? 21 : 16), cy); o.lineTo(cx - (rocketAim ? 9 : 6), cy);
+      o.moveTo(cx + (rocketAim ? 9 : 6), cy); o.lineTo(cx + (rocketAim ? 21 : 16), cy);
+      o.moveTo(cx, cy - (rocketAim ? 21 : 16)); o.lineTo(cx, cy - (rocketAim ? 9 : 6));
+      o.moveTo(cx, cy + (rocketAim ? 9 : 6)); o.lineTo(cx, cy + (rocketAim ? 21 : 16));
+      o.stroke();
+      o.fillStyle = rocketAim ? '#ffb04a' : '#fff'; o.fillRect(cx - 1, cy - 1, 2, 2);
+      if (rocketAim) {
+        o.fillStyle = '#ffd39a'; o.font = '800 9px system-ui'; o.textAlign = 'center';
+        o.fillText('ROCKET AIM', cx, cy + 29);
+      }
     }
 
     // Compare the barrel axis with the reticle at the same camera-depth as the white aim point.

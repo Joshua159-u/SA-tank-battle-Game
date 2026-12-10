@@ -651,14 +651,16 @@ export class Unit {
   taxi(dt, inp, vmax, stall, gnd, ok) {
     const aMax = vmax * .24;
     let sp = this.spd;
-    sp += ((ok ? this.thr * aMax * 1.1 : 0) - (this.thr < .2 ? 7 : .6) - .002 * sp * sp) * dt;
+    const runwayBeforeMove = onRunway(this.x, this.z, 30);
+    const rollingDrag = runwayBeforeMove ? .6 : 1.15;
+    sp += ((ok ? this.thr * aMax * 1.1 : 0) - (this.thr < .2 ? 7 : rollingDrag) - .002 * sp * sp) * dt;
     sp = Math.max(0, sp);
     const aim = inp.aimDir || new THREE.Vector3(Math.sin(this.hd), 0, Math.cos(this.hd));
     const want = Math.atan2(aim.x, aim.z), turn = clamp(wrapA(want - this.hd), -1, 1) * Math.min(1, sp / 6) * .9 - (inp.roll || 0) * .6;
     if (this.alive) this.hd += turn * dt;
     this.x = clamp(this.x + Math.sin(this.hd) * sp * dt, -AIR, AIR);
     this.z = clamp(this.z + Math.cos(this.hd) * sp * dt, -AIR, AIR);
-    const lift = sp > stall * 1.05 && aim.y > .04 && ok;
+    const lift = sp > stall * (onRunway(gearX, gearZ, 30) ? 1.05 : 1.22) && aim.y > .04 && ok;
     this.q.setFromEuler(new THREE.Euler(
       -(this.v.root.userData.restPitch || 0) * Math.max(0, 1 - sp / stall) - (lift ? .12 : 0),
       this.hd, 0, 'YXZ'
@@ -668,7 +670,8 @@ export class Unit {
     const g2 = this.groundHeightAt(gearX, gearZ);
     this.y = g2 + cg.y;
     if (!onRunway(gearX, gearZ, 30)) {
-      sp = Math.max(0, sp - dt * stall * 1.4);
+      // Grass and ordinary terrain add rolling resistance, but must not clamp
+      // a landed aircraft to zero speed or prevent it from accelerating again.
       this.y = g2 + cg.y + .025;
     }
     this.vel.set(Math.sin(this.hd), 0, Math.cos(this.hd)).multiplyScalar(sp);
@@ -1137,5 +1140,3 @@ function obb(ax, az, ah, al, aw, bx, bz, bh, bl, bw) {
   }
   return true;
 }
-
-// Public source build trigger: synchronized aircraft and multiplayer fixes.

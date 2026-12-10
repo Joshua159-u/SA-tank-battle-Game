@@ -564,7 +564,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
 
         const guestStateClass = guestReady ? 'is-ready' : 'is-not-ready';
         const guestStateText = guestReady ? 'Ready' : 'Not ready';
-        const actionDisabled = (!matchChannelReady || matchStarted || isStarting || teammateInBattle || (isHost && !guestReady)) ? 'disabled' : '';
+        const actionDisabled = (!matchChannelReady || matchStarted || isStarting || (isHost && !guestReady)) ? 'disabled' : '';
         const compactAction = isHost
           ? `<button type="button" class="mp-to-battle" data-mp-action="start-match" ${actionDisabled}>To Battle</button>`
           : `<button type="button" class="mp-ready-btn ${guestStateClass}" data-mp-action="ready" ${actionDisabled}>
@@ -641,10 +641,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       : ('mp-ready-btn ' + (guestReady ? 'is-ready' : 'is-not-ready'));
     const actionMarkup = actionLabel;
     const actionDisabled = randomMatch
-      ? (!matchChannelReady || matchStarted || isStarting || teammateInBattle)
+      ? (!matchChannelReady || matchStarted || isStarting)
       : (isHost && invitePending)
-        ? (matchStarted || isStarting || teammateInBattle)
-        : (!matchChannelReady || matchStarted || teammateInBattle || (isHost ? isStarting : (invitePending || isStarting)));
+        ? (matchStarted || isStarting)
+        : (!matchChannelReady || matchStarted || (isHost ? isStarting : (invitePending || isStarting)));
     const caption = teammateInBattle
       ? 'TEAMMATE ALREADY IN BATTLE'
       : !matchChannelReady
@@ -924,6 +924,14 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         return;
       }
       if (action === 'start-match') {
+        const teamState = getLobbyState();
+        if (teamState?.teammateInBattle) {
+          if (typeof onLeaveTeamForBattle === 'function') {
+            await onLeaveTeamForBattle();
+            return;
+          }
+          throw new Error('Your teammate is already in battle. Leave the team before starting another battle.');
+        }
         if (!lobby || lobby.host_user_id !== userId) {
           throw new Error('Only the Host can start this battle.');
         }
@@ -1032,12 +1040,11 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     renderPanel();
     $('mpPanel').hidden = false;
   });
-  // The document-level capture listener routes Cancel clicks straight here,
-  // even if a parent overlay or hangar handler would otherwise intercept them.
+  // Direct native-button handler: this dialog is attached to body, outside
+  // #mpRoot, so Cancel does not depend on multiplayer-panel event bubbling.
   const handleJoiningCancel = async (event) => {
     event?.preventDefault?.();
     event?.stopPropagation?.();
-    event?.stopImmediatePropagation?.();
     if (joiningCancelInProgress || joiningCancelButton.disabled) return;
     joiningCancelInProgress = true;
     joiningCancelButton.disabled = true;
@@ -1090,10 +1097,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       joiningCancelButton.disabled = false;
     }
   };
-  // Native button, one click path; Enter and Space trigger click automatically.
-  joiningCancelButton.addEventListener('click', (event) => {
-    if (!joiningScreen.hidden) void handleJoiningCancel(event);
-  });
+  // Native click activation also supports keyboard Enter/Space.
+  joiningCancelButton.onclick = (event) => {
+    void handleJoiningCancel(event);
+  };
 
   root.addEventListener('click', onClick);
   root.addEventListener('submit', (event) => {

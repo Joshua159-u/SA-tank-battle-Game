@@ -1957,6 +1957,8 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
     const destroyed = f <= 0;
     const flashing = !hangarStyle && destroyed && md.kind !== 'crew' && now < (Number(md.destroyFlashUntil) || 0);
     const reassignedCrew = md.kind === 'crew' && !!md.replacementFor;
+    const switchedOutCrew = md.kind === 'crew' && !!md.reassignedFrom;
+    const switchedInKO = md.kind === 'crew' && destroyed && Number.isInteger(md.replacedBy);
     // Keep the knocked-out crew member visible beside the replacement.
     if (xray) md.vis.visible = true;
 
@@ -1964,7 +1966,8 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
     if (hangarStyle && !pen) {
       // Ordinary Hangar X-ray: preserve the original component colours.
       // Only destroyed modules turn black with a red outline.
-      col = reassignedCrew && !destroyed ? 0x55a8e8
+      col = switchedOutCrew ? 0x050505
+        : switchedInKO || (reassignedCrew && !destroyed) ? 0x55a8e8
         : destroyed ? 0x050505
         : f < .5 ? 0xff6a1a
         : f < .99 ? 0xffb020
@@ -1973,7 +1976,8 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
       // Pen X-ray (and the battlefield damage X-ray):
       // untouched = black/no outline, then yellow, orange, red as damage increases.
       // A destroyed module returns to black with a red outline.
-      col = reassignedCrew && !destroyed ? 0x55a8e8
+      col = switchedOutCrew ? 0x050505
+        : switchedInKO || (reassignedCrew && !destroyed) ? 0x55a8e8
         : destroyed && md.kind === 'crew' ? 0x050505
         : destroyed
           ? (flashing ? (flashOn ? 0xff3030 : 0xff941a) : 0x050505)
@@ -1991,12 +1995,16 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
 
     // Hangar Pen X-ray shows a red outline only on destroyed parts;
     // ordinary Hangar X-ray keeps its earlier neutral outlines.
-    const outlineVisible = hangarStyle && !pen
-      ? (destroyed || (!destroyed && f >= .99))
-      : destroyed && !flashing;
-    setModuleOutline(md, xray && outlineVisible, false, destroyed);
+    const outlineVisible = switchedOutCrew
+      ? true
+      : switchedInKO
+        ? false
+        : hangarStyle && !pen
+          ? (destroyed || (!destroyed && f >= .99))
+          : destroyed && !flashing;
+    setModuleOutline(md, xray && outlineVisible, switchedOutCrew, switchedInKO ? false : destroyed);
 
-    const switching = md.kind === 'crew' && destroyed && switchingRoles.has(md.role);
+    const switching = md.kind === 'crew' && destroyed && !md.replacedBy && switchingRoles.has(md.role);
     if (md.kind === 'crew' && xray && switching) {
       if (!md.switchRing) {
         const ringMat = new THREE.MeshBasicMaterial({
