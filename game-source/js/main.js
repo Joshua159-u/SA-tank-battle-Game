@@ -234,7 +234,8 @@ const multiplayer = initMultiplayer({
       playerName: ACTIVE_ACCOUNT.displayName,
       playerVehiclesRemaining: S.preset.slots.filter((name) => name && VEH[name] && (domain === 'air' ? isAir(name) : !isAir(name))).length,
       rules: 'realistic',
-      battleModeId: selectedBattleMode
+      battleModeId: selectedBattleMode,
+      matchType: activeLobbyState?.matchType || 'friend'
     };
   },
   onStartMatch: enterMultiplayerBattle,
@@ -1748,9 +1749,16 @@ function enterMultiplayerBattle(payload = {}) {
     flash({ title: domain === 'air' ? 'Aircraft required' : 'Ground vehicle required', text: message });
     throw new Error(message);
   }
-  const battleModeId = isOnline1v1Mode(payload.battleModeId)
-    ? payload.battleModeId
-    : (isOnline1v1Mode(selectedBattleMode) ? selectedBattleMode : 'online-1v1-arcade');
+  const requestedBattleMode = String(payload.battleModeId || selectedBattleMode || '');
+  // Friend-team Ground Realistic is a team battle with AI on both sides.
+  // Random matchmaking remains a strict player-only Online 1 vs 1.
+  const friendGroundRealistic = payload.matchType !== 'random' &&
+    domain === 'ground' && requestedBattleMode === 'ground-realistic';
+  const battleModeId = friendGroundRealistic
+    ? 'ground-realistic'
+    : isOnline1v1Mode(requestedBattleMode)
+      ? requestedBattleMode
+      : 'online-1v1-arcade';
   selectedBattleDomain = domain;
   selectedBattleMode = battleModeId;
   selectedBattleRules = 'realistic';
@@ -1763,7 +1771,7 @@ function enterMultiplayerBattle(payload = {}) {
     opponentVehicleName,
     opponentVehiclesRemaining: role === 'guest' && Number.isFinite(payload.playerVehiclesRemaining)
       ? payload.playerVehiclesRemaining : 0,
-    onlyPlayers: true,
+    onlyPlayers: !friendGroundRealistic,
     battleModeId,
     send: (packet) => multiplayer.sendMatchMessage(packet)
   };

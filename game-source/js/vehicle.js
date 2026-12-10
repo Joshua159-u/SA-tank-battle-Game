@@ -102,9 +102,8 @@ export class Unit {
     return points;
   }
 
-  // Height of the actual visible runway surface. The runway mesh is drawn 0.1 m
-  // above the terrain height field, so the wheels rest on the visible surface.
-  // This applies to parking, taxi, touchdown and take-off.
+  // Height of the actual visible surface. The runway mesh is drawn 0.1 m
+  // above the terrain height field, so the wheels must use that same surface.
   groundHeightAt(x, z) {
     return hf(x, z) + (onRunway(x, z, -7) ? .125 : 0);
   }
@@ -186,19 +185,8 @@ export class Unit {
         knockedOut.hp > 0 || knockedOut.replacedBy ||
         replacement.hp < Math.max(1, replacement.max) - .001 ||
         replacement.replacementFor || replacement.reassignedFrom) return false;
-    const targetHb = knockedOut.hb.getWorldPosition(new THREE.Vector3());
-    const targetVis = knockedOut.vis.getWorldPosition(new THREE.Vector3());
-    replacement.hb.parent.updateWorldMatrix(true, false);
-    replacement.vis.parent.updateWorldMatrix(true, false);
-    replacement.hb.position.copy(replacement.hb.parent.worldToLocal(targetHb));
-    replacement.vis.position.copy(replacement.vis.parent.worldToLocal(targetVis));
-
-    // Keep the knocked-out crew member visible in the diagram, offset beside
-    // their old station; the replacement now occupies the actual seat.
-    const side = knockedOut.hb.position.x >= 0 ? -1 : 1;
-    knockedOut.hb.position.x += side * .62;
-    knockedOut.vis.position.x += side * .62;
-
+    // Keep both crew models in their original seats. The role change is shown
+    // with a colour marker, rather than by physically moving either model.
     const oldRole = replacement.role;
     replacement.reassignedFrom = oldRole;
     replacement.replacementFor = role;

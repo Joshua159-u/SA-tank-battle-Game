@@ -871,11 +871,13 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
           ? lobby.battle_mode : null;
         const currentSelectedMode = typeof getSelectedBattleMode === 'function'
           ? getSelectedBattleMode() : 'online-1v1-arcade';
-        const selectedMode = lobby.status === 'ready' && lobby.guest_ready === true && lobbyMode
-          ? lobbyMode : currentSelectedMode;
-        // A team match is specifically Online 1 vs 1. Other selected battle modes
-        // leave the lobby cleanly and start as a normal single-player battle.
-        if (!['online-1v1-arcade', 'online-1v1-realistic'].includes(selectedMode)) {
+        const isRandomLobby = lobby.match_type === 'random';
+        const selectedMode = isRandomLobby && lobbyMode ? lobbyMode : currentSelectedMode;
+        const isOnline1v1 = ['online-1v1-arcade', 'online-1v1-realistic'].includes(selectedMode);
+        const isFriendGroundRealistic = !isRandomLobby && selectedMode === 'ground-realistic';
+        // Friend teams may launch Ground Realistic with AI teammates. Random
+        // matchmaking is still restricted to the two human players only.
+        if (!isOnline1v1 && !isFriendGroundRealistic) {
           if (typeof onLeaveTeamForBattle === 'function') {
             await onLeaveTeamForBattle();
             return;
@@ -902,7 +904,12 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         const lobbyId = lobby.id;
         joiningCancelRequested = false;
         const details = typeof createStartPayload === 'function' ? createStartPayload() : {};
-        const packet = { type: 'start', mode: 'battle', ...details };
+        const packet = {
+          type: 'start',
+          mode: 'battle',
+          ...details,
+          matchType: lobby.match_type || 'friend'
+        };
         if (typeof onStartMatch !== 'function') throw new Error('The multiplayer battle screen is not available.');
         try {
           // Show the joining card on the Host before the battle scene replaces the hangar.
@@ -1028,8 +1035,12 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     event.stopImmediatePropagation();
     void handleJoiningCancel(event);
   };
+  // The button owns a direct click listener as a fallback to the document
+  // capture listener. The in-progress guard prevents duplicate cancellation.
+  joiningCancelButton.addEventListener('click', (event) => {
+    if (!joiningScreen.hidden) void handleJoiningCancel(event);
+  });
   document.addEventListener('pointerdown', routeJoiningCancel, true);
-  document.addEventListener('click', routeJoiningCancel, true);
   document.addEventListener('keydown', routeJoiningCancel, true);
 
   root.addEventListener('click', onClick);
