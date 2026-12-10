@@ -2745,7 +2745,11 @@ export class Battle {
         // The turret follows only the player's manually controlled camera direction.
         p.aim(this.aimPt, dt, null, sightDirection);
       }
-      if (this.mouse.l) this.addShots(p.tryFire());
+      if (this.mouse.l) {
+        this.addShots(p.tryFire());
+        // Aircraft with a separate machine-gun battery fire it from the same LMB input.
+        if (p.air === 'plane' && p.ammo.length && p.mg) this.addShots(p.tryFireMG());
+      }
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
       if (K.ctrl) { const s = p.tryFireSec(); if (s) { this.addShell(s); this.say(s.a.n + ' away'); } }
     }
