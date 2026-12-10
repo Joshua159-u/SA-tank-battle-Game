@@ -1137,3 +1137,5 @@ function obb(ax, az, ah, al, aw, bx, bz, bh, bl, bw) {
   }
   return true;
 }
+
+// Public source build trigger: synchronized aircraft and multiplayer fixes.
