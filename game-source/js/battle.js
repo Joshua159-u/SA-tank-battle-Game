@@ -1049,9 +1049,23 @@ export class Battle {
     for (let t = 2; t < max; t += 3) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; if (y < hf(x, z)) { lo = t - 3; hit = t; break; } }
     if (hit < max) { let a = lo, b = hit; for (let i = 0; i < 10; i++) { const m = (a + b) / 2; const x = o.x + d.x * m, y = o.y + d.y * m, z = o.z + d.z * m; if (y < hf(x, z)) b = m; else a = m; } hit = b; }
     this.RC.set(o, d); this.RC.near = 0; this.RC.far = hit;
-    const list = []; for (const u of this.units) if (u !== skip) list.push(...u.v.armor);
-    for (const ob of this.obs) if (ob.hp > 0 && Math.hypot(ob.x - o.x, ob.z - o.z) < hit + 5) list.push(...ob.ms);
-    const h = this.RC.intersectObjects(list, false)[0];
+    // Some trees are stored in shared InstancedMesh objects, not in ob.ms.
+    // Build a unique mesh list and support both obstacle storage formats.
+    const meshSet = new Set();
+    for (const u of this.units || []) {
+      if (u === skip) continue;
+      for (const mesh of u.v?.armor || []) if (mesh) meshSet.add(mesh);
+    }
+    for (const ob of this.obs || []) {
+      if (!ob || ob.hp <= 0 || Math.hypot(ob.x - o.x, ob.z - o.z) >= hit + 5) continue;
+      if (Array.isArray(ob.ms)) {
+        for (const mesh of ob.ms) if (mesh) meshSet.add(mesh);
+      }
+      if (Array.isArray(ob.instanceParts)) {
+        for (const part of ob.instanceParts) if (part?.mesh) meshSet.add(part.mesh);
+      }
+    }
+    const h = this.RC.intersectObjects([...meshSet], false)[0];
     return h ? { p: h.point, d: h.distance, obj: h.object } : { p: o.clone().addScaledVector(d, hit), d: hit };
   }
 

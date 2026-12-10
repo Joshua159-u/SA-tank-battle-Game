@@ -3432,3 +3432,65 @@ html body.hangar #mpBattleControls > .mp-battle-caption {
     min-width: 100px !important;
   }
 }
+
+
+/* Compact status beside To Battle: exactly 45 px wide. */
+html body.hangar #mpBattleControls.mp-battle-controls:not([hidden]) {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  left: 50% !important;
+  top: 2px !important;
+  transform: translateX(-50%) !important;
+  width: 233px !important;
+  max-width: calc(100vw - 16px) !important;
+}
+html body.hangar #mpBattleControls > button {
+  order: 1 !important;
+  flex: 0 0 180px !important;
+  width: 180px !important;
+  max-width: 180px !important;
+  min-width: 0 !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  position: static !important;
+}
+html body.hangar #mpBattleControls > .mp-battle-caption {
+  order: 0 !important;
+  flex: 0 0 45px !important;
+  width: 45px !important;
+  min-width: 45px !important;
+  max-width: 45px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  max-height: 42px !important;
+  box-sizing: border-box !important;
+  padding: 3px 2px !important;
+  font-size: 7px !important;
+  line-height: 1.05 !important;
+  letter-spacing: 0 !important;
+  position: static !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+  overflow: hidden !important;
+}
+@media (max-width: 520px) {
+  html body.hangar #mpBattleControls.mp-battle-controls:not([hidden]) {
+    width: 200px !important;
+    gap: 5px !important;
+  }
+  html body.hangar #mpBattleControls > button {
+    flex-basis: 150px !important;
+    width: 150px !important;
+    max-width: 150px !important;
+  }
+  html body.hangar #mpBattleControls > .mp-battle-caption {
+    flex-basis: 45px !important;
+    width: 45px !important;
+    min-width: 45px !important;
+    max-width: 45px !important;
+    font-size: 6.8px !important;
+  }
+}
