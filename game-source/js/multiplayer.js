@@ -42,6 +42,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       <button type="button" data-mp-action="cancel-joining">Cancel</button>
     </div>`;
   document.body.append(joiningScreen);
+  const joiningCancelButton = joiningScreen.querySelector('[data-mp-action="cancel-joining"]');
+  let joiningCancelInProgress = false;
 
   const $ = (id) => root.querySelector('#' + id);
   let friends = [];
@@ -84,6 +86,18 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     }
     if (data?.error) throw new Error(data.error);
     return data || {};
+  }
+
+  // Bound slow matchmaking requests so the Cancel control can always recover
+  // and offer a retry instead of remaining disabled indefinitely.
+  function withTimeout(promise, ms, message) {
+    let timer = null;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
   }
 
   function notify(text, kind = 'info') {
@@ -396,7 +410,11 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     try {
       // This backend action now uses one database transaction to remove both
       // players from the queue and close their shared random 1 vs 1 lobby.
-      const cancellation = await call('cancel_matchmaking');
+      const cancellation = await withTimeout(
+        call('cancel_matchmaking'),
+        10000,
+        'The matchmaking service did not respond within 10 seconds.'
+      );
       // Do not issue a second lobby request after the queue-cancel RPC. The
       // RPC has already closed any matched lobby and removed the queue entry.
       const closedRandomLobby = Boolean(cancellation.cancelled_lobby_id) || knownRandomLobby;
@@ -406,7 +424,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         // Realtime channel cleanup must not delay the visible result.
         setJoiningBattle(false);
         renderLobby();
-        await ensureMatchChannel();
+        // Channel cleanup is not part of the visible cancellation action.
+        // Do not make the Cancel button wait for Realtime to unsubscribe.
+        void ensureMatchChannel().catch((error) => console.warn('Could not close the matchmaking channel:', error));
       } else {
         setJoiningBattle(false);
       }
@@ -934,38 +954,60 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     renderPanel();
     $('mpPanel').hidden = false;
   });
-  // Capture the click at document level so scene, dock, and overlay
-  // bubbling handlers cannot swallow the Joining Battle Cancel action.
-  document.addEventListener('click', async (event) => {
-    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
-    const button = target?.closest?.('#mpJoiningBattle [data-mp-action="cancel-joining"]');
-    if (!button || !joiningScreen.contains(button) || button.disabled) return;
+  // The Cancel control owns its handler directly. It does not depend on
+  // bubbling through the hangar, #mpRoot, or another full-screen overlay.
+  joiningCancelButton?.addEventListener('click', async (event) => {
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
-    button.disabled = true;
-    button.textContent = 'Cancelling...';
+    if (joiningCancelInProgress || joiningCancelButton.disabled) return;
+    joiningCancelInProgress = true;
+    joiningCancelButton.disabled = true;
+    joiningCancelButton.setAttribute('aria-busy', 'true');
+    joiningCancelButton.textContent = 'Cancelling...';
     const detail = joiningScreen.querySelector('#mpJoiningDetail');
-    if (detail) detail.textContent = 'Sending cancellation request...';
+    if (detail) detail.textContent = 'Cancelling matchmaking and leaving the queue...';
+
     try {
       if (lobby && lobby.match_type !== 'random' && lobby.status !== 'closed') {
+        const lobbyId = lobby.id;
         joiningCancelRequested = true;
+        matchmakingGeneration++;
+        lobbyRefreshGeneration++;
+        matchmakingActive = false;
+        if (matchmakingTimer) clearTimeout(matchmakingTimer);
+        matchmakingTimer = null;
         stopJoiningPoll();
-        await leaveLobby();
+        renderMatchmakingStatus();
         setJoiningBattle(false);
+        await withTimeout(
+          call('leave_lobby', { lobby_id: lobbyId }),
+          10000,
+          'The lobby service did not respond within 10 seconds.'
+        );
+        if (lobby?.id === lobbyId) lobby = null;
+        renderLobby();
+        void ensureMatchChannel().catch((error) => console.warn('Could not close the lobby channel:', error));
+        notify('You left the lobby.', 'info');
         return;
       }
-      // Random matchmaking removes the current player from the queue and,
-      // when paired, closes the shared lobby for both users.
-      await cancelMatchmaking();
+
+      // Random matchmaking removes the player from the queue and closes a
+      // paired random lobby for both players.
+      const cancelled = await cancelMatchmaking();
+      if (!cancelled && joiningBattleActive && detail) {
+        detail.textContent = 'Cancellation was not confirmed. Press Cancel again to retry.';
+      }
     } catch (error) {
       notify('Could not cancel the 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
-      if (detail && joiningBattleActive) {
-        detail.textContent = 'Could not cancel. Please press Cancel again.';
+      if (detail) {
+        setJoiningBattle(true, 'Could not confirm cancellation. Please press Cancel again.');
       }
     } finally {
-      button.textContent = 'Cancel';
-      button.disabled = false;
+      joiningCancelInProgress = false;
+      joiningCancelButton.removeAttribute('aria-busy');
+      joiningCancelButton.textContent = 'Cancel';
+      joiningCancelButton.disabled = false;
     }
   }, true);
 
