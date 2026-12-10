@@ -1,0 +1,1097 @@
+import { supabase } from './supabaseClient.js';
+
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[ch]));
+const initials = (value) => String(value || 'P').trim().split(/\s+/).slice(0, 2).map((part) => part[0] || '').join('').toUpperCase() || 'P';
+
+export function initMultiplayer({ userId, playerName, createStartPayload, getSelectedBattleMode, getBattleSelection, onLobbyChange, onStartMatch, onMatchMessage, onLeaveMatch, onLeaveTeamForBattle, onConfirmLeaveTeam } = {}) {
+  if (!userId) return;
+  const root = document.createElement('div');
+  root.id = 'mpRoot';
+  root.innerHTML = `
+    <div id="mpDock">
+      <section id="mpProfileDock" class="mp-profile-dock" hidden aria-live="polite"></section>
+      <button id="mpBell" class="mp-dock-btn mp-bell" type="button" title="Messages" aria-label="Messages">♧<span class="mp-badge" hidden></span></button>
+      <button id="mpPlus" class="mp-dock-btn" type="button" title="Friends and player search" aria-label="Friends and player search">＋</button>
+    </div>
+    <section id="mpPanel" class="mp-panel" hidden aria-live="polite">
+      <header class="mp-panel-head"><b id="mpPanelTitle">Find players</b><button type="button" data-mp-action="close-panel" aria-label="Close">×</button></header>
+      <div id="mpPanelBody"></div>
+    </section>
+    <section id="mpToast" class="mp-toast" hidden aria-live="assertive"></section>
+    <section id="mpMatchmakingStatus" class="mp-matchmaking-status" hidden aria-live="polite"></section>
+    <div id="mpBattleControls" class="mp-battle-controls" hidden></div>`;
+  document.body.append(root);
+
+  // Keep the full-screen joining dialog outside #mpRoot. The multiplayer dock
+  // is hidden in some scenes; nesting the dialog there can hide it as well.
+  const joiningScreen = document.createElement('section');
+  joiningScreen.id = 'mpJoiningBattle';
+  joiningScreen.className = 'mp-joining-battle';
+  joiningScreen.hidden = true;
+  joiningScreen.setAttribute('role', 'dialog');
+  joiningScreen.setAttribute('aria-modal', 'true');
+  joiningScreen.setAttribute('aria-labelledby', 'mpJoiningTitle');
+  joiningScreen.innerHTML = `
+    <div class="mp-joining-card">
+      <div class="mp-joining-kicker">ONLINE · 1 VS 1</div>
+      <div class="mp-joining-spinner" aria-hidden="true"></div>
+      <h2 id="mpJoiningTitle">JOINING BATTLE</h2>
+      <p id="mpJoiningDetail" aria-live="polite">Connecting to your opponent and preparing the battlefield.</p>
+      <div class="mp-joining-actions"></div>
+    </div>`;
+  // Create a fresh native Cancel button instead of reusing a generated button
+  // that has previously shared event paths with the hangar and overlay.
+  const joiningCancelButton = document.createElement('button');
+  joiningCancelButton.type = 'button';
+  joiningCancelButton.id = 'mpJoiningCancelButton';
+  joiningCancelButton.className = 'mp-joining-cancel';
+  joiningCancelButton.textContent = 'Cancel';
+  joiningCancelButton.setAttribute('aria-label', 'Cancel joining the 1 vs 1 battle');
+  joiningCancelButton.setAttribute('data-mp-action', 'cancel-joining');
+  joiningScreen.querySelector('.mp-joining-actions').append(joiningCancelButton);
+  document.body.append(joiningScreen);
+  let joiningCancelInProgress = false;
+
+  const $ = (id) => root.querySelector('#' + id);
+  let friends = [];
+  let requests = [];
+  let lobby = null;
+  let panelMode = 'search';
+  let searchResults = [];
+  let searchMessage = '';
+  let toastTimer = null;
+  let toastRequestId = null;
+  let channel = null;
+  let matchmakingActive = false;
+  let matchmakingBattleMode = 'online-1v1-arcade';
+  let matchmakingTimer = null;
+  let matchmakingRequestPromise = null;
+  let matchmakingGeneration = 0;
+  let lobbyRefreshGeneration = 0;
+  let joiningBattleActive = false;
+  let joiningCancelRequested = false;
+  let joiningPollTimer = null;
+  let joiningRefreshInFlight = false;
+  let onlineUserIds = new Set([String(userId)]);
+  let matchChannel = null;
+  let matchChannelId = null;
+  let matchChannelReady = false;
+  let matchStarted = false;
+  const knownRequestIds = new Set();
+  
+  async function call(action, extra = {}) {
+    const { data, error } = await supabase.functions.invoke('multiplayer-social', {
+      body: { action, ...extra }
+    });
+    if (error) {
+      let message = error.message || 'The multiplayer request could not be completed.';
+      try {
+        const detail = await error.context?.json();
+        if (detail?.error) message = detail.error;
+      } catch (_) {}
+      throw new Error(message);
+    }
+    if (data?.error) throw new Error(data.error);
+    return data || {};
+  }
+
+  // Bound slow matchmaking requests so the Cancel control can always recover
+  // and offer a retry instead of remaining disabled indefinitely.
+  function withTimeout(promise, ms, message) {
+    let timer = null;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+  }
+
+  function notify(text, kind = 'info') {
+    const toast = $('mpToast');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastRequestId = null;
+    toast.className = 'mp-toast mp-toast-' + kind;
+    toast.innerHTML = '<span>' + esc(text) + '</span>';
+    toast.hidden = false;
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 5000);
+  }
+
+  function showRequestToast(request) {
+    const toast = $('mpToast');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastRequestId = request.id;
+    toast.className = 'mp-toast mp-toast-request';
+    const isInvite = request.request_type === 'invite';
+    toast.innerHTML = `
+      <div class="mp-toast-copy"><b>${esc(request.sender_name)}</b> ${isInvite ? 'invited you to a lobby.' : 'sent you a friend request.'}</div>
+      <div class="mp-toast-actions">
+        <button type="button" data-mp-action="respond-toast" data-id="${esc(request.id)}" data-accept="yes">Accept</button>
+        <button type="button" data-mp-action="respond-toast" data-id="${esc(request.id)}" data-accept="no">Deny</button>
+      </div>`;
+    toast.hidden = false;
+    // All transient request toasts fade after five seconds. The request itself
+    // remains available in the Notifications panel until it is answered.
+    toastTimer = setTimeout(() => {
+      toast.hidden = true;
+      toastRequestId = null;
+    }, 5000);
+  }
+
+  function isOnline(id) {
+    return Boolean(id && onlineUserIds.has(String(id)));
+  }
+
+  function presenceDot(id, fallbackOnline = false) {
+    const online = id ? isOnline(id) : Boolean(fallbackOnline);
+    const label = online ? 'Online' : 'Offline';
+    return `<span class="mp-presence-dot ${online ? 'is-online' : 'is-offline'}" role="img" aria-label="${label}" title="${label}"></span>`;
+  }
+
+  function syncPresence() {
+    const state = channel?.presenceState?.() || {};
+    const next = new Set();
+    for (const [key, metas] of Object.entries(state)) {
+      if (!Array.isArray(metas) || !metas.length) continue;
+      const id = metas.find((meta) => meta?.user_id)?.user_id || key;
+      if (id) next.add(String(id));
+    }
+    next.add(String(userId));
+    onlineUserIds = next;
+    if (!$('mpPanel').hidden) renderPanel();
+    renderLobby();
+  }
+
+  function updateBell() {
+    const bell = $('mpBell');
+    bell.classList.toggle('has-notifications', requests.length > 0);
+    const badge = bell.querySelector('.mp-badge');
+    badge.textContent = requests.length ? String(Math.min(requests.length, 9)) : '';
+    badge.hidden = requests.length === 0;
+  }
+
+  function renderPanel() {
+    const title = $('mpPanelTitle');
+    const body = $('mpPanelBody');
+    if (panelMode === 'notifications') {
+      title.textContent = 'Notifications';
+      body.innerHTML = requests.length ? requests.map((r) => {
+        const invite = r.request_type === 'invite';
+        return `
+          <div class="mp-request-row">
+            <div class="mp-avatar">${esc(initials(r.sender_name))}</div>
+            <div class="mp-row-copy"><b>${esc(r.sender_name)}</b><span>${invite ? 'invited you to a lobby' : 'sent a friend request'}</span></div>
+            <div class="mp-row-actions">
+              <button type="button" data-mp-action="respond" data-id="${esc(r.id)}" data-accept="yes">Accept</button>
+              <button type="button" data-mp-action="respond" data-id="${esc(r.id)}" data-accept="no">Deny</button>
+            </div>
+          </div>`;
+      }).join('') : '<p class="mp-empty">No new requests.</p>';
+      return;
+    }
+
+    title.textContent = panelMode === 'friends' ? 'Friends' : 'Find players';
+    const tabs = `
+      <nav class="mp-tabs">
+        <button type="button" data-mp-tab="search" class="${panelMode === 'search' ? 'on' : ''}">Search</button>
+        <button type="button" data-mp-tab="friends" class="${panelMode === 'friends' ? 'on' : ''}">Friends <span>${friends.length}</span></button>
+      </nav>`;
+    if (panelMode === 'friends') {
+      body.innerHTML = tabs + (friends.length ? friends.map((f) => `
+        <div class="mp-friend-row">
+          <div class="mp-friend-avatar">
+            <div class="mp-avatar">${esc(initials(f.player_name))}</div>
+            ${presenceDot(f.user_id)}
+          </div>
+          <div class="mp-row-copy"><b>${esc(f.player_name)}</b><span>${isOnline(f.user_id) ? 'Online' : 'Offline'}</span></div>
+          <button type="button" class="mp-invite-btn" data-mp-action="invite" data-id="${esc(f.user_id)}">Invite</button>
+        </div>`).join('') : '<p class="mp-empty">Your Friends list is empty. Search for a player to add one.</p>');
+      return;
+    }
+
+    body.innerHTML = tabs + `
+      <form id="mpSearchForm" class="mp-search-form">
+        <input id="mpSearchInput" type="search" maxlength="24" autocomplete="off" placeholder="Search by player name" aria-label="Search by player name">
+        <button type="submit">Search</button>
+      </form>
+      <div class="mp-search-note">Search uses player names only. Contact email addresses are never shown.</div>
+      <div id="mpSearchResults">${searchMessage ? '<p class="mp-empty">' + esc(searchMessage) + '</p>' : searchResults.map((p) => {
+        const alreadyFriend = friends.some((f) => f.user_id === p.user_id);
+        return `
+          <div class="mp-friend-row">
+            <div class="mp-friend-avatar">
+              <div class="mp-avatar">${esc(initials(p.player_name))}</div>
+              ${presenceDot(p.user_id)}
+            </div>
+            <div class="mp-row-copy"><b>${esc(p.player_name)}</b><span>${isOnline(p.user_id) ? 'Online' : (alreadyFriend ? 'Friend · Offline' : 'Offline')}</span></div>
+            ${alreadyFriend ? '<span class="mp-added">✓ Friend</span>' : '<button type="button" class="mp-invite-btn mp-add-btn" data-mp-action="add-friend" data-id="' + esc(p.user_id) + '">＋ Add</button>'}
+          </div>`;
+      }).join('')}</div>`;
+  }
+
+  async function ensureMatchChannel() {
+    if (!lobby?.id || lobby.status === 'closed') {
+      if (matchChannel) await supabase.removeChannel(matchChannel);
+      matchChannel = null;
+      matchChannelId = null;
+      matchChannelReady = false;
+      matchStarted = false;
+      return;
+    }
+    if (matchChannel && matchChannelId === lobby.id) return;
+    if (matchChannel) await supabase.removeChannel(matchChannel);
+    matchChannelId = lobby.id;
+    matchChannelReady = false;
+    matchStarted = false;
+    const lobbyId = lobby.id;
+    matchChannel = supabase.channel('battle-' + lobbyId, {
+      config: { broadcast: { ack: true, self: false } }
+    }).on('broadcast', { event: 'game' }, async ({ payload }) => {
+      if (!payload || payload.sender === userId || lobby?.id !== lobbyId) return;
+      if (payload.type === 'start') {
+        if (matchStarted) return;
+        const isHost = lobby.host_user_id === userId;
+        try {
+          setJoiningBattle(true, 'The Host has started the battle. Loading the battlefield...');
+          await waitForJoiningPanelPaint();
+          if (joiningCancelRequested || lobby?.id !== lobbyId || matchStarted) {
+            setJoiningBattle(false);
+            return;
+          }
+          if (typeof onStartMatch !== 'function') throw new Error('The multiplayer battle screen is not available.');
+          onStartMatch({
+            ...payload,
+            role: isHost ? 'host' : 'guest',
+            opponentName: isHost ? lobby.guest_name : lobby.host_name
+          });
+          matchStarted = true;
+          setJoiningBattle(false);
+          stopJoiningPoll();
+          renderLobby();
+        } catch (error) {
+          matchStarted = false;
+          setJoiningBattle(false);
+          console.error('Could not open the shared battle:', error);
+          notify('Could not open the shared session: ' + (error?.message || 'Please try again.'), 'error');
+        }
+        return;
+      }
+      if (payload.type === 'battle-end' || payload.type === 'end') {
+        matchStarted = false;
+        void resetGuestReady().catch((error) => console.warn('Could not reset multiplayer Ready state:', error));
+        renderLobby();
+      }
+      onMatchMessage?.(payload);
+    }).subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        matchChannelReady = true;
+        if (lobby?.id === lobbyId && !joiningCancelRequested) {
+          renderLobby();
+          if (lobby.host_user_id === userId && typeof getBattleSelection === 'function') {
+            const selection = getBattleSelection();
+            if (selection?.domain && selection?.mode) {
+              if (['online-1v1-arcade', 'online-1v1-realistic'].includes(selection.mode)) {
+                void setLobbyBattleMode(selection.mode).catch(() => {});
+              }
+              void sendMatchMessage({
+                type: 'battle-mode-selection',
+                domain: selection.domain,
+                mode: selection.mode
+              }).catch(() => {});
+            }
+          }
+        }
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        matchChannelReady = false;
+        notify('The multiplayer connection was interrupted. Reopen the lobby to reconnect.', 'error');
+      }
+    });
+  }
+
+  async function sendMatchMessage(packet) {
+    if (!matchChannel || !matchChannelReady || !matchChannelId) {
+      throw new Error('The multiplayer connection is not ready yet. Please try again.');
+    }
+    const result = await matchChannel.send({
+      type: 'broadcast',
+      event: 'game',
+      payload: { ...packet, sender: userId, lobbyId: matchChannelId }
+    });
+    if (result?.status && result.status !== 'ok') {
+      throw new Error('Could not send the multiplayer update.');
+    }
+  }
+
+  function renderMatchmakingStatus() {
+    const status = $('mpMatchmakingStatus');
+    if (!status) return;
+    if (!matchmakingActive) {
+      status.hidden = true;
+      status.innerHTML = '';
+      return;
+    }
+    status.innerHTML = `
+      <div class="mp-matchmaking-copy">
+        <b>SEARCHING FOR A REAL PLAYER</b>
+        <span>Online · 1 vs 1 ${matchmakingBattleMode === 'online-1v1-realistic' ? 'Realistic' : 'Arcade'} · Two players only · No AI</span>
+      </div>
+      <button type="button" data-mp-action="cancel-search">Cancel</button>`;
+    status.hidden = false;
+  }
+
+  function setJoiningBattle(visible, detail) {
+    joiningBattleActive = Boolean(visible);
+    document.body.classList.toggle('mp-joining-active', joiningBattleActive);
+    joiningScreen.hidden = !joiningBattleActive;
+    const copy = joiningScreen.querySelector('#mpJoiningDetail');
+    if (copy && detail) copy.textContent = detail;
+  }
+
+  // Give the browser two frames to paint the joining card before switching scenes.
+  function waitForJoiningPanelPaint() {
+    return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }
+
+  function stopJoiningPoll() {
+    if (joiningPollTimer) clearInterval(joiningPollTimer);
+    joiningPollTimer = null;
+    joiningRefreshInFlight = false;
+  }
+
+  function startJoiningPoll() {
+    if (joiningPollTimer) return;
+    joiningPollTimer = setInterval(() => {
+      if (!joiningBattleActive || matchStarted) {
+        stopJoiningPoll();
+        return;
+      }
+      if (joiningRefreshInFlight) return;
+      joiningRefreshInFlight = true;
+      void loadLobby()
+        .catch((error) => console.warn('Could not refresh the 1 vs 1 connection:', error))
+        .finally(() => { joiningRefreshInFlight = false; });
+    }, 1200);
+  }
+
+  async function beginRandomMatch(foundLobby, generation = matchmakingGeneration) {
+    if (!foundLobby || foundLobby.match_type !== 'random' ||
+        generation !== matchmakingGeneration || joiningCancelRequested) return;
+    matchmakingActive = false;
+    if (matchmakingTimer) clearTimeout(matchmakingTimer);
+    matchmakingTimer = null;
+    lobby = foundLobby;
+    renderMatchmakingStatus();
+    setJoiningBattle(true, 'Connecting to your opponent...');
+    startJoiningPoll();
+    await ensureMatchChannel();
+    if (generation !== matchmakingGeneration || joiningCancelRequested || !joiningBattleActive) return;
+    renderLobby();
+  }
+
+  async function cancelMatchmaking(silent = false) {
+    const wasActive = matchmakingActive;
+    const hadPendingRequest = Boolean(matchmakingRequestPromise);
+    const knownRandomLobby = Boolean(lobby && lobby.match_type === 'random' && lobby.status !== 'closed');
+    const pairedRandomLobby = knownRandomLobby && Boolean(lobby?.host_user_id && lobby?.guest_user_id);
+    if (!wasActive && !hadPendingRequest && !knownRandomLobby && !joiningBattleActive) return false;
+
+    // Invalidate every in-flight search and lobby refresh before contacting
+    // the server, so late responses cannot reopen the Joining Battle dialog.
+    joiningCancelRequested = true;
+    matchmakingGeneration++;
+    lobbyRefreshGeneration++;
+    matchmakingActive = false;
+    if (matchmakingTimer) clearTimeout(matchmakingTimer);
+    matchmakingTimer = null;
+    stopJoiningPoll();
+    renderMatchmakingStatus();
+    // Never wait for the full matchmaking promise here: when a player has
+    // just been found, that promise also waits for the Realtime channel to
+    // subscribe, which can leave the Joining Battle Cancel button stuck.
+    // The server cancellation transaction safely serializes against matching.
+
+    try {
+      // This backend action now uses one database transaction to remove both
+      // players from the queue and close their shared random 1 vs 1 lobby.
+      const cancellation = await withTimeout(
+        call('cancel_matchmaking'),
+        10000,
+        'The matchmaking service did not respond within 10 seconds.'
+      );
+      // Do not issue a second lobby request after the queue-cancel RPC. The
+      // RPC has already closed any matched lobby and removed the queue entry.
+      const closedRandomLobby = Boolean(cancellation.cancelled_lobby_id) || knownRandomLobby;
+      if (closedRandomLobby) {
+        lobby = null;
+        // Close the Joining screen as soon as the server confirms cancellation.
+        // Realtime channel cleanup must not delay the visible result.
+        setJoiningBattle(false);
+        renderLobby();
+        // Channel cleanup is not part of the visible cancellation action.
+        // Do not make the Cancel button wait for Realtime to unsubscribe.
+        void ensureMatchChannel().catch((error) => console.warn('Could not close the matchmaking channel:', error));
+      } else {
+        setJoiningBattle(false);
+      }
+
+      if (!silent && (wasActive || closedRandomLobby || cancellation.cancelled)) {
+        const message = pairedRandomLobby
+          ? 'Matchmaking cancelled. Both players have been removed from the queue.'
+          : 'Matchmaking cancelled. You have been removed from the queue.';
+        notify(message, 'info');
+      }
+      return wasActive || closedRandomLobby || Boolean(cancellation.cancelled);
+    } catch (error) {
+      // Keep the joining card available so the player can retry if the service
+      // did not confirm that the shared cancellation completed.
+      joiningCancelRequested = false;
+      if (knownRandomLobby && lobby?.status !== 'closed') {
+        setJoiningBattle(true, 'Could not cancel the 1 vs 1. Please press Cancel again.');
+        startJoiningPoll();
+      }
+      if (!silent) notify('Could not cancel the 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
+      return false;
+    }
+  }
+
+  async function pollMatchmaking(generation = matchmakingGeneration) {
+    if (!matchmakingActive || generation !== matchmakingGeneration) return;
+    const request = (async () => {
+      try {
+        const data = await call('find_match', { battle_mode: matchmakingBattleMode });
+        if (!matchmakingActive || generation !== matchmakingGeneration) return;
+        if (data.matched && data.lobby) {
+          await beginRandomMatch(data.lobby, generation);
+          return;
+        }
+      } catch (error) {
+        if (matchmakingActive && generation === matchmakingGeneration) {
+          matchmakingActive = false;
+          renderMatchmakingStatus();
+          notify('Matchmaking stopped: ' + error.message, 'error');
+        }
+      }
+    })();
+    matchmakingRequestPromise = request;
+    await request;
+    if (matchmakingRequestPromise === request) matchmakingRequestPromise = null;
+    if (matchmakingActive && generation === matchmakingGeneration) {
+      matchmakingTimer = setTimeout(() => { void pollMatchmaking(generation); }, 2400);
+    }
+  }
+
+  function startMatchmaking(battleMode = 'online-1v1-arcade') {
+    if (!['online-1v1-arcade', 'online-1v1-realistic'].includes(battleMode)) {
+      throw new Error('Choose Online · 1 vs 1 Arcade or Online · 1 vs 1 Realistic first.');
+    }
+    if (lobby && lobby.status !== 'closed') {
+      throw new Error('Leave your current team before searching for a random opponent.');
+    }
+    if (matchmakingActive) return false;
+    joiningCancelRequested = false;
+    const generation = ++matchmakingGeneration;
+    matchmakingBattleMode = battleMode;
+    matchmakingActive = true;
+    renderMatchmakingStatus();
+    void pollMatchmaking(generation);
+    return true;
+  }
+
+  function renderLobby() {
+    const profileDock = $('mpProfileDock');
+    const battleControls = $('mpBattleControls');
+
+    if (!lobby || lobby.status === 'closed') {
+      profileDock.hidden = true;
+      battleControls.hidden = true;
+      document.body.classList.remove('mp-lobby-active');
+      if (joiningBattleActive) {
+        setJoiningBattle(false);
+        stopJoiningPoll();
+      }
+      onLobbyChange?.(null);
+      return;
+    }
+
+    const isHost = lobby.host_user_id === userId;
+    const randomMatch = lobby.match_type === 'random';
+    const waitingForAccept = lobby.status === 'invited' && isHost;
+    const invitePending = lobby.status === 'invited';
+    const isStarting = lobby.status === 'starting';
+    const guestReady = lobby.guest_ready === true;
+    const hostName = lobby.host_name || 'Host';
+    const guestName = lobby.guest_name || 'Waiting for player';
+    const guestStatus = guestReady ? 'Ready' : (invitePending ? 'Invitation pending' : 'Not ready');
+
+    if (randomMatch) {
+      if (joiningBattleActive && !matchStarted) {
+        profileDock.innerHTML = `
+          <button type="button" class="mp-exit-btn" data-mp-action="leave-lobby" aria-label="Leave team" title="Leave team">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10" />
+              <path d="M13 8l5 4-5 4M18 12H9" />
+            </svg>
+          </button>`;
+        profileDock.hidden = false;
+
+        const guestStateClass = guestReady ? 'is-ready' : 'is-not-ready';
+        const guestStateText = guestReady ? 'Ready' : 'Not ready';
+        const actionDisabled = (!matchChannelReady || matchStarted || isStarting || (isHost && !guestReady)) ? 'disabled' : '';
+        const compactAction = isHost
+          ? `<button type="button" class="mp-to-battle" data-mp-action="start-match" ${actionDisabled}>To Battle</button>`
+          : `<button type="button" class="mp-ready-btn ${guestStateClass}" data-mp-action="ready" ${actionDisabled}>
+              <span>${guestStateText}</span>
+            </button>`;
+        const caption = isHost
+          ? (guestReady ? 'FOUND BATTLE · GUEST READY' : 'FOUND BATTLE · WAITING FOR GUEST')
+          : 'FOUND BATTLE · CONFIRM READY';
+
+        battleControls.innerHTML = `
+          ${compactAction}
+          <div class="mp-battle-caption">${caption}</div>`;
+        battleControls.hidden = false;
+        document.body.classList.add('mp-lobby-active');
+        setJoiningBattle(true, isHost
+          ? (guestReady ? 'Guest is Ready. Press To Battle to start the 1 vs 1.' : 'Opponent found. Waiting for the Guest to press Ready.')
+          : (guestReady ? 'You are Ready. Press Unready to change your status before the Host starts.' : 'Opponent found. Press Ready to confirm you can join.'));
+      } else {
+        profileDock.hidden = true;
+        battleControls.hidden = true;
+        document.body.classList.remove('mp-lobby-active');
+        setJoiningBattle(false);
+      }
+      onLobbyChange?.({
+        isHost,
+        invitePending: false,
+        guestReady,
+        status: lobby.status,
+        matchType: 'random',
+        battleMode: lobby.battle_mode || matchmakingBattleMode
+      });
+      return;
+    }
+
+    const guestUserId = lobby.guest_user_id || lobby.invited_user_id || lobby.guest_id || friends.find((friend) => friend.player_name === guestName)?.user_id;
+    const playerChip = (name, playerUserId, isPlayerHost, status, fallbackOnline = false) => {
+      const ready = isPlayerHost || status === 'Ready';
+      const online = playerUserId ? isOnline(playerUserId) : Boolean(fallbackOnline);
+      return `
+        <div class="mp-player-chip ${online ? 'mp-online-ring-online' : 'mp-online-ring-offline'}" title="${esc(name)} · ${esc(status)} · ${online ? 'Online' : 'Offline'}" aria-label="${esc(name)} · ${esc(status)} · ${online ? 'Online' : 'Offline'}">
+          <span class="mp-player-avatar">${esc(initials(name))}</span>
+          ${!isPlayerHost ? `<span class="mp-ready-dot ${ready ? 'is-ready' : 'is-waiting'}" role="img" aria-label="${ready ? 'Ready' : 'Not ready'}" title="${ready ? 'Ready' : 'Not ready'}"></span>` : ''}
+          ${isPlayerHost ? '<span class="mp-player-star" aria-label="Host">★</span>' : ''}
+        </div>`;
+    };
+
+    const inviteAccepted = lobby.status !== 'invited';
+    // The Host appears in the squad as soon as the invitation is sent.
+    // Do not show a Guest placeholder until the friend accepts and joins.
+    profileDock.innerHTML = `
+      <div class="mp-player-icons" aria-label="Lobby players">
+        ${playerChip(hostName, lobby.host_user_id, true, 'Host')}
+        ${inviteAccepted ? playerChip(guestName, guestUserId, false, guestStatus, true) : ''}
+      </div>
+      <button type="button" class="mp-exit-btn" data-mp-action="leave-lobby" aria-label="Leave lobby" title="Leave lobby">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10" />
+          <path d="M13 8l5 4-5 4M18 12H9" />
+        </svg>
+      </button>`;
+    profileDock.hidden = false;
+
+    const actionName = isHost ? 'start-match' : 'ready';
+    const actionLabel = matchStarted
+      ? 'Battle Active'
+      : isHost
+        ? 'To Battle'
+        : (guestReady ? 'Ready' : 'Not ready');
+    const actionClass = isHost
+      ? 'mp-to-battle'
+      : ('mp-ready-btn ' + (guestReady ? 'is-ready' : 'is-not-ready'));
+    const actionMarkup = actionLabel;
+    const actionDisabled = randomMatch
+      ? (!matchChannelReady || matchStarted || isStarting)
+      : (isHost && invitePending)
+        ? (matchStarted || isStarting)
+        : (!matchChannelReady || matchStarted || (isHost ? isStarting : (invitePending || isStarting)));
+    const caption = !matchChannelReady
+      ? 'CONNECTING TO MULTIPLAYER'
+      : matchStarted
+        ? '1 VS 1 ACTIVE · HOST VS GUEST'
+        : randomMatch
+          ? (isHost
+              ? (guestReady ? '1 VS 1 READY · TWO PLAYERS' : 'SQUAD FOUND · WAITING FOR GUEST READY')
+              : (guestReady ? '1 VS 1 READY · WAITING FOR HOST' : 'SQUAD FOUND · PRESS READY'))
+          : waitingForAccept
+            ? 'WAITING FOR INVITE ACCEPTANCE'
+            : isHost
+              ? (guestReady ? 'GUEST READY · HOST VS GUEST' : 'WAITING FOR GUEST')
+              : (guestReady ? 'READY · WAITING FOR HOST VS GUEST' : 'TEAM LOBBY · HOST VS GUEST');
+
+    if (waitingForAccept) {
+      // Keep the normal single-player To Battle button available until the
+      // invited player accepts. Do not show the multiplayer Ready / To Battle strip.
+      battleControls.innerHTML = '';
+      battleControls.hidden = true;
+      document.body.classList.remove('mp-lobby-active');
+    } else {
+      battleControls.innerHTML = `
+      <button type="button" class="${actionClass}" data-mp-action="${actionName}" ${actionDisabled ? 'disabled' : ''}>${actionMarkup}</button>
+      <div class="mp-battle-caption">${caption}</div>`;
+
+      battleControls.hidden = false;
+      document.body.classList.add('mp-lobby-active');
+    }
+    onLobbyChange?.({
+      isHost,
+      invitePending,
+      guestReady,
+      status: lobby.status,
+      matchType: lobby.match_type || 'friend',
+      battleMode: lobby.battle_mode || 'online-1v1-arcade'
+    });
+  }
+  function getLobbyState() {
+    if (!lobby || lobby.status === 'closed') return null;
+    return {
+      status: lobby.status,
+      isHost: lobby.host_user_id === userId,
+      invitePending: lobby.status === 'invited',
+      guestReady: lobby.guest_ready === true,
+      waitingForFriend: lobby.status === 'invited' || lobby.guest_ready !== true,
+      matchType: lobby.match_type || 'friend'
+    };
+  }
+
+  async function setLobbyBattleMode(battleMode) {
+    if (!lobby || lobby.host_user_id !== userId ||
+        !['online-1v1-arcade', 'online-1v1-realistic'].includes(battleMode)) return false;
+    const lobbyId = lobby.id;
+    const data = await call('set_battle_mode', { lobby_id: lobbyId, battle_mode: battleMode });
+    if (lobby && lobby.id === lobbyId && data.lobby) {
+      lobby = data.lobby;
+      renderLobby();
+    }
+    return true;
+  }
+
+  async function leaveLobby() {
+    if (!lobby || lobby.status === 'closed') return false;
+    joiningCancelRequested = true;
+    matchmakingGeneration++;
+    lobbyRefreshGeneration++;
+    matchmakingActive = false;
+    if (matchmakingTimer) clearTimeout(matchmakingTimer);
+    matchmakingTimer = null;
+    stopJoiningPoll();
+    const lobbyId = lobby.id;
+    if (matchStarted && matchChannelReady) {
+      await sendMatchMessage({ type: 'battle-player-left', role: lobby.host_user_id === userId ? 'host' : 'guest', reason: 'The other player left the lobby.' }).catch(() => {});
+    }
+    await call('leave_lobby', { lobby_id: lobbyId });
+    if (lobby?.id === lobbyId) lobby = null;
+    await ensureMatchChannel();
+    renderLobby();
+    onLeaveMatch?.();
+    notify('You left the lobby.', 'info');
+    return true;
+  }
+
+  async function resetGuestReady() {
+    if (!lobby || lobby.host_user_id === userId || lobby.guest_ready !== true) return;
+    const lobbyId = lobby.id;
+    const data = await call('set_ready', { lobby_id: lobbyId, ready: false });
+    if (lobby && lobby.id === lobbyId && data.lobby) lobby = data.lobby;
+    renderLobby();
+  }
+
+  async function loadFriends() {
+    const data = await call('list_friends');
+    friends = data.friends || [];
+    updateBell();
+    if (!$('mpPanel').hidden) renderPanel();
+  }
+
+  async function loadRequests(showNew = false) {
+    const data = await call('list_requests');
+    requests = data.requests || [];
+    updateBell();
+    if (showNew) {
+      const newRequest = requests.find((request) => !knownRequestIds.has(request.id));
+      for (const request of requests) knownRequestIds.add(request.id);
+      if (newRequest) showRequestToast(newRequest);
+    } else {
+      for (const request of requests) knownRequestIds.add(request.id);
+    }
+    if (!$('mpPanel').hidden && panelMode === 'notifications') renderPanel();
+  }
+
+  async function loadLobby() {
+    const generation = lobbyRefreshGeneration;
+    const data = await call('get_lobby');
+    if (generation !== lobbyRefreshGeneration) return;
+    const previousId = lobby?.id;
+    const previousOpponentRole = lobby?.host_user_id === userId ? 'guest' : 'host';
+    lobby = data.lobby || null;
+    if (lobby?.id && lobby.id !== previousId) joiningCancelRequested = false;
+    if (lobby?.match_type === 'random' && !matchStarted) {
+      if (matchmakingActive) {
+        matchmakingActive = false;
+        if (matchmakingTimer) clearTimeout(matchmakingTimer);
+        matchmakingTimer = null;
+        renderMatchmakingStatus();
+      }
+      if (!joiningBattleActive) setJoiningBattle(true, 'Found an opponent. Connecting...');
+      startJoiningPoll();
+    }
+    await ensureMatchChannel();
+    renderLobby();
+    if (previousId && !lobby) {
+      if (joiningBattleActive) {
+        setJoiningBattle(false);
+        stopJoiningPoll();
+      }
+      onMatchMessage?.({ type: 'battle-player-left', role: previousOpponentRole, reason: 'The other player left the lobby.' });
+      notify('The lobby has been closed.', 'info');
+    }
+  }
+
+  async function refreshAll(showNew = false) {
+    const results = await Promise.allSettled([loadFriends(), loadRequests(showNew), loadLobby()]);
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed) console.warn('Multiplayer refresh:', failed.reason);
+  }
+
+  async function searchPlayers(query) {
+    const value = String(query || '').trim();
+    if (value.length < 2) {
+      searchResults = [];
+      searchMessage = 'Enter at least 2 letters to search.';
+      renderPanel();
+      return;
+    }
+    searchMessage = 'Searching…';
+    renderPanel();
+    try {
+      const data = await call('search_players', { query: value });
+      searchResults = data.results || [];
+      searchMessage = searchResults.length ? '' : 'No players found with that name.';
+    } catch (error) {
+      searchResults = [];
+      searchMessage = error.message;
+    }
+    renderPanel();
+    const input = $('mpSearchInput');
+    if (input) { input.value = value; input.focus(); }
+  }
+
+  async function respond(requestId, accept) {
+    try {
+      const data = await call('respond_request', { request_id: requestId, accept });
+      if (toastRequestId === requestId) {
+        if (toastTimer) clearTimeout(toastTimer);
+        $('mpToast').hidden = true;
+        toastRequestId = null;
+      }
+      await refreshAll(false);
+      if (data.lobby) {
+        if (lobby?.id !== data.lobby.id) joiningCancelRequested = false;
+        lobby = data.lobby;
+        renderLobby();
+      }
+      notify(accept ? 'Request accepted.' : 'Request denied.', 'success');
+    } catch (error) {
+      notify(error.message, 'error');
+    }
+  }
+
+  async function onClick(event) {
+    const tab = event.target.closest('[data-mp-tab]');
+    if (tab) {
+      panelMode = tab.dataset.mpTab;
+      searchMessage = '';
+      searchResults = [];
+      renderPanel();
+      if (panelMode === 'friends') await loadFriends().catch((error) => notify(error.message, 'error'));
+      return;
+    }
+    const actionEl = event.target.closest('[data-mp-action]');
+    if (!actionEl) return;
+    const action = actionEl.dataset.mpAction;
+    try {
+      if (action === 'close-panel') { $('mpPanel').hidden = true; return; }
+      if (action === 'respond' || action === 'respond-toast') {
+        await respond(actionEl.dataset.id, actionEl.dataset.accept === 'yes');
+        return;
+      }
+      if (action === 'add-friend') {
+        await call('send_friend_request', { target_user_id: actionEl.dataset.id });
+        notify('Friend request sent.', 'success');
+        return;
+      }
+      if (action === 'invite') {
+        const data = await call('send_invite', { target_user_id: actionEl.dataset.id });
+        if (data.lobby?.id && lobby?.id !== data.lobby.id) joiningCancelRequested = false;
+        lobby = data.lobby || null;
+        await ensureMatchChannel();
+        renderLobby();
+        $('mpPanel').hidden = true;
+        notify('Lobby invitation sent.', 'success');
+        return;
+      }
+      if (action === 'cancel-search') {
+        await cancelMatchmaking();
+        return;
+      }
+      if (action === 'ready') {
+        if (!lobby || lobby.host_user_id === userId || lobby.status === 'invited') {
+          throw new Error('Only the Guest can press Ready after joining the squad.');
+        }
+        const lobbyId = lobby.id;
+        const data = await call('set_ready', { lobby_id: lobbyId, ready: !lobby.guest_ready });
+        if (lobby?.id === lobbyId && data.lobby) lobby = data.lobby;
+        renderLobby();
+        return;
+      }
+      if (action === 'leave-lobby') {
+        if (typeof onConfirmLeaveTeam === 'function' &&
+            !(await onConfirmLeaveTeam('return to the hangar'))) return;
+        await leaveLobby();
+        return;
+      }
+      if (action === 'start-match') {
+        if (!lobby || lobby.host_user_id !== userId) {
+          throw new Error('Only the Host can start this battle.');
+        }
+        // The saved lobby mode is authoritative. A stale hangar selector must not
+        // trigger the Leave Team flow when the Guest has already readied the 1 vs 1.
+        const lobbyMode = ['online-1v1-arcade', 'online-1v1-realistic'].includes(lobby.battle_mode)
+          ? lobby.battle_mode : null;
+        const currentSelectedMode = typeof getSelectedBattleMode === 'function'
+          ? getSelectedBattleMode() : 'online-1v1-arcade';
+        const selectedMode = lobby.status === 'ready' && lobby.guest_ready === true && lobbyMode
+          ? lobbyMode : currentSelectedMode;
+        // A team match is specifically Online 1 vs 1. Other selected battle modes
+        // leave the lobby cleanly and start as a normal single-player battle.
+        if (!['online-1v1-arcade', 'online-1v1-realistic'].includes(selectedMode)) {
+          if (typeof onLeaveTeamForBattle === 'function') {
+            await onLeaveTeamForBattle();
+            return;
+          }
+          throw new Error('Choose Online · 1 vs 1 to start a team battle.');
+        }
+        // The small squad To Battle button must offer the same Leave Team
+        // confirmation as the large hangar button if the Guest is not Ready.
+        // Only enter a 1 vs 1 match when both players have explicitly readied.
+        if (lobby.status !== 'ready' || lobby.guest_ready !== true) {
+          if (typeof onLeaveTeamForBattle === 'function') {
+            await onLeaveTeamForBattle();
+            return;
+          }
+          throw new Error('The Guest must press Ready in the squad before the Host can start the 1 vs 1 battle.');
+        }
+        if (matchStarted && document.body.classList.contains('battle')) {
+          notify('The multiplayer battle is already open.', 'info');
+          return;
+        }
+        // A previous attempt may have failed while opening the screen. Never
+        // leave the session flag stuck in "running" after a failed callback.
+        matchStarted = false;
+        const lobbyId = lobby.id;
+        joiningCancelRequested = false;
+        const details = typeof createStartPayload === 'function' ? createStartPayload() : {};
+        const packet = { type: 'start', mode: 'battle', ...details };
+        if (typeof onStartMatch !== 'function') throw new Error('The multiplayer battle screen is not available.');
+        try {
+          // Show the joining card on the Host before the battle scene replaces the hangar.
+          setJoiningBattle(true, 'Guest is ready. Loading the 1 vs 1 battlefield...');
+          await waitForJoiningPanelPaint();
+          if (joiningCancelRequested || !lobby || lobby.id !== lobbyId || matchStarted) {
+            setJoiningBattle(false);
+            return;
+          }
+          // Broadcast first, but do not wait for the acknowledgement before opening locally.
+          const startDelivery = sendMatchMessage(packet);
+          onStartMatch({
+            ...packet,
+            role: 'host',
+            opponentName: lobby.guest_name || 'Guest'
+          });
+          matchStarted = true;
+          setJoiningBattle(false);
+          stopJoiningPoll();
+          renderLobby();
+          void startDelivery.catch((error) => {
+            console.warn('Battle opened, but the start notice was not acknowledged:', error);
+            notify('Battle started on this computer, but the other player may not have received the start notice. Check the connection and try again.', 'error');
+          });
+        } catch (error) {
+          matchStarted = false;
+          setJoiningBattle(false);
+          try { onLeaveMatch?.(); } catch (leaveError) { console.warn('Could not reset multiplayer Battle:', leaveError); }
+          throw error;
+        }
+      }
+    } catch (error) {
+      notify(error.message, 'error');
+    }
+  }
+
+  $('mpPlus').addEventListener('click', () => {
+    if (!$('mpPanel').hidden && panelMode !== 'notifications') {
+      $('mpPanel').hidden = true;
+      return;
+    }
+    panelMode = 'search';
+    searchMessage = '';
+    searchResults = [];
+    renderPanel();
+    $('mpPanel').hidden = false;
+  });
+  $('mpBell').addEventListener('click', () => {
+    if (!$('mpPanel').hidden && panelMode === 'notifications') {
+      $('mpPanel').hidden = true;
+      return;
+    }
+    panelMode = 'notifications';
+    renderPanel();
+    $('mpPanel').hidden = false;
+  });
+  // The document-level capture listener routes Cancel clicks straight here,
+  // even if a parent overlay or hangar handler would otherwise intercept them.
+  const handleJoiningCancel = async (event) => {
+    event?.preventDefault?.();
+    event?.stopPropagation?.();
+    event?.stopImmediatePropagation?.();
+    if (joiningCancelInProgress || joiningCancelButton.disabled) return;
+    joiningCancelInProgress = true;
+    joiningCancelButton.disabled = true;
+    joiningCancelButton.setAttribute('aria-busy', 'true');
+    joiningCancelButton.textContent = 'Cancelling...';
+    const detail = joiningScreen.querySelector('#mpJoiningDetail');
+    if (detail) detail.textContent = 'Removing you from the matchmaking queue...';
+
+    try {
+      if (lobby && lobby.match_type !== 'random' && lobby.status !== 'closed') {
+        const lobbyId = lobby.id;
+        joiningCancelRequested = true;
+        matchmakingGeneration++;
+        lobbyRefreshGeneration++;
+        matchmakingActive = false;
+        if (matchmakingTimer) clearTimeout(matchmakingTimer);
+        matchmakingTimer = null;
+        stopJoiningPoll();
+        renderMatchmakingStatus();
+        await withTimeout(
+          call('leave_lobby', { lobby_id: lobbyId }),
+          10000,
+          'The lobby service did not respond within 10 seconds.'
+        );
+        if (lobby?.id === lobbyId) lobby = null;
+        setJoiningBattle(false);
+        renderLobby();
+        void ensureMatchChannel().catch((error) => console.warn('Could not close the lobby channel:', error));
+        notify('You left the lobby.', 'info');
+        return;
+      }
+
+      // This transaction removes the queue entry and closes a paired random
+      // lobby for both players before the joining dialog is dismissed.
+      const cancelled = await cancelMatchmaking();
+      if (!cancelled && joiningBattleActive && detail) {
+        detail.textContent = 'The server has not confirmed cancellation. Press Cancel to try again.';
+      }
+    } catch (error) {
+      notify('Could not cancel the 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
+      if (detail) {
+        setJoiningBattle(true, 'Could not confirm cancellation. Press Cancel again to retry.');
+      }
+    } finally {
+      joiningCancelInProgress = false;
+      joiningCancelButton.removeAttribute('aria-busy');
+      joiningCancelButton.textContent = 'Cancel';
+      joiningCancelButton.disabled = false;
+    }
+  };
+  const routeJoiningCancel = (event) => {
+    const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const pressedButton = path.includes(joiningCancelButton) ||
+      target?.closest?.('#mpJoiningCancelButton') === joiningCancelButton;
+    if (!pressedButton || joiningScreen.hidden) return;
+    if (event.type === 'pointerdown' && event.button !== 0) return;
+    if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    void handleJoiningCancel(event);
+  };
+  document.addEventListener('pointerdown', routeJoiningCancel, true);
+  document.addEventListener('click', routeJoiningCancel, true);
+  document.addEventListener('keydown', routeJoiningCancel, true);
+
+  root.addEventListener('click', onClick);
+  root.addEventListener('submit', (event) => {
+    if (event.target.id !== 'mpSearchForm') return;
+    event.preventDefault();
+    void searchPlayers($('mpSearchInput')?.value || '');
+  });
+
+  void refreshAll(false);
+  // All clients share this topic so Supabase Presence can show online friends.
+  channel = supabase.channel('social-presence', { config: { presence: { key: String(userId) } } })
+    .on('presence', { event: 'sync' }, syncPresence)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'player_social_requests', filter: 'recipient_user_id=eq.' + userId }, () => { void loadRequests(true).catch((e) => console.warn(e)); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'player_friends' }, () => { void loadFriends().catch((e) => console.warn(e)); })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'player_multiplayer_lobbies' }, () => { void loadLobby().catch((e) => console.warn(e)); })
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        void channel.track({ user_id: String(userId), player_name: String(playerName || 'Player'), online_at: new Date().toISOString() })
+          .then(syncPresence)
+          .catch((error) => console.warn('Could not publish multiplayer presence:', error));
+        void refreshAll(true);
+      }
+    });
+  window.addEventListener('beforeunload', () => {
+    if (channel) void supabase.removeChannel(channel);
+    if (matchChannel) void supabase.removeChannel(matchChannel);
+  });
+
+  async function endMatch() {
+    matchStarted = false;
+    setJoiningBattle(false);
+    stopJoiningPoll();
+    if (lobby?.match_type === 'random') {
+      const lobbyId = lobby.id;
+      const wasReadyGuest = lobby.host_user_id !== userId && lobby.guest_ready === true;
+      if (wasReadyGuest) {
+        try {
+          const data = await withTimeout(
+            call('set_ready', { lobby_id: lobbyId, ready: false }),
+            3500,
+            'The Ready status reset timed out.'
+          );
+          if (lobby?.id === lobbyId && data.lobby) lobby = data.lobby;
+        } catch (error) {
+          console.warn('Could not clear random-match Ready state before exit:', error);
+        }
+      }
+      if (lobby?.id === lobbyId) lobby = null;
+      void call('leave_lobby', { lobby_id: lobbyId })
+        .catch((error) => console.warn('Could not close random 1 vs 1 lobby:', error));
+      void ensureMatchChannel();
+      renderLobby();
+      return;
+    }
+    try {
+      await withTimeout(resetGuestReady(), 3500, 'The Ready status reset timed out.');
+    } catch (error) {
+      console.warn('Could not reset multiplayer Ready state:', error);
+    }
+    renderLobby();
+  }
+
+  return { sendMatchMessage, endMatch, getLobbyState, leaveLobby, startMatchmaking, cancelMatchmaking, setLobbyBattleMode };
+}
