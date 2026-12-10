@@ -2909,6 +2909,18 @@ body.mp-joining-active #mpBattleControls > button {
   touch-action: manipulation;
 }
 
+/* Put the Joining Battle card above the control strip. The transparent backdrop
+   itself does not intercept clicks, so the existing top Ready/To Battle controls
+   remain usable while the Cancel button always receives clicks. */
+#mpJoiningBattle.mp-joining-battle {
+  z-index: 10200 !important;
+  pointer-events: none !important;
+}
+#mpJoiningBattle .mp-joining-card,
+#mpJoiningBattle [data-mp-action="cancel-joining"] {
+  pointer-events: auto !important;
+}
+
 
 
 /* Explicit Guest/You readiness label in the compact 1 vs 1 controls. */
