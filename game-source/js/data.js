@@ -846,7 +846,7 @@ export const VEH = {
       kind: 'tracked', L: 7.35, W: 3.55, H: 1.42, clr: .46,
       rw: 6, wr: .35, sus: 'torsion', spr: 'front', rr: 3, sr: .32,
       engine: 'rear', skirt: 1,
-      tur: { shape: 'm55', z: -.25, w: 2.85, l: 3.85, h: 1.34 },
+      tur: { shape: 'm55', z: -1.0, w: 2.85, l: 3.85, h: 1.34 },
       gun: { len: 4.6, r: .105, brake: 0, mant: 'flat' },
       style: 'm55'
     },
