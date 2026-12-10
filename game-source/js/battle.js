@@ -166,6 +166,8 @@ export class Battle {
     this.remotePlayer = null;
     this.networkStateTimer = 0;
     this.networkSpawnId = 0;
+    this.networkProjectileSequence = 0;
+    this.networkProjectileSyncTimer = 0;
     this.localPlayerOut = false;
     this.networkOpponentOut = false;
     this.networkOpponentLeft = false;
@@ -223,6 +225,8 @@ export class Battle {
     this.playerTeam = this.networkMode && this.networkRole === 'guest' ? 1 : 0;
     this.networkStateTimer = 0;
     this.networkSpawnId = this.networkMode ? (Number(this.networkSpawnId) || 0) + 1 : 0;
+    this.networkProjectileSequence = 0;
+    this.networkProjectileSyncTimer = 0;
     this.networkDamageSeq = 0;
     this.lastNetworkDamageSeq = 0;
     this.lastNetworkDamageSourceSpawnId = null;
@@ -1716,27 +1720,52 @@ export class Battle {
       m.scale.set(size, size, impalaGunRound ? .88 : .7);
     }
     m.position.copy(s.pos); this.scene.add(m);
-    this.shells.push({ ...s, m, vel: s.dir.clone().multiplyScalar(s.v), life: T.guided ? 9 : s.flak ? 3.5 : 4.5, dist: 0 });
-    if (!T.small) { this.fx.burst(s.pos, 0xffc34d, 6, 5, .25); this.fx.puff(s.pos, 0xd8d2c4, 2, 1.2, 1); }
-    sGun(
-      T.guided ? 'missile' : T.rocket ? 'rocket' : s.a.t === 'MG' ? 'mg' : T.small ? 'ac' : 'gun',
-      this.dl(s.pos),
-      s.from === this.pl,
-      {
-        vehicle: s.from && s.from.name,
-        weapon: s.a.t === 'MG' && s.from && s.from.mg ? s.from.mg.name : s.from && s.from.spec && s.from.spec.gun && s.from.spec.gun.name || s.a.n,
-        ammo: s.a.t,
-        power: s.from && s.from.spec && s.from.spec.mass ? Math.sqrt(s.from.spec.mass / 20) : 1
-      }
-    );
+    const shell = { ...s, m, vel: s.dir.clone().multiplyScalar(s.v), life: T.guided ? 9 : s.flak ? 3.5 : 4.5, dist: 0 };
+    this.shells.push(shell);
+    if (!s.networkSilent) {
+      if (!T.small) { this.fx.burst(s.pos, 0xffc34d, 6, 5, .25); this.fx.puff(s.pos, 0xd8d2c4, 2, 1.2, 1); }
+      sGun(
+        T.guided ? 'missile' : T.rocket ? 'rocket' : s.a.t === 'MG' ? 'mg' : T.small ? 'ac' : 'gun',
+        this.dl(s.pos),
+        s.from === this.pl,
+        {
+          vehicle: s.from && s.from.name,
+          weapon: s.a.t === 'MG' && s.from && s.from.mg ? s.from.mg.name : s.from && s.from.spec && s.from.spec.gun && s.from.spec.gun.name || s.a.n,
+          ammo: s.a.t,
+          power: s.from && s.from.spec && s.from.spec.mass ? Math.sqrt(s.from.spec.mass / 20) : 1
+        }
+      );
+    }
+    return shell;
   }
   // distance from the listener (camera) for sound falloff
   dl(p) { return this.cam.position.distanceTo(p); }
   stepShells(dt) {
+    this.networkProjectileSyncTimer = Math.max(0, (this.networkProjectileSyncTimer || 0) - dt);
+    const syncNetworkProjectiles = this.networkMode && this.networkProjectileSyncTimer <= 0;
+    if (syncNetworkProjectiles) this.networkProjectileSyncTimer = .08;
+    const projectileUpdates = [];
     for (const s of this.shells) {
       const T = SHELL[s.a.t];
       const n = Math.max(1, Math.ceil(s.vel.length() * dt / 3)), h = dt / n;
       for (let i = 0; i < n && s.life > 0; i++) {
+        if (s.networkVisualOnly && s.networkProjectileId) {
+          const from = s.m.position.clone();
+          const sync = s.networkSync;
+          if (sync) {
+            sync.elapsed = Math.min(sync.duration, sync.elapsed + h);
+            const blend = sync.duration > 0 ? clamp(sync.elapsed / sync.duration, 0, 1) : 1;
+            s.m.position.lerpVectors(sync.fromPos, sync.toPos, blend);
+            s.vel.lerpVectors(sync.fromVel, sync.toVel, blend);
+            if (blend >= 1) s.networkSync = null;
+          } else {
+            if (T.rocket) s.vel.y -= 9.81 * h * .3;
+            s.m.position.addScaledVector(s.vel, h);
+          }
+          s.dist += from.distanceTo(s.m.position);
+          if (T.rocket || (T.guided && Math.random() < .3)) this.fx.puff(from, 0xc8cbd0, 1.15, .5, .32);
+          continue;
+        }
         if (T.guided) {
           const tg = s.target ? new THREE.Vector3(s.target.x, s.target.y + 1.3, s.target.z) : s.from === this.pl ? this.aimPt.clone() : null;
           if (tg) s.vel.lerp(tg.sub(s.m.position).setLength(T.v), Math.min(1, 2.5 * h));
@@ -1812,12 +1841,28 @@ export class Battle {
         s.m.position.copy(to); s.dist += len;
       }
       s.life -= dt;
+      if (this.networkMode && s.from === this.pl && s.networkProjectileId &&
+        (T.guided || T.rocket) && (syncNetworkProjectiles || s.life <= 0)) {
+        s.networkProjectileUpdateSequence = (Number(s.networkProjectileUpdateSequence) || 0) + 1;
+        projectileUpdates.push({
+          projectileId: s.networkProjectileId,
+          sequence: s.networkProjectileUpdateSequence,
+          ammo: { t: s.a.t, n: String(s.a.n || s.a.t).slice(0, 60), pen: clamp(Number(s.a.pen) || 0, 0, 5000) },
+          pos: s.m.position.toArray(),
+          velocity: s.vel.toArray(),
+          life: Math.max(0, s.life),
+          active: s.life > 0,
+          interval: .08
+        });
+      }
       s.m.lookAt(s.m.position.clone().add(s.vel));
       if (s.life <= 0) this.scene.remove(s.m);
     }
+    if (projectileUpdates.length) this.sendNetworkProjectileStates(projectileUpdates);
     this.shells = this.shells.filter((s) => s.life > 0);
   }
   groundHit(s, p) {
+    if (s?.m && p) s.m.position.copy(p);
     const T = SHELL[s.a.t];
     sGround(this.dl(p), !!T.splash && !T.small, { ammo: s.a.t, source: s.from && s.from.name });
     this.fx.burst(p, 0x6b5a3a, T.splash ? 16 : 6, T.splash ? 9 : 5, .8);
@@ -1845,6 +1890,7 @@ export class Battle {
     }
   }
   impact(s, u, h, dir) {
+    if (s?.m && h?.point) s.m.position.copy(h.point);
     const networkTarget = u.networkPlayer && s.from === this.pl;
     if (networkTarget && Number(u.networkSpawnShield) > 0) {
       this.fx.burst(h.point, 0x9be7ff, 8, 5, .3);
@@ -2026,7 +2072,16 @@ export class Battle {
       if (!SHELL[type] || !shot.pos || !shot.dir) return null;
       const pos = shot.pos.toArray(), dir = shot.dir.toArray();
       if (![...pos, ...dir].every(Number.isFinite)) return null;
+      const trackedProjectile = !!(SHELL[type].guided || SHELL[type].rocket);
+      let projectileId = null;
+      if (trackedProjectile) {
+        this.networkProjectileSequence = (this.networkProjectileSequence || 0) + 1;
+        projectileId = String(this.networkSpawnId) + ':' + this.networkProjectileSequence;
+        shot.networkProjectileId = projectileId;
+        shot.networkProjectileUpdateSequence = 0;
+      }
       return {
+        ...(projectileId ? { projectileId } : {}),
         ammo: { t: type, n: String(shot.a.n || type).slice(0, 60), pen: clamp(Number(shot.a.pen) || 0, 0, 5000) },
         pos, dir, speed: clamp(Number(shot.v) || SHELL[type].v, 1, 3000)
       };
@@ -2035,6 +2090,15 @@ export class Battle {
     void this.sendNetworkPacket({
       type: 'battle-player-shots', role: this.networkRole,
       spawnId: this.networkSpawnId, shots: encoded
+    });
+  }
+  sendNetworkProjectileStates(projectiles) {
+    if (!this.networkMode || !this.pl || !Array.isArray(projectiles) || !projectiles.length) return;
+    void this.sendNetworkPacket({
+      type: 'battle-player-projectile-state',
+      role: this.networkRole,
+      spawnId: this.networkSpawnId,
+      projectiles: projectiles.slice(0, 32)
     });
   }
   setNetworkOpponent(name, displayName = '', spawnId = 0, camo = 0) {
@@ -2083,6 +2147,10 @@ export class Battle {
     if (!this.networkMode || !packet || typeof packet !== 'object') return;
     if (this.networkOnlyPlayers && typeof packet.type === 'string' && packet.type.startsWith('battle-ai-')) return;
     if (packet.type === 'battle-player-shots') { if (packet.role !== this.networkRole) this.receiveNetworkPlayerShots(packet); return; }
+    if (packet.type === 'battle-player-projectile-state') {
+      if (packet.role !== this.networkRole) this.receiveNetworkPlayerProjectileStates(packet);
+      return;
+    }
     if (packet.type === 'battle-ai-state') { if (this.networkRole === 'guest') this.receiveNetworkAIState(packet); return; }
     if (packet.type === 'battle-ai-damage') { if (this.networkRole === 'host' && packet.role !== this.networkRole) this.receiveNetworkAIDamage(packet); return; }
     if (packet.type === 'battle-ai-shot') { if (this.networkRole === 'guest' && packet.role !== this.networkRole) this.receiveNetworkAIShot(packet); return; }
@@ -2479,8 +2547,64 @@ export class Battle {
       const ammo = { ...SHELL[type], t: type, n: String(shot.ammo.n || type).slice(0, 60), pen: clamp(Number(shot.ammo.pen) || 0, 0, 5000) };
       this.addShell({
         pos, dir, v: clamp(shot.speed, 1, 3000), a: ammo,
-        from: remote, networkVisualOnly: true
+        from: remote, networkVisualOnly: true,
+        networkProjectileId: typeof shot.projectileId === 'string' ? shot.projectileId.slice(0, 80) : null,
+        networkProjectileUpdateSequence: 0
       });
+    }
+  }
+  receiveNetworkPlayerProjectileStates(packet) {
+    const remote = this.remotePlayer;
+    if (!remote || Number(packet.spawnId) !== Number(remote.networkSpawnId) ||
+      !Array.isArray(packet.projectiles)) return;
+    const vec = (value) => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite)
+      ? new THREE.Vector3(value[0], value[1], value[2]) : null;
+    for (const state of packet.projectiles.slice(0, 32)) {
+      const id = typeof state?.projectileId === 'string' ? state.projectileId.slice(0, 80) : '';
+      const type = String(state?.ammo?.t || '');
+      const spec = SHELL[type];
+      const pos = vec(state?.pos), velocity = vec(state?.velocity);
+      const sequence = Number(state?.sequence);
+      if (!id || !spec || !(spec.guided || spec.rocket) || !pos || !velocity ||
+        !Number.isInteger(sequence) || sequence < 1) continue;
+      let replica = this.shells.find((shell) =>
+        shell.networkVisualOnly && shell.networkProjectileId === id && shell.from === remote);
+      if (replica && sequence <= (Number(replica.networkProjectileUpdateSequence) || 0)) continue;
+      if (state.active !== true) {
+        if (!replica) continue;
+        replica.m.position.copy(pos);
+        replica.networkProjectileUpdateSequence = sequence;
+        replica.networkSync = null;
+        this.fx.burst(pos, 0xffa45f, 10, 6, .4);
+        this.fx.puff(pos, 0x8b8880, 3, 1.2, .8);
+        replica.life = 0;
+        continue;
+      }
+      if (!replica) {
+        const ammo = {
+          ...spec, t: type,
+          n: String(state.ammo?.n || type).slice(0, 60),
+          pen: clamp(Number(state.ammo?.pen) || 0, 0, 5000)
+        };
+        const speed = velocity.length();
+        if (speed < 1) continue;
+        replica = this.addShell({
+          pos: pos.clone(), dir: velocity.clone().normalize(), v: speed, a: ammo,
+          from: remote, networkVisualOnly: true, networkProjectileId: id,
+          networkProjectileUpdateSequence: sequence, networkSilent: true
+        }, false);
+      }
+      if (!replica) continue;
+      replica.networkSync = {
+        fromPos: replica.m.position.clone(),
+        toPos: pos,
+        fromVel: replica.vel.clone(),
+        toVel: velocity,
+        elapsed: 0,
+        duration: clamp(Number(state.interval) || .08, .04, .2)
+      };
+      replica.networkProjectileUpdateSequence = sequence;
+      if (Number.isFinite(Number(state.life))) replica.life = clamp(Number(state.life), .1, 12);
     }
   }
   receiveNetworkAIShot(packet) {
