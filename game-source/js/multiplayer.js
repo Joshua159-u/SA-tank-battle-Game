@@ -381,7 +381,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     matchmakingTimer = null;
     stopJoiningPoll();
     renderMatchmakingStatus();
-    if (matchmakingRequestPromise) await matchmakingRequestPromise.catch(() => {});
+    // Never wait for the full matchmaking promise here: when a player has
+    // just been found, that promise also waits for the Realtime channel to
+    // subscribe, which can leave the Joining Battle Cancel button stuck.
+    // The server cancellation transaction safely serializes against matching.
 
     try {
       // This backend action now uses one database transaction to remove both
@@ -914,7 +917,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     event.stopPropagation();
     // The abort flag only stops an in-progress start handshake; it must not
     // block a fresh Cancel click after a previous attempt.
-    if (matchStarted || joiningCancelButton.disabled) return;
+    if (joiningCancelButton.disabled) return;
     joiningCancelButton.disabled = true;
     joiningCancelButton.textContent = 'Cancelling...';
     try {
