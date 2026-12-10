@@ -407,7 +407,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       }
 
       if (!silent && (wasActive || closedRandomLobby || cancellation.cancelled)) {
-        notify('Matchmaking cancelled. Both players have been removed from the queue.', 'info');
+        const message = closedRandomLobby
+          ? 'Matchmaking cancelled. Both players have been removed from the queue.'
+          : 'Matchmaking cancelled. You have been removed from the queue.';
+        notify(message, 'info');
       }
       return wasActive || closedRandomLobby || Boolean(cancellation.cancelled);
     } catch (error) {
