@@ -832,15 +832,16 @@ export const VEH = {
   'M55': G({
     nat: 'USA', cat: 'army', col: 2, rank: 1, br: 6.3, type: 'Self-propelled artillery',
     year: 1952, rp: 32000, sl: 68000,
-    desc: 'Large tracked support vehicle with a tall rear fighting compartment and a fixed display barrel. This in-game vehicle can be driven, but it cannot fire.',
-    crew: ['Commander', 'Driver', 'Crewman', 'Crewman'],
+    desc: 'Tracked self-propelled howitzer with a tall enclosed fighting compartment and a long main gun.',
+    crew: ['Commander', 'Gunner', 'Loader', 'Driver'],
     mass: 43,
     engine: { name: 'Diesel powerpack', hp: 520, rpm: 2200 },
     trans: { name: 'Automatic cross-drive', gears: '2F / 1R' },
     fuel: 900,
-    vmax: 42, vrev: 9, trav: 0,
+    vmax: 42, vrev: 9, trav: 16,
     armor: { h: [75, 38, 25, 19, 13], t: [25, 19, 13, 13] },
-    gun: { name: 'Fixed display barrel (non-functional)', reload: 0, dep: [0, 0], ammo: [], fixed: true },
+    // Generic in-game HE ammunition; values are game balance, not real firing data.
+    gun: { name: 'M55 main howitzer', reload: 8.5, dep: [-5, 28], ammo: [{ t: 'HE', n: 'Heavy HE shell', pen: 24, c: 18 }] },
     m: {
       kind: 'tracked', L: 7.35, W: 3.55, H: 1.42, clr: .46,
       rw: 6, wr: .35, sus: 'torsion', spr: 'front', rr: 3, sr: .32,
