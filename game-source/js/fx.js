@@ -2,11 +2,19 @@ import * as THREE from 'three';
 import { hf } from './terrain.js';
 
 const geoP = new THREE.BoxGeometry(.25, .25, .25);
+const geoSmoke = new THREE.SphereGeometry(.5, 8, 6);
 const pm = {};
 const pmat = (c) => pm[c] || (pm[c] = new THREE.MeshBasicMaterial({ color: c, transparent: true }));
 
 export class FX {
-  constructor(scene, ground = hf) { this.scene = scene; this.parts = []; this.debris = []; this.ground = ground; this.smoke = []; }
+  constructor(scene, ground = hf) {
+    this.scene = scene;
+    this.parts = [];
+    this.debris = [];
+    this.ground = ground;
+    this.smoke = [];
+    this.maxSmoke = 96;
+  }
   burst(p, col, n, sp, life = .7, size = 1) {
     for (let i = 0; i < n; i++) {
       const m = new THREE.Mesh(geoP, pmat(col)); m.position.copy(p); m.scale.setScalar(size * (.6 + Math.random() * .8)); this.scene.add(m);
@@ -14,8 +22,17 @@ export class FX {
     }
   }
   puff(p, col, grow = 2.5, life = 2, rise = 2) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(.5, 8, 6), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .55, depthWrite: false }));
-    m.position.copy(p); this.scene.add(m); this.smoke.push({ m, life, max: life, grow, rise });
+    // Bound the number of live smoke meshes during busy multiplayer sessions.
+    while (this.smoke.length >= this.maxSmoke) {
+      const oldest = this.smoke.shift();
+      this.scene.remove(oldest.m);
+      oldest.m.material.dispose();
+    }
+    const material = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .55, depthWrite: false });
+    const m = new THREE.Mesh(geoSmoke, material);
+    m.position.copy(p);
+    this.scene.add(m);
+    this.smoke.push({ m, life, max: life, grow, rise });
   }
   // A wheel that came off: it rolls, bounces down hills, slows and topples over.
   addDebris(d) {
@@ -30,7 +47,17 @@ export class FX {
   step(dt) {
     for (const p of this.parts) { p.v.y -= p.g * dt; p.m.position.addScaledVector(p.v, dt); p.life -= dt; if (p.life <= 0) this.scene.remove(p.m); }
     this.parts = this.parts.filter((p) => p.life > 0);
-    for (const s of this.smoke) { s.life -= dt; const t = 1 - s.life / s.max; s.m.scale.setScalar(1 + t * s.grow); s.m.position.y += s.rise * dt; s.m.material.opacity = .55 * (1 - t); if (s.life <= 0) { this.scene.remove(s.m); s.m.geometry.dispose(); } }
+    for (const s of this.smoke) {
+      s.life -= dt;
+      const t = 1 - s.life / s.max;
+      s.m.scale.setScalar(1 + t * s.grow);
+      s.m.position.y += s.rise * dt;
+      s.m.material.opacity = .55 * (1 - t);
+      if (s.life <= 0) {
+        this.scene.remove(s.m);
+        s.m.material.dispose();
+      }
+    }
     this.smoke = this.smoke.filter((s) => s.life > 0);
     this.debris = this.debris.filter((d) => {
       const m = d.m, r = d.r;
@@ -62,5 +89,14 @@ export class FX {
       return true;
     });
   }
-  clear() { [...this.parts, ...this.smoke, ...this.debris].forEach((p) => this.scene.remove(p.m)); this.parts = []; this.smoke = []; this.debris = []; }
+  clear() {
+    [...this.parts, ...this.debris].forEach((p) => this.scene.remove(p.m));
+    for (const s of this.smoke) {
+      this.scene.remove(s.m);
+      s.m.material.dispose();
+    }
+    this.parts = [];
+    this.smoke = [];
+    this.debris = [];
+  }
 }

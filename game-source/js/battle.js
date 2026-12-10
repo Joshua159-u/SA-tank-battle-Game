@@ -168,6 +168,9 @@ export class Battle {
     this.networkSpawnId = 0;
     this.networkProjectileSequence = 0;
     this.networkProjectileSyncTimer = 0;
+    this.networkProjectileSendGeneration = 0;
+    this.networkProjectileSendBusy = false;
+    this.pendingNetworkProjectilePacket = null;
     this.localPlayerOut = false;
     this.networkOpponentOut = false;
     this.networkOpponentLeft = false;
@@ -227,6 +230,9 @@ export class Battle {
     this.networkSpawnId = this.networkMode ? (Number(this.networkSpawnId) || 0) + 1 : 0;
     this.networkProjectileSequence = 0;
     this.networkProjectileSyncTimer = 0;
+    this.networkProjectileSendGeneration = (Number(this.networkProjectileSendGeneration) || 0) + 1;
+    this.networkProjectileSendBusy = false;
+    this.pendingNetworkProjectilePacket = null;
     this.networkDamageSeq = 0;
     this.lastNetworkDamageSeq = 0;
     this.lastNetworkDamageSourceSpawnId = null;
@@ -1749,6 +1755,16 @@ export class Battle {
       const T = SHELL[s.a.t];
       const n = Math.max(1, Math.ceil(s.vel.length() * dt / 3)), h = dt / n;
       for (let i = 0; i < n && s.life > 0; i++) {
+        // Smoke trails are visual only; emit them at a controlled interval
+        // instead of allocating a new mesh on every physics substep.
+        if (T.rocket || T.guided) {
+          s.smokeTimer = Math.max(0, (Number(s.smokeTimer) || 0) - h);
+          if (s.smokeTimer <= 0) {
+            if (T.rocket) this.fx.puff(s.m.position, 0xc8cbd0, 1.15, .5, .32);
+            else this.fx.puff(s.m.position, 0xcfcfcf, 1.5, .8, .3);
+            s.smokeTimer = T.rocket ? .12 : .16;
+          }
+        }
         if (s.networkVisualOnly && s.networkProjectileId) {
           const from = s.m.position.clone();
           const sync = s.networkSync;
@@ -1763,13 +1779,11 @@ export class Battle {
             s.m.position.addScaledVector(s.vel, h);
           }
           s.dist += from.distanceTo(s.m.position);
-          if (T.rocket || (T.guided && Math.random() < .3)) this.fx.puff(from, 0xc8cbd0, 1.15, .5, .32);
           continue;
         }
         if (T.guided) {
           const tg = s.target ? new THREE.Vector3(s.target.x, s.target.y + 1.3, s.target.z) : s.from === this.pl ? this.aimPt.clone() : null;
           if (tg) s.vel.lerp(tg.sub(s.m.position).setLength(T.v), Math.min(1, 2.5 * h));
-          if (Math.random() < .3) this.fx.puff(s.m.position, 0xcfcfcf, 1.5, .8, .3);
         } else s.vel.y -= 9.81 * h * (T.rocket ? .3 : 1);
         const from = s.m.position.clone(), step = s.vel.clone().multiplyScalar(h), len = step.length(), dir = step.clone().normalize();
         let best = null;
@@ -1783,7 +1797,6 @@ export class Battle {
           }
         }
         const to = from.clone().add(step);
-        if (T.rocket) this.fx.puff(from, 0xc8cbd0, 1.15, .5, .32);
         if (s.networkVisualOnly) {
           s.m.position.copy(to); s.dist += len;
           continue;
@@ -2094,12 +2107,36 @@ export class Battle {
   }
   sendNetworkProjectileStates(projectiles) {
     if (!this.networkMode || !this.pl || !Array.isArray(projectiles) || !projectiles.length) return;
-    void this.sendNetworkPacket({
+    // Keep at most one update in flight. While it is being acknowledged, replace
+    // the queued snapshot with the newest positions instead of building a backlog.
+    this.pendingNetworkProjectilePacket = {
       type: 'battle-player-projectile-state',
       role: this.networkRole,
       spawnId: this.networkSpawnId,
       projectiles: projectiles.slice(0, 32)
-    });
+    };
+    if (this.networkProjectileSendBusy) return;
+    this.networkProjectileSendBusy = true;
+    const generation = this.networkProjectileSendGeneration;
+    const flush = async () => {
+      try {
+        while (this.networkMode && generation === this.networkProjectileSendGeneration &&
+          this.pendingNetworkProjectilePacket) {
+          const packet = this.pendingNetworkProjectilePacket;
+          this.pendingNetworkProjectilePacket = null;
+          await this.sendNetworkPacket(packet);
+        }
+      } finally {
+        // An old battle's pending send must not alter a newer battle's queue.
+        if (generation !== this.networkProjectileSendGeneration) return;
+        this.networkProjectileSendBusy = false;
+        if (this.networkMode && this.pendingNetworkProjectilePacket) {
+          const latest = this.pendingNetworkProjectilePacket;
+          this.sendNetworkProjectileStates(latest.projectiles);
+        }
+      }
+    };
+    void flush();
   }
   setNetworkOpponent(name, displayName = '', spawnId = 0, camo = 0) {
     if (!this.networkMode || !VEH[name]) return;
