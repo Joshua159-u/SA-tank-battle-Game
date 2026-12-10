@@ -3043,3 +3043,52 @@ body.mp-joining-active #mpRoot {
   color: #fde68a;
   font-weight: 700;
 }
+
+
+/* Final independent Joining Battle control: the card receives pointer input
+   without relying on event bubbling through #mpRoot or the hangar. */
+html body #mpJoiningBattle.mp-joining-battle {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  display: grid !important;
+  place-items: center !important;
+  isolation: isolate !important;
+  pointer-events: none !important;
+}
+html body #mpJoiningBattle.mp-joining-battle[hidden] {
+  display: none !important;
+}
+html body #mpJoiningBattle .mp-joining-card {
+  position: relative !important;
+  z-index: 1 !important;
+  pointer-events: auto !important;
+}
+.mp-joining-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+html body #mpJoiningCancelButton {
+  position: relative !important;
+  z-index: 2 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 132px !important;
+  min-height: 44px !important;
+  margin-top: 2px;
+  pointer-events: auto !important;
+  touch-action: manipulation !important;
+  cursor: pointer !important;
+  user-select: none !important;
+}
+html body #mpJoiningCancelButton:disabled {
+  cursor: wait !important;
+  opacity: .72 !important;
+}
+body.mp-joining-active #mpRoot,
+body.mp-joining-active #mpBattleControls {
+  z-index: 100 !important;
+}
