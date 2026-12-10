@@ -102,8 +102,9 @@ export class Unit {
     return points;
   }
 
-  // Height of the actual visible surface. The runway mesh is drawn 0.1 m
-  // above the terrain height field, so the wheels must use that same surface.
+  // Height of the actual visible runway surface. The runway mesh is drawn 0.1 m
+  // above the terrain height field, so the wheels rest on the visible surface.
+  // This applies to parking, taxi, touchdown and take-off.
   groundHeightAt(x, z) {
     return hf(x, z) + (onRunway(x, z, -7) ? .125 : 0);
   }
