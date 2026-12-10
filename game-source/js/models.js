@@ -1948,6 +1948,9 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
   const pen = v.view === 'pen';
   const hangarStyle = v.xrayStyle === 'hangar';
   const flashOn = Math.floor(now / 120) % 2 === 0;
+  const switchingRoles = v.crewSwitchingRoles instanceof Set
+    ? v.crewSwitchingRoles
+    : new Set(Array.isArray(v.crewSwitchingRoles) ? v.crewSwitchingRoles : []);
   for (const md of v.modules) {
     const f = md.max > 0 ? md.hp / md.max : 0;
     const hit = hits && hits.has(md.id);
@@ -1993,5 +1996,37 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
       : destroyed && !flashing;
     setModuleOutline(md, xray && outlineVisible, false, destroyed);
 
+    const switching = md.kind === 'crew' && destroyed && switchingRoles.has(md.role);
+    if (md.kind === 'crew' && xray && switching) {
+      if (!md.switchRing) {
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: 0xffb020, transparent: true, opacity: .98,
+          depthTest: false, depthWrite: false
+        });
+        md.switchRing = new THREE.Mesh(new THREE.TorusGeometry(.19, .025, 6, 24), ringMat);
+        md.switchRing.rotation.x = Math.PI / 2;
+        md.switchRing.raycast = () => {};
+        md.switchRing.renderOrder = 12;
+        md.switchRing.position.set(0, Math.max(.16, md.size[1] * .62), 0);
+        const markerMat = new THREE.MeshBasicMaterial({
+          color: 0xfff2c2, depthTest: false, depthWrite: false
+        });
+        md.switchRingMarker = new THREE.Mesh(new THREE.SphereGeometry(.045, 8, 6), markerMat);
+        md.switchRingMarker.position.set(.19, 0, 0);
+        md.switchRingMarker.raycast = () => {};
+        md.switchRingMarker.renderOrder = 13;
+        md.switchRing.add(md.switchRingMarker);
+        md.vis.add(md.switchRing);
+      }
+      md.switchRing.material.color.setHex(0xffb020);
+      md.switchRing.visible = true;
+      const hasSimulationClock = Number.isFinite(switchTime) && Number.isFinite(Number(md.crewSwitchStartedAt));
+      const switchElapsed = Math.min(10000, Math.max(0, hasSimulationClock
+        ? (switchTime - Number(md.crewSwitchStartedAt)) * 1000
+        : now - (Number(md.crewSwitchStartedAtReal) || now)));
+      md.switchRing.rotation.y = switchElapsed * (Math.PI * 2 / 10000);
+    } else if (md.switchRing) {
+      md.switchRing.visible = false;
+    }
   }
 }

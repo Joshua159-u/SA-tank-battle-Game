@@ -58,6 +58,18 @@ export function drawDamage(ctx, unit, flash) {
       ctx.strokeStyle = knockedOut ? '#ffd22e' : '#0b1220';
       ctx.lineWidth = knockedOut ? 2.5 : 1.5;
       ctx.stroke();
+      const switching = knockedOut && typeof unit.isCrewSwitching === 'function' && unit.isCrewSwitching(m.role);
+      if (switching) {
+        const startedAt = Number(unit.deadT?.[m.role]);
+        const elapsed = Number.isFinite(startedAt)
+          ? Math.max(0, Math.min(10, unit.time - startedAt))
+          : 0;
+        ctx.beginPath();
+        ctx.strokeStyle = '#ffd22e';
+        ctx.lineWidth = 2.5;
+        ctx.arc(x, y, radius + 8.5, -Math.PI / 2, -Math.PI / 2 + elapsed / 10 * Math.PI * 2);
+        ctx.stroke();
+      }
       continue;
     }
     if (m.kind === 'barrel' && m.size[2] > .1) {

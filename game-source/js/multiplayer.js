@@ -261,12 +261,15 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
             return;
           }
           if (typeof onStartMatch !== 'function') throw new Error('The multiplayer battle screen is not available.');
+          await withTimeout(updateBattlePresence(true, lobbyId), 6000,
+            'Could not confirm that your teammate is in the battle.');
           onStartMatch({
             ...payload,
             role: isHost ? 'host' : 'guest',
             opponentName: isHost ? lobby.guest_name : lobby.host_name
           });
           matchStarted = true;
+          startBattlePresenceHeartbeat(lobbyId);
           setJoiningBattle(false);
           stopJoiningPoll();
           renderLobby();
@@ -280,6 +283,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       }
       if (payload.type === 'battle-end' || payload.type === 'end') {
         matchStarted = false;
+        void stopBattlePresenceHeartbeat(lobbyId);
         void resetGuestReady().catch((error) => console.warn('Could not reset multiplayer Ready state:', error));
         renderLobby();
       }
@@ -499,7 +503,25 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     return true;
   }
 
+  function renderInvitationStatus() {
+    const status = document.getElementById('mpInvitationStatus');
+    if (!status) return;
+    const outgoing = Boolean(lobby && lobby.status === 'invited' && lobby.host_user_id === userId);
+    const incoming = requests.some((request) => request.request_type === 'invite');
+    if (outgoing) {
+      status.textContent = 'INVITATION SENT · WAITING FOR ACCEPTANCE';
+      status.hidden = false;
+    } else if (incoming) {
+      status.textContent = 'NEW TEAM INVITATION · OPEN NOTIFICATIONS';
+      status.hidden = false;
+    } else {
+      status.textContent = '';
+      status.hidden = true;
+    }
+  }
+
   function renderLobby() {
+    renderInvitationStatus();
     const profileDock = $('mpProfileDock');
     const battleControls = $('mpBattleControls');
 
@@ -520,6 +542,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const waitingForAccept = lobby.status === 'invited' && isHost;
     const invitePending = lobby.status === 'invited';
     const isStarting = lobby.status === 'starting';
+    const teammateInBattle = lobby.host_user_id === userId
+      ? lobby.guest_in_battle === true && Date.now() - new Date(lobby.updated_at).getTime() < 18000
+      : lobby.host_in_battle === true && Date.now() - new Date(lobby.updated_at).getTime() < 18000;
     const guestReady = lobby.guest_ready === true;
     const hostName = lobby.host_name || 'Host';
     const guestName = lobby.guest_name || 'Waiting for player';
@@ -538,15 +563,17 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
 
         const guestStateClass = guestReady ? 'is-ready' : 'is-not-ready';
         const guestStateText = guestReady ? 'Ready' : 'Not ready';
-        const actionDisabled = (!matchChannelReady || matchStarted || isStarting || (isHost && !guestReady)) ? 'disabled' : '';
+        const actionDisabled = (!matchChannelReady || matchStarted || isStarting || teammateInBattle || (isHost && !guestReady)) ? 'disabled' : '';
         const compactAction = isHost
           ? `<button type="button" class="mp-to-battle" data-mp-action="start-match" ${actionDisabled}>To Battle</button>`
           : `<button type="button" class="mp-ready-btn ${guestStateClass}" data-mp-action="ready" ${actionDisabled}>
               <span>${guestStateText}</span>
             </button>`;
-        const caption = isHost
-          ? (guestReady ? 'FOUND BATTLE · GUEST READY' : 'FOUND BATTLE · WAITING FOR GUEST')
-          : 'FOUND BATTLE · CONFIRM READY';
+        const caption = teammateInBattle
+          ? 'TEAMMATE ALREADY IN BATTLE'
+          : isHost
+            ? (guestReady ? 'FOUND BATTLE · GUEST READY' : 'FOUND BATTLE · WAITING FOR GUEST')
+            : 'FOUND BATTLE · CONFIRM READY';
 
         battleControls.innerHTML = `
           ${compactAction}
@@ -612,13 +639,15 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       : ('mp-ready-btn ' + (guestReady ? 'is-ready' : 'is-not-ready'));
     const actionMarkup = actionLabel;
     const actionDisabled = randomMatch
-      ? (!matchChannelReady || matchStarted || isStarting)
+      ? (!matchChannelReady || matchStarted || isStarting || teammateInBattle)
       : (isHost && invitePending)
-        ? (matchStarted || isStarting)
-        : (!matchChannelReady || matchStarted || (isHost ? isStarting : (invitePending || isStarting)));
-    const caption = !matchChannelReady
-      ? 'CONNECTING TO MULTIPLAYER'
-      : matchStarted
+        ? (matchStarted || isStarting || teammateInBattle)
+        : (!matchChannelReady || matchStarted || teammateInBattle || (isHost ? isStarting : (invitePending || isStarting)));
+    const caption = teammateInBattle
+      ? 'TEAMMATE ALREADY IN BATTLE'
+      : !matchChannelReady
+        ? 'CONNECTING TO MULTIPLAYER'
+        : matchStarted
         ? '1 VS 1 ACTIVE · HOST VS GUEST'
         : randomMatch
           ? (isHost
@@ -661,8 +690,37 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       invitePending: lobby.status === 'invited',
       guestReady: lobby.guest_ready === true,
       waitingForFriend: lobby.status === 'invited' || lobby.guest_ready !== true,
+      teammateInBattle: lobby.host_user_id === userId
+        ? lobby.guest_in_battle === true && Date.now() - new Date(lobby.updated_at).getTime() < 18000
+        : lobby.host_in_battle === true && Date.now() - new Date(lobby.updated_at).getTime() < 18000,
       matchType: lobby.match_type || 'friend'
     };
+  }
+
+  async function updateBattlePresence(inBattle, lobbyId = lobby?.id) {
+    if (!lobbyId) return false;
+    await call('set_battle_presence', { lobby_id: lobbyId, in_battle: Boolean(inBattle) });
+    return true;
+  }
+
+  let battlePresenceTimer = null;
+  function startBattlePresenceHeartbeat(lobbyId) {
+    if (battlePresenceTimer) clearInterval(battlePresenceTimer);
+    battlePresenceTimer = setInterval(() => {
+      if (!matchStarted || !lobby || lobby.id !== lobbyId) {
+        clearInterval(battlePresenceTimer);
+        battlePresenceTimer = null;
+        return;
+      }
+      void updateBattlePresence(true, lobbyId).catch((error) =>
+        console.warn('Could not refresh shared battle status:', error));
+    }, 7000);
+  }
+  async function stopBattlePresenceHeartbeat(lobbyId = lobby?.id) {
+    if (battlePresenceTimer) clearInterval(battlePresenceTimer);
+    battlePresenceTimer = null;
+    if (lobbyId) await updateBattlePresence(false, lobbyId).catch((error) =>
+      console.warn('Could not clear shared battle status:', error));
   }
 
   async function setLobbyBattleMode(battleMode) {
@@ -679,6 +737,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
 
   async function leaveLobby() {
     if (!lobby || lobby.status === 'closed') return false;
+    await stopBattlePresenceHeartbeat(lobby.id);
     joiningCancelRequested = true;
     matchmakingGeneration++;
     lobbyRefreshGeneration++;
@@ -718,6 +777,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const data = await call('list_requests');
     requests = data.requests || [];
     updateBell();
+    renderInvitationStatus();
     if (showNew) {
       const newRequest = requests.find((request) => !knownRequestIds.has(request.id));
       for (const request of requests) knownRequestIds.add(request.id);
@@ -919,6 +979,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
             setJoiningBattle(false);
             return;
           }
+          await withTimeout(updateBattlePresence(true, lobbyId), 6000,
+            'Could not confirm that your teammate is in the battle.');
           // Broadcast first, but do not wait for the acknowledgement before opening locally.
           const startDelivery = sendMatchMessage(packet);
           onStartMatch({
@@ -927,6 +989,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
             opponentName: lobby.guest_name || 'Guest'
           });
           matchStarted = true;
+          startBattlePresenceHeartbeat(lobbyId);
           setJoiningBattle(false);
           stopJoiningPoll();
           renderLobby();
@@ -936,6 +999,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
           });
         } catch (error) {
           matchStarted = false;
+          await stopBattlePresenceHeartbeat(lobbyId);
           setJoiningBattle(false);
           try { onLeaveMatch?.(); } catch (leaveError) { console.warn('Could not reset multiplayer Battle:', leaveError); }
           throw error;
@@ -983,6 +1047,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     try {
       if (lobby && lobby.match_type !== 'random' && lobby.status !== 'closed') {
         const lobbyId = lobby.id;
+        await stopBattlePresenceHeartbeat(lobbyId);
         joiningCancelRequested = true;
         matchmakingGeneration++;
         lobbyRefreshGeneration++;
@@ -1006,6 +1071,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
 
       // This transaction removes the queue entry and closes a paired random
       // lobby for both players before the joining dialog is dismissed.
+      await stopBattlePresenceHeartbeat(lobby?.id);
       const cancelled = await cancelMatchmaking();
       if (!cancelled && joiningBattleActive && detail) {
         detail.textContent = 'The server has not confirmed cancellation. Press Cancel to try again.';
@@ -1022,26 +1088,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       joiningCancelButton.disabled = false;
     }
   };
-  const routeJoiningCancel = (event) => {
-    const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
-    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
-    const pressedButton = path.includes(joiningCancelButton) ||
-      target?.closest?.('#mpJoiningCancelButton') === joiningCancelButton;
-    if (!pressedButton || joiningScreen.hidden) return;
-    if (event.type === 'pointerdown' && event.button !== 0) return;
-    if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation();
-    void handleJoiningCancel(event);
-  };
-  // The button owns a direct click listener as a fallback to the document
-  // capture listener. The in-progress guard prevents duplicate cancellation.
+  // Native button, one click path; Enter and Space trigger click automatically.
   joiningCancelButton.addEventListener('click', (event) => {
     if (!joiningScreen.hidden) void handleJoiningCancel(event);
   });
-  document.addEventListener('pointerdown', routeJoiningCancel, true);
-  document.addEventListener('keydown', routeJoiningCancel, true);
 
   root.addEventListener('click', onClick);
   root.addEventListener('submit', (event) => {
@@ -1071,6 +1121,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
   });
 
   async function endMatch() {
+    await stopBattlePresenceHeartbeat(lobby?.id);
     matchStarted = false;
     setJoiningBattle(false);
     stopJoiningPoll();
@@ -1104,5 +1155,5 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     renderLobby();
   }
 
-  return { sendMatchMessage, endMatch, getLobbyState, leaveLobby, startMatchmaking, cancelMatchmaking, setLobbyBattleMode };
+  return { sendMatchMessage, endMatch, getLobbyState, leaveLobby, startMatchmaking, cancelMatchmaking, setLobbyBattleMode, setBattlePresence: updateBattlePresence };
 }

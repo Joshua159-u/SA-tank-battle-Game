@@ -19,8 +19,6 @@ export function solvePitch(dd, dh, v, hi) {
   return Math.atan((v2 + (hi ? s : -s)) / (g * dd));
 }
 
-// Current synced build: crew role changes keep their original visual seats.
-// M55 casemate dimensions are defined in data.js; no aircraft flight tuning here.
 export class Unit {
   constructor(name, scene, o = {}) {
     this.name = name; this.isPlayer = o.player === true; this.spec = VEH[name]; this.scene = scene;
@@ -614,15 +612,16 @@ export class Unit {
       const cgAtContact = this.worldCgOffset();
       const gearX = this.x - cgAtContact.x, gearZ = this.z - cgAtContact.z;
       const gearGround = this.groundHeightAt(gearX, gearZ);
-      const gearRunway = onRunway(gearX, gearZ, 15);
+      const gearRunway = onRunway(gearX, gearZ, 22);
       if (this.y <= gearGround + cgAtContact.y + .55) {
         const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q);
         const lUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q);
         const actualLandingSpeed = Math.hypot(this.vel.x, this.vel.z);
-        const landingSpeedLimit = gearRunway ? stall * 2.15 : stall * 1.0;
-        const descentLimit = gearRunway ? -10 : -7.5;
+        // Forgiving runway contact: small approach-speed or attitude errors no longer destroy the aircraft.
+        const landingSpeedLimit = gearRunway ? stall * 2.8 : stall * 1.15;
+        const descentLimit = gearRunway ? -16 : -9;
         if (this.alive && this.gearDown && this.vel.y > descentLimit &&
-            nose.y > -.38 && lUp.y > .42 && actualLandingSpeed < landingSpeedLimit) {
+            nose.y > -.58 && lUp.y > .18 && actualLandingSpeed < landingSpeedLimit) {
           this.landed = true;
           this.y = gearGround + cgAtContact.y + .025;
           this.spd = actualLandingSpeed;

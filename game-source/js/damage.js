@@ -6,6 +6,16 @@ const RC = new THREE.Raycaster();
 const Q = new THREE.Quaternion(), V = new THREE.Vector3();
 const OUTER = /skirt|add-on|Add-on|launcher box/;
 
+// Per-round blast tuning is game balance only; armour penetration remains ammo.pen.
+function shellStats(ammo) {
+  const base = SHELL[ammo?.t] || SHELL.HE;
+  return {
+    ...base,
+    ...(Number.isFinite(Number(ammo?.blastRadius)) ? { splash: Number(ammo.blastRadius) / .6 } : {}),
+    ...(Number.isFinite(Number(ammo?.blastDamage)) ? { dmg: Number(ammo.blastDamage) } : {})
+  };
+}
+
 // Small game-only matchup adjustment for close Battle Ratings.
 function matchupPenetration(unit, ammo, shooter) {
   const T = SHELL[ammo && ammo.t];
@@ -40,7 +50,7 @@ function plateInfo(unit, x, dir) {
 // Resolve a hit. The shell travels through every plate on its line (tracks, skirts, add-on armor, then the hull),
 // and after it gets inside, the main shell and its spall are traced through the internal modules.
 export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
-  const T = SHELL[ammo.t];
+  const T = shellStats(ammo);
   const gamePen = (Number(ammo.pen) || 0) * matchupPenetration(unit, ammo, shooter);
   unit.v.root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(unit.v.root.matrixWorld).invert();
@@ -150,7 +160,7 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
 
 // HE landing near a vehicle: only the outside parts (tracks, wheels, barrel) can be hurt.
 export function blast(unit, p, ammo) {
-  const T = SHELL[ammo.t]; if (!T.splash) return null;
+  const T = shellStats(ammo); if (!T.splash) return null;
   unit.v.root.updateMatrixWorld(true);
   const origin = toLocal(unit, p);
   const centre = unit.v.root.getWorldPosition(new THREE.Vector3());
@@ -211,7 +221,7 @@ function cone(dir, half) {
 
 // Hangar protection analysis: what a given shell would meet here, without changing anything.
 export function predict(unit, h, dir, ammo, shooter = null) {
-  const T = SHELL[ammo.t];
+  const T = shellStats(ammo);
   const gamePen = (Number(ammo.pen) || 0) * matchupPenetration(unit, ammo, shooter);
   RC.set(h.point.clone().addScaledVector(dir, -.03), dir); RC.near = 0; RC.far = 8;
   const list = RC.intersectObjects(unit.v.armor, false); if (!list.length) list.push(h);

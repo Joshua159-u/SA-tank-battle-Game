@@ -688,7 +688,8 @@ function renderTop() {
   const N = S.N; $('rpTop').textContent = fmt(N.free || 0);
   const p = S.preset;
   renderBattleSelectors();
-  $('toBattle').disabled = !p.slots.some(Boolean) || selectedBattleDomain === 'naval';
+  const teamState = multiplayer.getLobbyState();
+  $('toBattle').disabled = !p.slots.some(Boolean) || selectedBattleDomain === 'naval' || !!teamState?.teammateInBattle;
   $('nats').innerHTML = NATIONS.map((n) => '<button data-n="' + n.id + '" class="' + (n.id === S.nat ? 'on' : '') + '">' + nationFlagImage(n) + ' ' + n.name + '</button>').join('');
 }
 $('modePicker').onclick = () => {
@@ -1134,6 +1135,10 @@ async function leaveTeamAndStartBattle() {
 
 $('toBattle').onclick = async () => {
   const lobbyState = multiplayer.getLobbyState();
+  if (lobbyState?.teammateInBattle) {
+    flash({ title: 'Team member already in battle', text: 'Wait until your teammate returns to the Hangar before starting another battle.' });
+    return;
+  }
   const waitingForInvitation = Boolean(lobbyState && (lobbyState.invitePending || lobbyState.status === 'invited'));
   if (waitingForInvitation) {
     // Let the Host play locally while the other computer decides whether to accept.

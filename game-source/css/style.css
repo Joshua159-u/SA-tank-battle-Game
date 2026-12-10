@@ -3195,7 +3195,7 @@ body.hangar #mpBattleControls > .mp-battle-caption {
   overflow-wrap: anywhere !important;
 }
 body.hangar.mp-lobby-active #battleWrap {
-  top: 74px !important;
+  top: 54px !important;
 }
 
 /* FINAL: the Joining Battle dialog and its Cancel control own pointer input. */
@@ -3234,4 +3234,21 @@ html body.mp-joining-active #mpJoiningBattle #mpJoiningCancelButton {
   pointer-events: auto !important;
   touch-action: manipulation !important;
   cursor: pointer !important;
+}
+
+
+/* Fixed battle status HUD and persistent invitation text below To Battle. */
+body.battle #bleft { position: fixed !important; left: 12px !important; top: 12px !important; width: 300px !important; transform: none !important; }
+#mpInvitationStatus {
+  width: 250px; max-width: min(250px, calc(100vw - 24px)); box-sizing: border-box;
+  padding: 4px 7px; color: #ffe3a0; background: rgba(20, 27, 32, .94);
+  border: 1px solid rgba(231,176,74,.55); font-size: 9px; line-height: 1.25;
+  font-weight: 800; letter-spacing: .04em; text-align: center; overflow-wrap: anywhere;
+}
+#mpInvitationStatus[hidden] { display: none !important; }
+body.battle #mpInvitationStatus, body.deploy #mpInvitationStatus { display: none !important; }
+body.hangar.mp-lobby-active #battleWrap #toBattle { display: none !important; }
+body.hangar.mp-lobby-active #mpBattleControls { display: flex !important; }
+html body.mp-joining-active #mpJoiningBattle #mpJoiningCancelButton {
+  pointer-events: auto !important; touch-action: manipulation !important; cursor: pointer !important;
 }
