@@ -941,7 +941,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
-    if (cancelJoiningButton.disabled) return;
+    if (matchStarted || cancelJoiningButton.disabled) return;
     cancelJoiningButton.disabled = true;
     cancelJoiningButton.textContent = 'Cancelling...';
     const detail = joiningScreen.querySelector('#mpJoiningDetail');
