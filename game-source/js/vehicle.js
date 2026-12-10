@@ -594,7 +594,7 @@ export class Unit {
 
   // ── weapons ──
   aim(pt, dt, hiOverride, aimDirection = null) {
-    if (!this.alive || this.air === 'plane') return;
+    if (!this.alive || this.air === 'plane' || this.spec.gun?.fixed) return;
     const S = this.spec, G = S.gun;
     this.g.updateMatrixWorld(true);
     const turretOrigin = this.v.tu.getWorldPosition(new THREE.Vector3());
