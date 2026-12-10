@@ -38,11 +38,20 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       <div class="mp-joining-kicker">ONLINE · 1 VS 1</div>
       <div class="mp-joining-spinner" aria-hidden="true"></div>
       <h2 id="mpJoiningTitle">JOINING BATTLE</h2>
-      <p id="mpJoiningDetail">Connecting to your opponent and preparing the battlefield.</p>
-      <button type="button" data-mp-action="cancel-joining">Cancel</button>
+      <p id="mpJoiningDetail" aria-live="polite">Connecting to your opponent and preparing the battlefield.</p>
+      <div class="mp-joining-actions"></div>
     </div>`;
+  // Create a fresh native Cancel button instead of reusing a generated button
+  // that has previously shared event paths with the hangar and overlay.
+  const joiningCancelButton = document.createElement('button');
+  joiningCancelButton.type = 'button';
+  joiningCancelButton.id = 'mpJoiningCancelButton';
+  joiningCancelButton.className = 'mp-joining-cancel';
+  joiningCancelButton.textContent = 'Cancel';
+  joiningCancelButton.setAttribute('aria-label', 'Cancel joining the 1 vs 1 battle');
+  joiningCancelButton.setAttribute('data-mp-action', 'cancel-joining');
+  joiningScreen.querySelector('.mp-joining-actions').append(joiningCancelButton);
   document.body.append(joiningScreen);
-  const joiningCancelButton = joiningScreen.querySelector('[data-mp-action="cancel-joining"]');
   let joiningCancelInProgress = false;
 
   const $ = (id) => root.querySelector('#' + id);
@@ -954,19 +963,20 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     renderPanel();
     $('mpPanel').hidden = false;
   });
-  // The Cancel control owns its handler directly. It does not depend on
-  // bubbling through the hangar, #mpRoot, or another full-screen overlay.
-  joiningCancelButton?.addEventListener('click', async (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation();
+  // Both pointer and keyboard activation are handled on this standalone
+  // button. Pointer-down starts the action immediately; the click handler is
+  // the keyboard/accessibility fallback. A single guard prevents duplicates.
+  const handleJoiningCancel = async (event) => {
+    event?.preventDefault?.();
+    event?.stopPropagation?.();
+    event?.stopImmediatePropagation?.();
     if (joiningCancelInProgress || joiningCancelButton.disabled) return;
     joiningCancelInProgress = true;
     joiningCancelButton.disabled = true;
     joiningCancelButton.setAttribute('aria-busy', 'true');
     joiningCancelButton.textContent = 'Cancelling...';
     const detail = joiningScreen.querySelector('#mpJoiningDetail');
-    if (detail) detail.textContent = 'Cancelling matchmaking and leaving the queue...';
+    if (detail) detail.textContent = 'Removing you from the matchmaking queue...';
 
     try {
       if (lobby && lobby.match_type !== 'random' && lobby.status !== 'closed') {
@@ -979,35 +989,48 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         matchmakingTimer = null;
         stopJoiningPoll();
         renderMatchmakingStatus();
-        setJoiningBattle(false);
         await withTimeout(
           call('leave_lobby', { lobby_id: lobbyId }),
           10000,
           'The lobby service did not respond within 10 seconds.'
         );
         if (lobby?.id === lobbyId) lobby = null;
+        setJoiningBattle(false);
         renderLobby();
         void ensureMatchChannel().catch((error) => console.warn('Could not close the lobby channel:', error));
         notify('You left the lobby.', 'info');
         return;
       }
 
-      // Random matchmaking removes the player from the queue and closes a
-      // paired random lobby for both players.
+      // This transaction removes the queue entry and closes a paired random
+      // lobby for both players before the joining dialog is dismissed.
       const cancelled = await cancelMatchmaking();
       if (!cancelled && joiningBattleActive && detail) {
-        detail.textContent = 'Cancellation was not confirmed. Press Cancel again to retry.';
+        detail.textContent = 'The server has not confirmed cancellation. Press Cancel to try again.';
       }
     } catch (error) {
       notify('Could not cancel the 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
       if (detail) {
-        setJoiningBattle(true, 'Could not confirm cancellation. Please press Cancel again.');
+        setJoiningBattle(true, 'Could not confirm cancellation. Press Cancel again to retry.');
       }
     } finally {
       joiningCancelInProgress = false;
       joiningCancelButton.removeAttribute('aria-busy');
       joiningCancelButton.textContent = 'Cancel';
       joiningCancelButton.disabled = false;
+    }
+  };
+  joiningCancelButton.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    void handleJoiningCancel(event);
+  }, true);
+  joiningCancelButton.onclick = (event) => {
+    void handleJoiningCancel(event);
+  };
+  joiningCancelButton.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      // Let the browser's native keyboard click fire exactly once.
+      event.stopPropagation();
     }
   }, true);
 
