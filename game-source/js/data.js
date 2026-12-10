@@ -829,6 +829,28 @@ export const VEH = {
       tur: { shape: 'is2', z: .3, w: 2.6, l: 3.7, h: .9 }, gun: { len: 5.4, r: .07, brake: 0, fume: .6, mant: 'box' }, style: 'patton' },
   }),
 
+  'M55': G({
+    nat: 'USA', cat: 'army', col: 2, rank: 1, br: 6.3, type: 'Self-propelled artillery',
+    year: 1952, rp: 32000, sl: 68000,
+    desc: 'Large tracked support vehicle with a tall rear fighting compartment and a fixed display barrel. This in-game vehicle can be driven, but it cannot fire.',
+    crew: ['Commander', 'Driver', 'Crewman', 'Crewman'],
+    mass: 43,
+    engine: { name: 'Diesel powerpack', hp: 520, rpm: 2200 },
+    trans: { name: 'Automatic cross-drive', gears: '2F / 1R' },
+    fuel: 900,
+    vmax: 42, vrev: 9, trav: 0,
+    armor: { h: [75, 38, 25, 19, 13], t: [25, 19, 13, 13] },
+    gun: { name: 'Fixed display barrel (non-functional)', reload: 0, dep: [0, 0], ammo: [], fixed: true },
+    m: {
+      kind: 'tracked', L: 7.35, W: 3.55, H: 1.42, clr: .46,
+      rw: 6, wr: .35, sus: 'torsion', spr: 'front', rr: 3, sr: .32,
+      engine: 'rear', skirt: 1,
+      tur: { shape: 'm55', z: -.25, w: 2.85, l: 3.85, h: 1.34 },
+      gun: { len: 4.6, r: .105, brake: 0, mant: 'flat' },
+      style: 'm55'
+    },
+  }),
+
   // ───────────────────────── France · more ─────────────────────────
   'Panhard EBR': G({
     nat: 'FR', cat: 'army', col: 1, rank: 1, br: 3.7, type: 'Armoured car', year: 1951, rp: 2500, sl: 3500,
@@ -890,7 +912,7 @@ export const TREE = {
   },
   USSR: { army: ['Light, IFV & SPAA', 'Medium tanks', 'Heavy tanks'], air: ['Fighters', 'Attackers'], heli: ['Helicopters'] },
   UK: { army: ['Medium & main battle tanks', 'Cruiser tanks'], air: ['Fighters'] },
-  USA: { army: ['Medium & main battle tanks', 'Light tanks'], air: ['Fighters'] },
+  USA: { army: ['Medium & main battle tanks', 'Light tanks', 'Self-propelled artillery'], air: ['Fighters'] },
   FR: { army: ['Light & main battle tanks', 'Armoured cars'], air: ['Fighters'], heli: ['Helicopters'] },
 };
 
