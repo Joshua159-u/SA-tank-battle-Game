@@ -20,6 +20,7 @@ export function solvePitch(dd, dh, v, hi) {
 }
 
 // Current synced build: crew role changes keep their original visual seats.
+// M55 casemate dimensions are defined in data.js; no aircraft flight tuning here.
 export class Unit {
   constructor(name, scene, o = {}) {
     this.name = name; this.isPlayer = o.player === true; this.spec = VEH[name]; this.scene = scene;
