@@ -242,6 +242,7 @@ const THULL = {
   m26: { lt: .45, lf: .5, lr: .35, nf: .03, nr: .06, g: 1.05, ss: .1, rs: .35, wide: 1 },
   patton: { lt: .5, lf: .6, lr: .45, nf: .3, nr: .25, g: 1.05, ss: .12, rs: .45, wide: 1 },
   amx30: { lt: .45, lf: .5, lr: .3, nf: .03, nr: .05, g: 1.35, ss: .1, rs: .3, wide: 1 },
+  m55: { lt: .5, lf: .72, lr: .2, nf: .04, nr: .06, g: .94, ss: .06, rs: .2, wide: 1, mid: [.38, .82, .03] },
 };
 // Wheeled: bw = belly width factor, bf/br = belly setback, lt = waist height, wf/wr = waist setback,
 // cf/cr = plan-view nose and tail chamfer, tf/tr = roof setback, ss = side slope inset.
@@ -398,10 +399,7 @@ const TUR = {
     gz: .66
   },
 
-  m55: {
-    lt: .5, lf: .72, lr: .2, nf: .04, nr: .06,
-    g: .94, ss: .06, rs: .2, wide: 1, mid: [.38, .82, .03]
-  },
+
 
   amx30: {
     n: 4,
