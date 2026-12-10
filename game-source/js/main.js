@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SPAWNS, ENEMY_SPAWNS, MAP_NAME, MAP_LIST, MAP_SPAN, AIR, runway, mapPreview, mapPreviewAsync } from './terrain.js';
+import { SPAWNS, ENEMY_SPAWNS, MAP_NAME, MAP_LIST, MAP_SPAN, AIR, runway, enemyRunway, mapPreview, mapPreviewAsync } from './terrain.js';
 import { Sound, engineOff, music } from './sound.js';
 import { VEH, NATIONS, CATS, PRESET_CATS, TREE, RANKS, CAMO, SHELL, MAX_SLOTS, isAir } from './data.js';
 import { S, brStr, modeName, setProfileStorageKey } from './state.js';
@@ -738,10 +738,6 @@ function renderInfo() {
   const primaryMGOnly = !!(V.mg && V.mg.mount === 'main' && G.ammo.length === 0);
   let h = '<div class="ih"><button type="button" data-info-collapse title="Hide vehicle information" aria-label="Hide vehicle information">◀</button><span>' + nationFlagImage(nat, 'nation-flag info-flag') + ' ' + sel + '</span></div><div class="sub"><span>Rank: <b>' + RANKS[V.rank] + '</b></span><span>Battle rating: <b>' + brStr(V.br) + '</b></span></div>';
   const R = (k, v) => '<div class="r"><span>' + k + ':</span><span>' + v + '</span></div>';
-  h += '<div class="grp price-info">' +
-    R('Research cost', V.rp > 0 ? fmt(V.rp) + ' RP' : 'Free') +
-    R('Purchase price', V.sl > 0 ? fmt(V.sl) + ' SL' : 'Free') +
-    '</div>';
   h += '<div class="grp"><div class="w">Guns</div>' +
     (primaryMGOnly
       ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div><div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration · Main weapon (LMB)</div>'
@@ -1264,7 +1260,7 @@ function renderDeploy() {
   if (V.plane && !['air', 'ground', 'bomber'].includes(dAirSpawn)) dAirSpawn = 'air';
   const aircraftSpawnOptions = V.plane ? [
     { id: 'air', label: 'Air Start', detail: 'Begin already in flight' },
-    ...(runway() ? [{ id: 'ground', label: 'Runway Start', detail: 'Begin on the runway' }] : []),
+    ...(localDeployRunway() ? [{ id: 'ground', label: 'Runway Start', detail: 'Begin on the runway' }] : []),
     ...(bomberEligible ? [{ id: 'bomber', label: 'High Bomber Start', detail: 'Begin at higher altitude' }] : [])
   ] : [];
   $('dAirSpawn').innerHTML = V.plane ? `
@@ -1332,6 +1328,18 @@ function renderDeploy() {
 }
 let dSpawn = 1, dMap = 'auto', dAirSpawn = 'air', deployRenderToken = 0;
 
+// In online 1 vs 1 the Guest owns the east-side spawn line and runway.
+// Keep the map markers and the clickable selection aligned with Battle's team.
+function localDeploySpawns() {
+  return battle.networkMode && battle.playerTeam === 1 ? ENEMY_SPAWNS : SPAWNS;
+}
+function opponentDeploySpawns() {
+  return battle.networkMode && battle.playerTeam === 1 ? SPAWNS : ENEMY_SPAWNS;
+}
+function localDeployRunway() {
+  return battle.networkMode && battle.playerTeam === 1 ? enemyRunway() : runway();
+}
+
 const modeSessions = createModeSessions();
 // The game keeps one shared vehicle/battle engine and one shared deploy UI.
 // Only the active match's session data is swapped when changing modes.
@@ -1361,7 +1369,7 @@ $('dAirSpawn').onclick = (e) => {
   if (!button || !VEH[dSel]?.plane) return;
   const requested = button.dataset.airSpawn;
   if (requested === 'bomber' && !isBomberAircraft(dSel)) return;
-  if (requested === 'ground' && !runway()) return;
+  if (requested === 'ground' && !localDeployRunway()) return;
   dAirSpawn = requested;
   renderDeploy();
 };
@@ -1380,14 +1388,14 @@ function drawSpawns() {
 
   if (VEH[dSel]?.plane) {
     const spots = [];
-    const rw = runway();
+    const rw = localDeployRunway();
     if (rw) spots.push({
       id: 'ground',
       x: rw.x - Math.sin(rw.hd) * rw.len * .32,
       z: rw.z - Math.cos(rw.hd) * rw.len * .32,
       dx: 0, dy: 0
     });
-    const airX = -Math.min(850, AIR * .48);
+    const airX = (battle.networkMode && battle.playerTeam === 1 ? 1 : -1) * Math.min(850, AIR * .48);
     spots.push({ id: 'air', x: airX, z: 0, dx: -18, dy: 0 });
     if (isBomberAircraft(dSel)) {
       // The dedicated bomber button sits beside the normal air button; no leader line is drawn.
@@ -1462,15 +1470,19 @@ function drawSpawns() {
   c.style.cursor = 'crosshair';
   const paint = (sp, friendly) => {
     const x = (sp.x - view.centerX + half) * k, y = (sp.z - view.centerZ + half) * k, on = friendly && sp.id === dSpawn;
-    g.fillStyle = friendly ? (on ? '#4ade80' : 'rgba(30,110,75,.92)') : 'rgba(180,45,45,.9)';
-    g.strokeStyle = '#fff'; g.lineWidth = 2;
-    g.beginPath(); g.arc(x, y, on ? 14 : 11, 0, 6.3); g.fill(); g.stroke();
+    const onlineDuel = !!battle.networkMode && battle.networkOnlyPlayers;
+    const radius = on ? 16 : onlineDuel ? 13 : 11;
+    g.fillStyle = friendly ? (on ? '#4ade80' : 'rgba(30,110,75,.96)') : 'rgba(180,45,45,.96)';
+    g.strokeStyle = '#fff'; g.lineWidth = onlineDuel ? 2.5 : 2;
+    g.beginPath(); g.arc(x, y, radius, 0, 6.3); g.fill(); g.stroke();
     g.fillStyle = '#fff'; g.font = '800 12px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((friendly ? 'P' : 'E') + sp.id, x, y + 1); g.textBaseline = 'alphabetic';
-    g.fillStyle = '#fff'; g.font = '600 10px system-ui'; g.fillText(sp.name, x, y + 24);
+    g.fillStyle = '#fff'; g.font = '600 10px system-ui'; g.fillText(sp.name, x, y + 25);
   };
-  SPAWNS.forEach((sp) => paint(sp, true));
-  ENEMY_SPAWNS.forEach((sp) => paint(sp, false));
-  const selected = SPAWNS.find((sp) => sp.id === dSpawn) || SPAWNS[0];
+  const localSpawns = localDeploySpawns();
+  const opponentSpawns = opponentDeploySpawns();
+  localSpawns.forEach((sp) => paint(sp, true));
+  opponentSpawns.forEach((sp) => paint(sp, false));
+  const selected = localSpawns.find((sp) => sp.id === dSpawn) || localSpawns[0];
   $('dSpawnTxt').style.display = 'block';
   $('dSpawnTxt').textContent = MAP_NAME + (selected ? ' · Your spawn: ' + selected.name + ' · enemy spawns are on the opposite side' : '');
 }
@@ -1483,13 +1495,14 @@ $('dMap').onclick = (e) => {
     if (button) { dAirSpawn = button.id; renderDeploy(); }
     return;
   }
-  if (!SPAWNS.length) return;
+  const localSpawns = localDeploySpawns();
+  if (!localSpawns.length) return;
   const view = c._mapView || { centerX: 0, centerZ: 0, span: MAP_SPAN };
   const k = view.span / r.width;
   const x = (e.clientX - r.left) * k + view.centerX - view.span / 2;
   const z = (e.clientY - r.top) * k + view.centerZ - view.span / 2;
   let best = null, bd = 1e9;
-  for (const sp of SPAWNS) { const d = Math.hypot(sp.x - x, sp.z - z); if (d < bd) { bd = d; best = sp; } }
+  for (const sp of localSpawns) { const d = Math.hypot(sp.x - x, sp.z - z); if (d < bd) { bd = d; best = sp; } }
   if (best && bd < 28 * Math.max(1, view.span / 340)) { dSpawn = best.id; renderDeploy(); }
 };
 $('dSlots').onclick = (e) => { const s = e.target.closest('[data-d]'); if (s && !dead.has(s.dataset.d)) { dSel = s.dataset.d; renderDeploy(); } };
