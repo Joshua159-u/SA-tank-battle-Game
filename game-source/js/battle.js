@@ -337,7 +337,7 @@ export class Battle {
     if (V.plane) {
       if (airSpawn === 'ground' && rw) {
         this.pl.landed = true; this.pl.gearDown = true; this.pl.thr = 0; this.pl.spd = 0;
-        this.pl.y = hf(sx, sz) + this.pl.worldCgOffset().y; this.pl.vel.set(0, 0, 0);
+        this.pl.y = this.pl.groundHeightAt(sx, sz) + this.pl.worldCgOffset().y; this.pl.vel.set(0, 0, 0);
       } else {
         this.pl.landed = false; this.pl.gearDown = true; this.pl.thr = .8;
         this.pl.y = hf(sx, sz) + (airSpawn === 'bomber' ? 760 : 300) + this.pl.worldCgOffset().y;
@@ -465,7 +465,7 @@ export class Battle {
         player.gearDown = true;
         player.thr = 0;
         player.spd = 0;
-        player.y = hf(sx, sz) + player.worldCgOffset().y;
+        player.y = player.groundHeightAt(sx, sz) + player.worldCgOffset().y;
         player.vel.set(0, 0, 0);
       } else {
         player.landed = false;
@@ -2923,17 +2923,15 @@ export class Battle {
     if (c.width !== vw || c.height !== vh) { c.width = vw; c.height = vh; }
     o.clearRect(0, 0, vw, vh);
     const proj = (v) => { const q = v.clone().project(this.cam); return q.z < 1 ? [(q.x + 1) / 2 * vw, (1 - q.y) / 2 * vh] : null; };
-    const arcadeAirLead = this.mode === 'air' && p.air === 'plane' &&
-      (String(this.battleModeId || '').endsWith('-arcade') || (!this.battleModeId && this.rules !== 'realistic'));
-    let arcadeLeadTarget = null, arcadeLeadDistance = Infinity;
+    const arcadeLeadMode = [
+      'online-1v1-arcade',
+      'ground-arcade',
+      'air-arcade'
+    ].includes(this.battleModeId);
     // enemy markers
     for (const u of this.units) if (u !== p && u.alive) {
       const friendly = (u.team || 0) === (p.team || 0);
       const d = u.air ? Math.hypot(u.x - p.x, u.y - p.y, u.z - p.z) : Math.hypot(u.x - p.x, u.z - p.z);
-      if (arcadeAirLead && !friendly && u.air && d < arcadeLeadDistance) {
-        arcadeLeadTarget = u;
-        arcadeLeadDistance = d;
-      }
       // Aircraft specs do not have tank clearance/height fields; use a safe body offset.
       const markerHeight = u.air ? 2.2 : u.spec.m.clr + u.spec.m.H + 2.2;
       const s = proj(new THREE.Vector3(u.x, u.y + markerHeight, u.z)); if (!s) continue;
@@ -3090,6 +3088,7 @@ export class Battle {
         o.stroke();
       }
     } else if (p.air === 'plane') {
+      // Fixed-gun nose marker stays visible in the sight picture.
       const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(p.q);
       const noseScreen = proj(new THREE.Vector3(p.x, p.y, p.z).addScaledVector(nose, 300));
       if (noseScreen) {
@@ -3101,33 +3100,37 @@ export class Battle {
         o.moveTo(noseScreen[0] + 9, noseScreen[1]); o.lineTo(noseScreen[0] + 18, noseScreen[1]);
         o.stroke();
       }
-      // Air Arcade lead point based on the nearest living enemy aircraft.
-      if (arcadeAirLead && arcadeLeadTarget) {
-        const ammo = p.ammo?.[p.loaded] || p.ammo?.[p.sel] || p.ammo?.[0];
-        const projectileSpeed = (SHELL[ammo?.t]?.v || SHELL.MG.v) + Math.max(0, p.spd || 0);
-        const flightTime = clamp(arcadeLeadDistance / Math.max(70, projectileSpeed), .03, 2.6);
-        const leadPoint = new THREE.Vector3(
-          arcadeLeadTarget.x,
-          arcadeLeadTarget.y + 1.2,
-          arcadeLeadTarget.z
-        );
-        if (arcadeLeadTarget.vel) leadPoint.addScaledVector(arcadeLeadTarget.vel, flightTime);
-        leadPoint.y += .5 * 9.81 * flightTime * flightTime;
-        const leadScreen = proj(leadPoint);
-        if (leadScreen && leadScreen[0] > -30 && leadScreen[0] < vw + 30 &&
-            leadScreen[1] > -30 && leadScreen[1] < vh + 30) {
-          o.save();
-          o.strokeStyle = '#7dff8f'; o.fillStyle = '#7dff8f'; o.lineWidth = 2.2;
-          o.beginPath(); o.arc(leadScreen[0], leadScreen[1], 13, 0, 6.3); o.stroke();
-          o.beginPath();
-          o.moveTo(leadScreen[0] - 19, leadScreen[1]); o.lineTo(leadScreen[0] - 7, leadScreen[1]);
-          o.moveTo(leadScreen[0] + 7, leadScreen[1]); o.lineTo(leadScreen[0] + 19, leadScreen[1]);
-          o.moveTo(leadScreen[0], leadScreen[1] - 19); o.lineTo(leadScreen[0], leadScreen[1] - 7);
-          o.moveTo(leadScreen[0], leadScreen[1] + 7); o.lineTo(leadScreen[0], leadScreen[1] + 19);
-          o.stroke();
-          o.font = '800 10px system-ui'; o.textAlign = 'center';
-          o.fillText('LEAD', leadScreen[0], leadScreen[1] - 19);
-          o.restore();
+      // Restore the original per-target predictor, limited to the three Arcade modes.
+      if (arcadeLeadMode) {
+        const ammoType = (p.curAmmo() || { t: 'MG' }).t;
+        const shotSpeed = Math.max(40, (SHELL[ammoType] || SHELL.MG).v + p.spd);
+        const playerPos = new THREE.Vector3(p.x, p.y, p.z);
+        for (const u of this.units) {
+          if (realisticBattle || u === p || !u.alive || (u.team || 0) === (p.team || 0)) continue;
+          const targetHeight = u.air ? 1.5 : (u.spec.m.clr + u.spec.m.H * .65);
+          const tp = new THREE.Vector3(u.x, u.y + targetHeight, u.z);
+          const d = tp.distanceTo(playerPos);
+          if (d > 900) continue;
+          const targetVelocity = u.air && u.vel
+            ? u.vel
+            : new THREE.Vector3(Math.sin(u.hd || 0) * (u.spd || 0), 0, Math.cos(u.hd || 0) * (u.spd || 0));
+          const t = d / shotSpeed;
+          const lp = tp.clone().addScaledVector(targetVelocity, t);
+          lp.y += .5 * 9.81 * t * t;
+          const q = proj(lp), q0 = proj(tp);
+          if (!q) continue;
+          const close = d < 450;
+          o.strokeStyle = u.air
+            ? (close ? '#ff5a5a' : 'rgba(255,120,120,.6)')
+            : (close ? '#ffc04d' : 'rgba(255,192,77,.65)');
+          o.lineWidth = 2;
+          o.beginPath(); o.moveTo(q[0], q[1] - 7); o.lineTo(q[0] + 7, q[1]);
+          o.lineTo(q[0], q[1] + 7); o.lineTo(q[0] - 7, q[1]); o.closePath(); o.stroke();
+          if (q0) {
+            o.setLineDash([3, 4]);
+            o.beginPath(); o.moveTo(q0[0], q0[1]); o.lineTo(q[0], q[1]); o.stroke();
+            o.setLineDash([]);
+          }
         }
       }
     }

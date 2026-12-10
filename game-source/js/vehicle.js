@@ -102,6 +102,12 @@ export class Unit {
     return points;
   }
 
+  // Height of the actual visible surface. The runway mesh is drawn 0.1 m
+  // above the terrain height field, so the wheels must use that same surface.
+  groundHeightAt(x, z) {
+    return hf(x, z) + (onRunway(x, z, -7) ? .125 : 0);
+  }
+
   // World-space offset from the landing-gear ground reference to the aircraft root.
   // Re-evaluate the lowest gear vertex at the current pitch, roll and yaw.
   worldCgOffset(q = this.q, baseX = this.x, baseZ = this.z) {
@@ -114,7 +120,7 @@ export class Unit {
       // sloped runways or uneven ground while another wheel touches down.
       for (const localPoint of this.gearContactPointsLocal || []) {
         const rotated = localPoint.clone().applyQuaternion(rotation);
-        const terrainY = hf(baseX + rotated.x, baseZ + rotated.z);
+        const terrainY = this.groundHeightAt(baseX + rotated.x, baseZ + rotated.z);
         const requiredRootY = terrainY - rotated.y;
         if (requiredRootY > highestRequiredRoot) {
           highestRequiredRoot = requiredRootY;
@@ -197,6 +203,7 @@ export class Unit {
     replacement.replacementFor = role;
     replacement.role = role;
     replacement.nm = role;
+    if (role === 'Driver') replacement.hp = replacement.max;
     replacement.specs = { ...(replacement.specs || {}), Role: role };
     replacement.stationAssignedAt = this.time;
     knockedOut.replacedBy = replacement.id;
@@ -229,11 +236,9 @@ export class Unit {
     return !operatorRole || this.station(operatorRole);
   }
   canReload() {
-    const operatorRole = this.hasCrewRole('Gunner') ? 'Gunner'
-      : this.hasCrewRole('Pilot') ? 'Pilot' : null;
-    // The gunner/operator must be available. A lost loader slows reload rather
-    // than permanently locking the gun.
-    return !operatorRole || this.station(operatorRole);
+    // Loading is a separate crew task. The loader can continue while the gunner
+    // is knocked out; firing itself is still blocked by canFire().
+    return this.alive;
   }
   reloadMul() {
     const loader = this.crewAtStation('Loader');
@@ -601,9 +606,13 @@ export class Unit {
       // below the actual landing gear, not below the centre of the airframe.
       const cgBeforeMove = this.worldCgOffset();
       const gearXBeforeMove = this.x - cgBeforeMove.x, gearZBeforeMove = this.z - cgBeforeMove.z;
-      const gearGroundBeforeMove = hf(gearXBeforeMove, gearZBeforeMove);
-      if (this.alive && this.gearDown && onRunway(gearXBeforeMove, gearZBeforeMove, 30)
-          && this.y - (gearGroundBeforeMove + cgBeforeMove.y) < 14) {
+      const gearGroundBeforeMove = this.groundHeightAt(gearXBeforeMove, gearZBeforeMove);
+      const heightAboveRunwayBeforeMove = this.y - (gearGroundBeforeMove + cgBeforeMove.y);
+      // Flare braking is for descending approaches only. Applying it during a
+      // positive climb was slowing take-off and keeping the aircraft pressed down.
+      if (this.alive && this.gearDown && this.vel.y < -.25 &&
+          onRunway(gearXBeforeMove, gearZBeforeMove, 30) &&
+          heightAboveRunwayBeforeMove < 14) {
         this.vel.y = Math.max(this.vel.y, -3);
         sp = Math.min(sp, Math.max(stall * 1.3, sp - dt * 8));
         const currentSpeed = this.vel.length();
@@ -613,7 +622,7 @@ export class Unit {
       this.x = clamp(this.x, -AIR, AIR); this.z = clamp(this.z, -AIR, AIR);
       const cgAtContact = this.worldCgOffset();
       const gearX = this.x - cgAtContact.x, gearZ = this.z - cgAtContact.z;
-      const gearGround = hf(gearX, gearZ);
+      const gearGround = this.groundHeightAt(gearX, gearZ);
       const gearRunway = onRunway(gearX, gearZ, 15);
       if (this.y <= gearGround + cgAtContact.y + .55) {
         const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q);
@@ -666,7 +675,7 @@ export class Unit {
     ));
     const cg = this.worldCgOffset();
     const gearX = this.x - cg.x, gearZ = this.z - cg.z;
-    const g2 = hf(gearX, gearZ);
+    const g2 = this.groundHeightAt(gearX, gearZ);
     this.y = g2 + cg.y;
     if (!onRunway(gearX, gearZ, 30)) {
       sp = Math.max(0, sp - dt * stall * 1.4);

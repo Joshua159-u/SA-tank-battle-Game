@@ -132,16 +132,12 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         <button type="button" data-mp-action="respond-toast" data-id="${esc(request.id)}" data-accept="no">Deny</button>
       </div>`;
     toast.hidden = false;
-    // An incoming lobby invitation stays visible until the player accepts or denies it.
-    // Friend-request toasts still fade after five seconds; the request remains in Notifications.
-    if (isInvite) {
-      toastTimer = null;
-    } else {
-      toastTimer = setTimeout(() => {
-        toast.hidden = true;
-        toastRequestId = null;
-      }, 5000);
-    }
+    // All transient request toasts fade after five seconds. The request itself
+    // remains available in the Notifications panel until it is answered.
+    toastTimer = setTimeout(() => {
+      toast.hidden = true;
+      toastRequestId = null;
+    }, 5000);
   }
 
   function isOnline(id) {
@@ -1019,15 +1015,22 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       joiningCancelButton.disabled = false;
     }
   };
-  document.addEventListener('click', (event) => {
+  const routeJoiningCancel = (event) => {
+    const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
     const target = event.target instanceof Element ? event.target : event.target?.parentElement;
-    const button = target?.closest?.('#mpJoiningCancelButton');
-    if (!button || joiningScreen.hidden) return;
+    const pressedButton = path.includes(joiningCancelButton) ||
+      target?.closest?.('#mpJoiningCancelButton') === joiningCancelButton;
+    if (!pressedButton || joiningScreen.hidden) return;
+    if (event.type === 'pointerdown' && event.button !== 0) return;
+    if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
     void handleJoiningCancel(event);
-  }, true);
+  };
+  document.addEventListener('pointerdown', routeJoiningCancel, true);
+  document.addEventListener('click', routeJoiningCancel, true);
+  document.addEventListener('keydown', routeJoiningCancel, true);
 
   root.addEventListener('click', onClick);
   root.addEventListener('submit', (event) => {

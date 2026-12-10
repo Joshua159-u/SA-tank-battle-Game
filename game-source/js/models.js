@@ -673,7 +673,20 @@ c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
         ],
         gz: .75
       }
-    : (st === 'bmp' ? TUR.bmp : (TUR[T.shape] || TUR.ratel));
+    : st === 'm55'
+      ? {
+          // Square plan-view casemate: all cross-sections keep identical
+          // width and length; bevels affect only the corners, not the footprint.
+          n: 4,
+          rows: [
+            [0, 1, 1, 1, .12, .12, .12, .12],
+            [.32, 1, 1, 1, .14, .14, .14, .14],
+            [.78, 1, 1, 1, .14, .14, .14, .14],
+            [1, 1, 1, 1, .18, .18, .18, .18]
+          ],
+          gz: .60
+        }
+      : (st === 'bmp' ? TUR.bmp : (TUR[T.shape] || TUR.ratel));
   const lv = rec.rows.map(([yf, hf, ff, rf, a, b, cc, d]) => { const hw = tw2 / 2 * hf; return [yf * th, sec(hw, tl / 2 * ff, -tl / 2 * rf, [a * hw, b * tl / 2], [cc * hw, d * tl / 2], rec.n)]; });
   // turret ring collar
   c.mesh(tu, new THREE.CylinderGeometry(Math.min(tw2, tl) * .42, Math.min(tw2, tl) * .44, .08, 20), DARK, 0, .03, 0);
@@ -1852,12 +1865,6 @@ const modulePenOutlineMat = new THREE.LineBasicMaterial({
 const moduleCrewKoOutlineMat = new THREE.LineBasicMaterial({
   color: 0xffd22e, transparent: false, opacity: 1, depthWrite: false
 });
-const moduleCrewHaloMat = new THREE.MeshBasicMaterial({
-  color: 0x40ff73, transparent: true, opacity: .96, depthTest: false, depthWrite: false
-});
-const moduleCrewHaloOuterMat = new THREE.MeshBasicMaterial({
-  color: 0x1fd65c, transparent: true, opacity: .88, depthTest: false, depthWrite: false
-});
 const moduleDamageOutlineMat = new THREE.LineBasicMaterial({
   color: 0xffa51f, transparent: false, opacity: 1, depthWrite: false
 });
@@ -1950,6 +1957,7 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
     const destroyed = f <= 0;
     const flashing = !hangarStyle && destroyed && md.kind !== 'crew' && now < (Number(md.destroyFlashUntil) || 0);
     const reassignedCrew = md.kind === 'crew' && !!md.replacementFor;
+    const driverReplacement = reassignedCrew && md.role === 'Driver' && f >= .999;
     const switching = md.kind === 'crew' && destroyed && !md.replacedBy && switchingRoles.has(md.role);
     // Keep the knocked-out crew member visible beside the replacement.
     if (xray) md.vis.visible = true;
@@ -1958,7 +1966,8 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
     if (hangarStyle && !pen) {
       // Ordinary Hangar X-ray: preserve the original component colours.
       // Only destroyed modules turn black with a red outline.
-      col = reassignedCrew ? 0x050505
+      col = driverReplacement ? 0x55a8e8
+        : reassignedCrew ? 0x050505
         : destroyed ? 0x050505
         : f < .5 ? 0xff6a1a
         : f < .99 ? 0xffb020
@@ -1967,7 +1976,8 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
       // Pen X-ray (and the battlefield damage X-ray):
       // untouched = black/no outline, then yellow, orange, red as damage increases.
       // A destroyed module returns to black with a red outline.
-      col = reassignedCrew ? 0x050505
+      col = driverReplacement ? 0x55a8e8
+        : reassignedCrew ? 0x050505
         : destroyed && md.kind === 'crew' ? 0x050505
         : destroyed
           ? (flashing ? (flashOn ? 0xff3030 : 0xff941a) : 0x050505)
@@ -1989,29 +1999,7 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
       : hangarStyle && !pen
         ? (destroyed || (!destroyed && f >= .99))
         : destroyed && !flashing;
-    setModuleOutline(md, xray && outlineVisible, reassignedCrew, destroyed);
-
-    if (md.kind === 'crew' && xray && destroyed) {
-      if (!md.knockoutRing) {
-        md.knockoutRing = new THREE.Mesh(new THREE.TorusGeometry(.23, .022, 6, 28), moduleCrewHaloMat);
-        md.knockoutRing.rotation.x = Math.PI / 2;
-        md.knockoutRing.position.set(0, Math.max(.17, md.size[1] * .58), 0);
-        md.knockoutRing.renderOrder = 14;
-        md.knockoutRing.raycast = () => {};
-        md.vis.add(md.knockoutRing);
-        md.knockoutRingOuter = new THREE.Mesh(new THREE.TorusGeometry(.34, .016, 6, 28), moduleCrewHaloOuterMat);
-        md.knockoutRingOuter.rotation.x = Math.PI / 2;
-        md.knockoutRingOuter.position.copy(md.knockoutRing.position);
-        md.knockoutRingOuter.renderOrder = 13;
-        md.knockoutRingOuter.raycast = () => {};
-        md.vis.add(md.knockoutRingOuter);
-      }
-      md.knockoutRing.visible = true;
-      md.knockoutRingOuter.visible = true;
-    } else {
-      if (md.knockoutRing) md.knockoutRing.visible = false;
-      if (md.knockoutRingOuter) md.knockoutRingOuter.visible = false;
-    }
+    setModuleOutline(md, xray && outlineVisible, reassignedCrew && !driverReplacement, destroyed);
 
     if (md.kind === 'crew' && xray && switching) {
       if (!md.switchRing) {

@@ -997,7 +997,9 @@ $('info').onclick = async (e) => {
     else { assign = true; renderSlots(); }
   }
   if (id === 'testD') {
-    if (!(await confirmLeaveMultiplayerTeam('start a test drive'))) return;
+    const lobbyState = multiplayer.getLobbyState();
+    const waitingForInvitation = Boolean(lobbyState && (lobbyState.invitePending || lobbyState.status === 'invited'));
+    if (!waitingForInvitation && !(await confirmLeaveMultiplayerTeam('start a test drive'))) return;
     match = null;
     startBattle(sel, { test: true });
   }
@@ -1109,10 +1111,14 @@ async function confirmLeaveMultiplayerTeam(destination) {
   return true;
 }
 
-function startSinglePlayerBattle() {
+function startSinglePlayerBattle({ preservePendingInvite = false } = {}) {
   closeBattleModeMenu();
   activateModeSession('singlePlayer');
-  match = { preset: S.N.cur, started: false, domain: selectedBattleDomain, rules: selectedBattleRules, battleModeId: selectedBattleMode, recoveryId: createBattleRecoveryId() };
+  const soloModeId = preservePendingInvite && isOnline1v1Mode(selectedBattleMode)
+    ? (selectedBattleDomain === 'air' ? 'air' : 'ground') +
+      (selectedBattleMode.endsWith('-realistic') ? '-realistic' : '-arcade')
+    : selectedBattleMode;
+  match = { preset: S.N.cur, started: false, domain: selectedBattleDomain, rules: selectedBattleRules, battleModeId: soloModeId, recoveryId: createBattleRecoveryId() };
   updatePromptDeferred = false;
   battleFinishedSinceLoad = false;
   dead.clear();
@@ -1126,6 +1132,14 @@ async function leaveTeamAndStartBattle() {
 }
 
 $('toBattle').onclick = async () => {
+  const lobbyState = multiplayer.getLobbyState();
+  const waitingForInvitation = Boolean(lobbyState && (lobbyState.invitePending || lobbyState.status === 'invited'));
+  if (waitingForInvitation) {
+    // Let the Host play locally while the other computer decides whether to accept.
+    // Keep the invitation open and resume it when the player returns to the hangar.
+    startSinglePlayerBattle({ preservePendingInvite: true });
+    return;
+  }
   if (isOnline1v1Mode(selectedBattleMode)) {
     if (multiplayer.getLobbyState()) {
       if (!(await confirmLeaveMultiplayerTeam('search for a 1 vs 1 opponent'))) return;

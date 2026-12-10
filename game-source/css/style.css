@@ -3129,3 +3129,25 @@ body.battle #mpToast {
 body.battle #mpToast[hidden] { display: none !important; }
 body.battle #mpToast .mp-toast-actions,
 body.battle #mpToast button { pointer-events: auto !important; }
+
+
+/* Final Joining Battle hit-test override: keep the Cancel button above the
+   multiplayer root and any hangar canvas layer. */
+html body.mp-joining-active #mpRoot {
+  z-index: 100 !important;
+  pointer-events: none !important;
+}
+html body.mp-joining-active #mpJoiningBattle.mp-joining-battle {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  pointer-events: auto !important;
+}
+html body.mp-joining-active #mpJoiningBattle .mp-joining-card,
+html body.mp-joining-active #mpJoiningBattle .mp-joining-actions,
+html body.mp-joining-active #mpJoiningCancelButton {
+  position: relative !important;
+  z-index: 2147483647 !important;
+  pointer-events: auto !important;
+  touch-action: manipulation !important;
+}
