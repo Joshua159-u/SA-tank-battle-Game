@@ -48,15 +48,17 @@ export function drawDamage(ctx, unit, flash) {
     if (m.kind === 'crew') {
       m.hb.getWorldPosition(P).applyMatrix4(inv); const [x, y] = tx(P);
       const knockedOut = f <= 0;
-      const switchedInKO = knockedOut && Number.isInteger(m.replacedBy);
+      const switchedOutKO = knockedOut && Number.isInteger(m.replacedBy);
       const reassignedCrew = !knockedOut && !!m.replacementFor;
+      const displayAsKO = !switchedOutKO && (knockedOut || reassignedCrew);
       const radius = Math.max(4, .26 * s);
-      ctx.fillStyle = fl && !knockedOut ? '#fff'
-        : knockedOut ? '#050505'
-        : f < .99 ? '#ffb020' : reassignedCrew ? '#22d3ee' : '#55a8e8';
+      ctx.fillStyle = fl && !displayAsKO ? '#fff'
+        : switchedOutKO ? '#55a8e8'
+        : displayAsKO ? '#050505'
+        : f < .99 ? '#ffb020' : '#55a8e8';
       ctx.beginPath(); ctx.arc(x, y, radius, 0, 6.3); ctx.fill();
-      ctx.strokeStyle = knockedOut ? '#ff3038' : reassignedCrew ? '#22d3ee' : '#0b1220';
-      ctx.lineWidth = knockedOut || reassignedCrew ? 2.5 : 1.5;
+      ctx.strokeStyle = displayAsKO ? '#ff3038' : '#0b1220';
+      ctx.lineWidth = displayAsKO ? 2.5 : 1.5;
       ctx.stroke();
       if (reassignedCrew) {
         const roleTag = String(m.role || '').split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase();
@@ -65,7 +67,7 @@ export function drawDamage(ctx, unit, flash) {
         ctx.fillStyle = '#67e8f9';
         ctx.fillText(roleTag, x + radius + 2, y + 3);
       }
-      const switching = knockedOut && !switchedInKO && typeof unit.isCrewSwitching === 'function' && unit.isCrewSwitching(m.role);
+      const switching = knockedOut && !switchedOutKO && typeof unit.isCrewSwitching === 'function' && unit.isCrewSwitching(m.role);
       if (switching) {
         const startedAt = Number(unit.deadT?.[m.role]);
         const elapsed = Number.isFinite(startedAt)
