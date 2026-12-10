@@ -711,6 +711,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const previousId = lobby?.id;
     const previousOpponentRole = lobby?.host_user_id === userId ? 'guest' : 'host';
     lobby = data.lobby || null;
+    if (lobby?.id && lobby.id !== previousId) joiningCancelRequested = false;
     if (lobby?.match_type === 'random' && !matchStarted) {
       if (matchmakingActive) {
         matchmakingActive = false;
@@ -772,6 +773,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       }
       await refreshAll(false);
       if (data.lobby) {
+        if (lobby?.id !== data.lobby.id) joiningCancelRequested = false;
         lobby = data.lobby;
         renderLobby();
       }
@@ -807,6 +809,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       }
       if (action === 'invite') {
         const data = await call('send_invite', { target_user_id: actionEl.dataset.id });
+        if (data.lobby?.id && lobby?.id !== data.lobby.id) joiningCancelRequested = false;
         lobby = data.lobby || null;
         await ensureMatchChannel();
         renderLobby();
