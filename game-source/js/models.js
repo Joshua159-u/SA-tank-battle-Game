@@ -1623,7 +1623,8 @@ function plane(c) {
   // offsetting it toward the wing's leading quarter. Preserve the vertical
   // landing-gear reference so runway height calculations remain consistent.
   const cgOffset = new THREE.Vector3(0, hy, 0);
-  hull.position.sub(cgOffset);
+  // The root is the fuselage-centre pivot. Keep the model centred on it;
+  // cgOffset is only used by runway/landing calculations to locate the gear.
   c.cgOffset = cgOffset;
   c.gear = hull.children.slice(g0);
   const tu = new THREE.Group(); hull.add(tu); c.tu = tu; const gp = new THREE.Group(); tu.add(gp); c.gp = gp;
