@@ -324,6 +324,16 @@ const TUR = {
     gz: .6
   },
   sherman: { n: 4, rows: [[0, .95, .76, 1, .85, .6, .95, .5], [.55, 1, .78, 1, .9, .62, 1, .5], [1, .86, .5, .9, .85, .5, .9, .45]], gz: .7 },
+  m55: {
+    n: 4,
+    rows: [
+      [0, .92, .68, .96, .48, .32, .30, .24],
+      [.32, 1, .70, .98, .58, .38, .32, .26],
+      [.78, 1, .68, .94, .62, .42, .34, .28],
+      [1, .94, .58, .88, .52, .34, .30, .24]
+    ],
+    gz: .60
+  },
   comet: { n: 2, rows: [[0, .96, .74, 1, .16, .14, .1, .08], [.12, 1, .78, 1, .16, .14, .1, .08], [1, .95, .7, .98, .16, .14, .1, .08]], gz: .72 },
   is2: { n: 4, rows: [[0, .95, .7, 1, .92, .55, .6, .3], [.5, 1, .72, 1, .92, .55, .65, .3], [1, .8, .44, .9, .82, .4, .55, .25]], gz: .66 },
   t26: { n: 5, rows: [[0, 1, .66, .66, 1, 1, 1, 1], [1, 1, .66, .66, 1, 1, 1, 1]], gz: .62, bustle: [.4, .62, 1, .15, .8] },
@@ -386,6 +396,11 @@ const TUR = {
       [1, .82, .45, .90, .62, .30, .30, .18]
     ],
     gz: .66
+  },
+
+  m55: {
+    lt: .5, lf: .72, lr: .2, nf: .04, nr: .06,
+    g: .94, ss: .06, rs: .2, wide: 1, mid: [.38, .82, .03]
   },
 
   amx30: {
@@ -1163,6 +1178,19 @@ function turretDeco(c, tu, st, w, l, h, mm) {
   if (st === 'bosvark') return;
   const add = (geo, mat, x, y, z, rx, ry, rz) => c.mesh(tu, geo, mat, x, y, z, rx, ry, rz);
   const T = c.spec.m.tur, shape = T.shape, small = w < 1.7, bmpStyle = st === 'bmp' || st === 'bmp2';
+  if (st === 'm55') {
+    // Static, cosmetic details give the vehicle a tall rear casemate silhouette.
+    // The top recess, side shields and barrel are display geometry only.
+    add(box(w * .72, .035, l * .64), DARK, 0, h - .025, -l * .04);
+    [-1, 1].forEach((side) => {
+      add(box(.10, h * .34, l * .78), c.acc, side * w * .46, h * .67, -l * .06);
+      add(box(.13, .08, l * .78), STEEL, side * w * .46, h * .85, -l * .06);
+    });
+    add(box(w * .9, h * .18, .14), c.acc, 0, h * .88, l * .43);
+    add(box(w * .72, .22, .40), c.acc, 0, h * .20, -l * .47);
+    add(box(.48, .05, .42), DARK, -w * .24, h + .015, -l * .28);
+    return;
+  }
   // commander cupola (left side = +x) and periscopes
   const cx = shape === 'shilka' ? w * .3 : w * .22, cz = -l * (shape.startsWith('dome') ? .12 : .18);
   const ch = h * (bmpStyle ? .78 : shape.startsWith('dome') ? .82 : .98);
