@@ -3006,3 +3006,33 @@ body.mp-joining-active #mpBattleControls {
   cursor: pointer !important;
   touch-action: manipulation;
 }
+
+/* Final modal stacking and hit testing: no hangar scene or multiplayer
+   control may sit above the Joining Battle card or its Cancel button. */
+html body #mpJoiningBattle.mp-joining-battle {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  display: grid !important;
+  place-items: center !important;
+  pointer-events: auto !important;
+  isolation: isolate !important;
+}
+html body #mpJoiningBattle.mp-joining-battle[hidden] {
+  display: none !important;
+}
+html body #mpJoiningBattle .mp-joining-card {
+  position: relative !important;
+  z-index: 2147483647 !important;
+  pointer-events: auto !important;
+}
+html body #mpJoiningBattle [data-mp-action="cancel-joining"] {
+  position: relative !important;
+  z-index: 2147483647 !important;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  touch-action: manipulation !important;
+}
+body.mp-joining-active #mpRoot {
+  z-index: 100 !important;
+}
