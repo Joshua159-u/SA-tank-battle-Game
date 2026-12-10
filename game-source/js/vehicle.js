@@ -34,6 +34,9 @@ export class Unit {
     this.ammo = G.ammo.map((a, i) => ({ ...a, c: ld && ld[i] != null ? ld[i] : a.c, max: a.c }));
     this.mg = this.spec.mg ? { ...this.spec.mg, t: 'MG', c: this.spec.mg.c, max: this.spec.mg.c } : null;
     this.mgRl = 0;
+    // Cache the lowest landing-gear point in aircraft-local coordinates. This
+    // keeps the wheels on the terrain even when pitch, roll, or yaw changes.
+    this.gearContactLocal = this.air === 'plane' ? this.findPlaneGearContact() : null;
     // Link aircraft gun groups by calibre. Different calibres fire together;
     // alternate ammo types of the same calibre remain selectable.
     const groupsByCalibre = new Map();
@@ -77,11 +80,70 @@ export class Unit {
     this.place();
   }
 
-  // World-space offset from the former gear-level model origin to the aircraft CG.
+  // Find the lowest actual point on the model's landing gear, expressed in the
+  // aircraft root's local space. Using wheel geometry is more reliable than a
+  // single centre-of-gravity approximation for nose- and tail-wheel aircraft.
+  findPlaneGearContact() {
+    const root = this.v.root;
+    root.updateMatrixWorld(true);
+    const rootInverse = root.matrixWorld.clone().invert();
+    let lowestY = Infinity;
+    let lowestPoint = null;
+    const point = new THREE.Vector3();
+    for (const part of this.v.gear || []) {
+      const positions = part?.geometry?.attributes?.position;
+      if (!part?.isMesh || !positions) continue;
+      part.updateWorldMatrix(true, false);
+      for (let i = 0; i < positions.count; i++) {
+        point.fromBufferAttribute(positions, i)
+          .applyMatrix4(part.matrixWorld)
+          .applyMatrix4(rootInverse);
+        if (point.y < lowestY) {
+          lowestY = point.y;
+          lowestPoint = point.clone();
+        }
+      }
+    }
+    return lowestPoint || new THREE.Vector3(0, -(this.v.cgOffset?.y || 0), 0);
+  }
+
+  // Find the lowest actual point on the model's landing gear, expressed in the
+  // aircraft root's local space. This is cached once because the gear geometry
+  // does not change during flight.
+  findPlaneGearContact() {
+    const root = this.v.root;
+    root.updateMatrixWorld(true);
+    const rootInverse = root.matrixWorld.clone().invert();
+    let lowestY = Infinity;
+    let lowestPoint = null;
+    const point = new THREE.Vector3();
+    for (const part of this.v.gear || []) {
+      const positions = part?.geometry?.attributes?.position;
+      if (!part?.isMesh || !positions) continue;
+      part.updateWorldMatrix(true, false);
+      for (let i = 0; i < positions.count; i++) {
+        point.fromBufferAttribute(positions, i)
+          .applyMatrix4(part.matrixWorld)
+          .applyMatrix4(rootInverse);
+        if (point.y < lowestY) {
+          lowestY = point.y;
+          lowestPoint = point.clone();
+        }
+      }
+    }
+    return lowestPoint || new THREE.Vector3(0, -(this.v.cgOffset?.y || 0), 0);
+  }
+
+  // World-space offset from the landing-gear ground reference to the aircraft root.
+  // The vector is recalculated for the current attitude so the wheels, not the
+  // fuselage origin, determine terrain contact on every runway and grass landing.
   worldCgOffset(q = this.q) {
-    return this.air === 'plane' && this.v.cgOffset
-      ? this.v.cgOffset.clone().applyQuaternion(q || new THREE.Quaternion())
-      : new THREE.Vector3();
+    if (this.air === 'plane') {
+      const contact = this.gearContactLocal
+        || new THREE.Vector3(0, -(this.v.cgOffset?.y || 0), 0);
+      return contact.clone().applyQuaternion(q || new THREE.Quaternion()).negate();
+    }
+    return new THREE.Vector3();
   }
 
   // ── state queries ──
@@ -151,9 +213,15 @@ export class Unit {
     this.crewSwitches[role] = { from: oldRole, crewId: replacement.id, time: this.time };
     return true;
   }
+  hasCrewRole(role) {
+    return this.v.modules.some((m) => m.kind === 'crew' &&
+      (m.role === role || m.originalRole === role));
+  }
   station(role) {
     const assigned = this.crewAtStation(role);
-    if (!assigned) return true;
+    // A role that does not exist on this vehicle is not required; a role that
+    // has been reassigned away must not silently count as an available station.
+    if (!assigned) return !this.hasCrewRole(role);
     if (assigned.hp > 0) return true;
     if (this.time - (this.deadT[role] || 0) < 10) return false;
     const replacement = this.replacementCrew(role);
@@ -165,10 +233,17 @@ export class Unit {
   }
   canFire() {
     if (!this.ok('breech') || !this.ok('barrel')) return false;
-    const crew = this.v.modules.filter((m) => m.kind === 'crew');
-    const operatorRole = crew.some((m) => m.role === 'Gunner') ? 'Gunner'
-      : crew.some((m) => m.role === 'Pilot') ? 'Pilot' : null;
+    const operatorRole = this.hasCrewRole('Gunner') ? 'Gunner'
+      : this.hasCrewRole('Pilot') ? 'Pilot' : null;
     return !operatorRole || this.station(operatorRole);
+  }
+  canReload() {
+    const operatorRole = this.hasCrewRole('Gunner') ? 'Gunner'
+      : this.hasCrewRole('Pilot') ? 'Pilot' : null;
+    if (operatorRole && !this.station(operatorRole)) return false;
+    // A loader is only required when the vehicle was designed with one.
+    // Autoloaders and single-crew weapons remain unaffected.
+    return !this.hasCrewRole('Loader') || this.station('Loader');
   }
   reloadMul() {
     const loader = this.crewAtStation('Loader');
@@ -352,7 +427,7 @@ export class Unit {
     this.time += dt;
     // Complete any eligible takeover automatically after its ten-second delay,
     // so the replacement physically occupies the station before it is used.
-    for (const role of ['Gunner', 'Driver', 'Pilot']) {
+    for (const role of ['Gunner', 'Loader', 'Driver', 'Pilot']) {
       const assigned = this.crewAtStation(role);
       if (assigned && assigned.hp <= 0 && this.time - (this.deadT[role] || 0) >= 10) {
         this.station(role);
@@ -540,7 +615,11 @@ export class Unit {
       if (this.y < gearGround + cgAtContact.y + 1.2) {
         // A gentle touchdown on the airfield runway lands the plane instead of crashing it.
         const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q), lUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q);
-        if (this.alive && this.gearDown && gearRunway && this.vel.y > -14 && nose.y > -.5 && lUp.y > .55 && sp < stall * 3.4) {
+        const landingSpeedLimit = gearRunway ? stall * 3.4 : stall * .55;
+        if (this.alive && this.gearDown && this.vel.y > -14 &&
+            nose.y > -.5 && lUp.y > .55 && sp < landingSpeedLimit) {
+          // Stable touchdown is allowed on the runway or on suitable open ground.
+          // The root is raised by its gear offset so the lowest wheel rests on the surface.
           this.landed = true;
           this.y = gearGround + cgAtContact.y;
           this.spd = Math.hypot(this.vel.x, this.vel.z);
@@ -596,6 +675,13 @@ export class Unit {
   aim(pt, dt, hiOverride, aimDirection = null) {
     if (!this.alive || this.air === 'plane' || this.spec.gun?.fixed) return;
     const S = this.spec, G = S.gun;
+    const operatorRole = this.hasCrewRole('Gunner') ? 'Gunner'
+      : this.air === 'heli' && this.hasCrewRole('Pilot') ? 'Pilot' : null;
+    if (operatorRole && !this.station(operatorRole)) {
+      this.playerTurretYawVelocity = 0;
+      this.playerTurretPitchVelocity = 0;
+      return;
+    }
     this.g.updateMatrixWorld(true);
     const turretOrigin = this.v.tu.getWorldPosition(new THREE.Vector3());
     const dx = pt.x - turretOrigin.x, dz = pt.z - turretOrigin.z;
@@ -647,12 +733,11 @@ export class Unit {
       this.v.gp.rotation.x = -this.gpit;
       this.g.updateMatrixWorld(true);
     }
-    const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul() * (this.station('Gunner') ? 1 : .5);
-    // Keep AI traverse unchanged. The local player's horizontal and vertical
-    // turret drives use the same crew-adjusted mechanical speed and acceleration.
+    const rate = (Math.max(24, S.trav * 2) * Math.PI / 180) * this.travMul();
+    // Gunner availability is enforced above. No half-speed emergency turret
+    // control remains while the gunner is knocked out.
     const maxAimSpeed = playerMechanicalAim
-      ? Math.max(5, Number(S.trav) || 18) * Math.PI / 180
-        * this.travMul() * (this.station('Gunner') ? 1 : .5)
+      ? Math.max(5, Number(S.trav) || 18) * Math.PI / 180 * this.travMul()
       : 0;
     const maxAimAccel = playerMechanicalAim
       ? Math.max(25 * Math.PI / 180, maxAimSpeed * 7)
@@ -856,6 +941,7 @@ export class Unit {
       group.selected = i; this.sel = this.loaded = i; return true;
     }
     if (i === this.sel || i >= this.ammo.length || this.ammo[i].c <= 0) return false;
+    if (!this.canReload()) return false;
     const G = this.spec.gun; this.sel = i;
     if (G.mag) { if (this.mag < G.mag) return 'Finish the belt first'; this.loaded = i; return true; }
     this.loaded = i; this.rl = G.reload * this.reloadMul(); return true;
@@ -1019,7 +1105,10 @@ export class Unit {
     }
   }
   tick(dt) {
-    this.rl = Math.max(0, this.rl - dt); this.srl = Math.max(0, this.srl - dt); this.mgRl = Math.max(0, this.mgRl - dt);
+    // The reload timer pauses completely until the Gunner and any required
+    // Loader are back at their stations.
+    if (this.canReload()) this.rl = Math.max(0, this.rl - dt);
+    this.srl = Math.max(0, this.srl - dt); this.mgRl = Math.max(0, this.mgRl - dt);
     if (this.fire > 0 && this.alive) {
       // Keep the vehicle alive while the extinguisher is actively working.
       // The engine still takes fire damage until the extinguishing finishes.
