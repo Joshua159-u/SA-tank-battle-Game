@@ -19,6 +19,7 @@ export function solvePitch(dd, dh, v, hi) {
   return Math.atan((v2 + (hi ? s : -s)) / (g * dd));
 }
 
+// Current synced build: crew role changes keep their original visual seats.
 export class Unit {
   constructor(name, scene, o = {}) {
     this.name = name; this.isPlayer = o.player === true; this.spec = VEH[name]; this.scene = scene;
