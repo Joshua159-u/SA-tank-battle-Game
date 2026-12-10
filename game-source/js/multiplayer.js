@@ -375,6 +375,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const wasActive = matchmakingActive;
     const hadPendingRequest = Boolean(matchmakingRequestPromise);
     const knownRandomLobby = Boolean(lobby && lobby.match_type === 'random' && lobby.status !== 'closed');
+    const pairedRandomLobby = knownRandomLobby && Boolean(lobby?.host_user_id && lobby?.guest_user_id);
     if (!wasActive && !hadPendingRequest && !knownRandomLobby && !joiningBattleActive) return false;
 
     // Invalidate every in-flight search and lobby refresh before contacting
@@ -396,14 +397,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       // This backend action now uses one database transaction to remove both
       // players from the queue and close their shared random 1 vs 1 lobby.
       const cancellation = await call('cancel_matchmaking');
-      let currentLobby = knownRandomLobby ? lobby : null;
-      if (!currentLobby && (wasActive || hadPendingRequest)) {
-        const data = await call('get_lobby');
-        currentLobby = data.lobby || null;
-      }
-
-      const closedRandomLobby = Boolean(cancellation.cancelled_lobby_id) ||
-        Boolean(currentLobby && currentLobby.match_type === 'random');
+      // Do not issue a second lobby request after the queue-cancel RPC. The
+      // RPC has already closed any matched lobby and removed the queue entry.
+      const closedRandomLobby = Boolean(cancellation.cancelled_lobby_id) || knownRandomLobby;
       if (closedRandomLobby) {
         lobby = null;
         // Close the Joining screen as soon as the server confirms cancellation.
@@ -416,7 +412,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       }
 
       if (!silent && (wasActive || closedRandomLobby || cancellation.cancelled)) {
-        const message = closedRandomLobby
+        const message = pairedRandomLobby
           ? 'Matchmaking cancelled. Both players have been removed from the queue.'
           : 'Matchmaking cancelled. You have been removed from the queue.';
         notify(message, 'info');
@@ -938,22 +934,19 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     renderPanel();
     $('mpPanel').hidden = false;
   });
-  // Listen in the capture phase on the whole dialog. This avoids another
-  // overlay or bubbling handler swallowing the Cancel click.
-  joiningScreen.addEventListener('click', async (event) => {
-    const button = event.target.closest?.('[data-mp-action="cancel-joining"]');
-    if (!button || !joiningScreen.contains(button)) return;
+  // Bind Cancel directly to the button. The dialog is a body-level modal,
+  // so its own button should receive the click without relying on dock bubbling.
+  const cancelJoiningButton = joiningScreen.querySelector('[data-mp-action="cancel-joining"]');
+  cancelJoiningButton?.addEventListener('click', async (event) => {
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
-    if (button.disabled) return;
-    button.disabled = true;
-    button.textContent = 'Cancelling...';
+    if (cancelJoiningButton.disabled) return;
+    cancelJoiningButton.disabled = true;
+    cancelJoiningButton.textContent = 'Cancelling...';
     const detail = joiningScreen.querySelector('#mpJoiningDetail');
     if (detail) detail.textContent = 'Cancelling matchmaking...';
     try {
-      // Friend-team starts leave that lobby; random 1 vs 1 uses the shared
-      // queue-cancel transaction for both players.
       if (lobby && lobby.match_type !== 'random' && lobby.status !== 'closed') {
         joiningCancelRequested = true;
         stopJoiningPoll();
@@ -968,10 +961,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         detail.textContent = 'Could not cancel. Please press Cancel again.';
       }
     } finally {
-      button.textContent = 'Cancel';
-      button.disabled = false;
+      cancelJoiningButton.textContent = 'Cancel';
+      cancelJoiningButton.disabled = false;
     }
-  }, true);
+  });
 
   root.addEventListener('click', onClick);
   root.addEventListener('submit', (event) => {
