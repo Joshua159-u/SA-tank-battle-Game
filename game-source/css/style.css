@@ -2948,3 +2948,30 @@ body.mp-joining-active #mpBattleControls > button {
   color: #aeb8c2;
   text-shadow: none;
 }
+
+/* Final hit-testing rules for the Joining Battle dialog. The dialog receives
+   pointer input; the existing compact battle controls stay on the top layer. */
+body.mp-joining-active #mpRoot {
+  z-index: 10220 !important;
+  pointer-events: auto !important;
+}
+body.mp-joining-active #mpBattleControls {
+  z-index: 10230 !important;
+  pointer-events: auto !important;
+}
+#mpJoiningBattle.mp-joining-battle {
+  z-index: 10210 !important;
+  pointer-events: auto !important;
+}
+#mpJoiningBattle .mp-joining-card {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto !important;
+}
+#mpJoiningBattle [data-mp-action="cancel-joining"] {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto !important;
+  cursor: pointer;
+  touch-action: manipulation;
+}
