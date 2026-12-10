@@ -47,18 +47,26 @@ export function drawDamage(ctx, unit, flash) {
     if (m.kind === 'wheel') { const w = v.wheels.find((w) => w.mod === m); if (w && !w.g.visible) { poly(boxPoly(m.hb, m.size[0], m.size[2]), null, '#ff3030', 1); continue; } }
     if (m.kind === 'crew') {
       m.hb.getWorldPosition(P).applyMatrix4(inv); const [x, y] = tx(P);
-      const switching = f <= 0 && typeof unit.isCrewSwitching === 'function' && unit.isCrewSwitching(m.role);
+      const switching = f <= 0 && !m.replacedBy && typeof unit.isCrewSwitching === 'function' && unit.isCrewSwitching(m.role);
+      const switchedIn = f > 0 && !!m.replacementFor;
+      const switchedOut = f <= 0 && !!m.replacedBy;
       const radius = Math.max(4, .26 * s);
-      ctx.fillStyle = fl ? '#fff' : f <= 0 ? '#111' : f < .99 ? '#ffb020' : '#55a8e8';
+      ctx.fillStyle = fl ? '#fff'
+        : switchedIn ? '#111'
+        : switchedOut ? '#55a8e8'
+        : f <= 0 ? '#111'
+        : f < .99 ? '#ffb020' : '#55a8e8';
       ctx.beginPath(); ctx.arc(x, y, radius, 0, 6.3); ctx.fill();
-      ctx.strokeStyle = switching ? '#ffb020' : f <= 0 ? '#ff3030' : '#0b1220';
-      ctx.lineWidth = switching ? 2.5 : 1.5; ctx.stroke();
+      ctx.strokeStyle = switchedIn ? '#ff3030'
+        : switchedOut ? '#0b1220'
+        : switching ? '#ffb020'
+        : f <= 0 ? '#ff3030' : '#0b1220';
+      ctx.lineWidth = switchedIn || switching ? 2.5 : 1.5; ctx.stroke();
       if (switching) {
-        // The takeover uses the same ten-second simulation timer as Unit.station().
-        // Draw one continuous revolution instead of repeatedly looping the ring.
+        // Draw the one ten-second takeover cycle only on the crew member leaving the station.
         const startedAt = Number(unit.deadT?.[m.role]);
         const elapsed = Number.isFinite(startedAt)
-          ? Math.max(0, Math.min(10, (unit.time - startedAt)))
+          ? Math.max(0, Math.min(10, unit.time - startedAt))
           : 0;
         const progress = elapsed / 10;
         ctx.beginPath(); ctx.strokeStyle = '#ffb020'; ctx.lineWidth = 2.5;
