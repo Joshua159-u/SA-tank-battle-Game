@@ -1619,10 +1619,10 @@ function plane(c) {
     const mainB = gearY - .3, tailB = ty - .12, th = Math.atan2(tailB - mainB, mz - tz);
     r.userData.restPitch = th; hy = -(mz * Math.tan(th)) - mainB;
   }
-  // Move the aircraft model origin to a practical centre-of-gravity point:
-  // near the wing / fuselage centre (about 25% chord), well above the wheel hubs.
-  // Physics positions and rotations now refer to this point, not the landing gear.
-  const cgOffset = new THREE.Vector3(0, hy, Wg.z - Wg.cr * .25);
+  // Keep the aircraft origin on the fuselage centreline, rather than
+  // offsetting it toward the wing's leading quarter. Preserve the vertical
+  // landing-gear reference so runway height calculations remain consistent.
+  const cgOffset = new THREE.Vector3(0, hy, 0);
   hull.position.sub(cgOffset);
   c.cgOffset = cgOffset;
   c.gear = hull.children.slice(g0);
