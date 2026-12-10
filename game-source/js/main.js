@@ -1819,7 +1819,7 @@ async function leaveMultiplayerBattle() {
   // Notify the other player before stopping the shared session so the 1 vs 1
   // can end immediately without replacing the missing player with AI.
   await battle.sendNetworkPacket({ type: 'battle-player-left', role: battle.networkRole, playerName: ACTIVE_ACCOUNT.displayName });
-  multiplayer.endMatch();
+  await multiplayer.endMatch();
   battle.stop();
   battle.clear();
   match = null;

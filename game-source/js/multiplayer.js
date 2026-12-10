@@ -963,9 +963,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     renderPanel();
     $('mpPanel').hidden = false;
   });
-  // Both pointer and keyboard activation are handled on this standalone
-  // button. Pointer-down starts the action immediately; the click handler is
-  // the keyboard/accessibility fallback. A single guard prevents duplicates.
+  // The document-level capture listener routes Cancel clicks straight here,
+  // even if a parent overlay or hangar handler would otherwise intercept them.
   const handleJoiningCancel = async (event) => {
     event?.preventDefault?.();
     event?.stopPropagation?.();
@@ -1020,18 +1019,14 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       joiningCancelButton.disabled = false;
     }
   };
-  joiningCancelButton.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return;
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const button = target?.closest?.('#mpJoiningCancelButton');
+    if (!button || joiningScreen.hidden) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
     void handleJoiningCancel(event);
-  }, true);
-  joiningCancelButton.onclick = (event) => {
-    void handleJoiningCancel(event);
-  };
-  joiningCancelButton.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      // Let the browser's native keyboard click fire exactly once.
-      event.stopPropagation();
-    }
   }, true);
 
   root.addEventListener('click', onClick);
@@ -1061,19 +1056,37 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     if (matchChannel) void supabase.removeChannel(matchChannel);
   });
 
-  function endMatch() {
+  async function endMatch() {
     matchStarted = false;
     setJoiningBattle(false);
     stopJoiningPoll();
     if (lobby?.match_type === 'random') {
       const lobbyId = lobby.id;
-      lobby = null;
-      void call('leave_lobby', { lobby_id: lobbyId }).catch((error) => console.warn('Could not close random 1 vs 1 lobby:', error));
+      const wasReadyGuest = lobby.host_user_id !== userId && lobby.guest_ready === true;
+      if (wasReadyGuest) {
+        try {
+          const data = await withTimeout(
+            call('set_ready', { lobby_id: lobbyId, ready: false }),
+            3500,
+            'The Ready status reset timed out.'
+          );
+          if (lobby?.id === lobbyId && data.lobby) lobby = data.lobby;
+        } catch (error) {
+          console.warn('Could not clear random-match Ready state before exit:', error);
+        }
+      }
+      if (lobby?.id === lobbyId) lobby = null;
+      void call('leave_lobby', { lobby_id: lobbyId })
+        .catch((error) => console.warn('Could not close random 1 vs 1 lobby:', error));
       void ensureMatchChannel();
       renderLobby();
       return;
     }
-    void resetGuestReady().catch((error) => console.warn('Could not reset multiplayer Ready state:', error));
+    try {
+      await withTimeout(resetGuestReady(), 3500, 'The Ready status reset timed out.');
+    } catch (error) {
+      console.warn('Could not reset multiplayer Ready state:', error);
+    }
     renderLobby();
   }
 

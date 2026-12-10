@@ -2152,7 +2152,21 @@ export class Battle {
       spawnShield: Math.max(0, this.protT || 0),
       fire: clamp(Number(p.fire) || 0, 0, 60),
       airHealth: Number.isFinite(p.shp) ? p.shp : null, quaternion,
-      modules: p.v && Array.isArray(p.v.modules) ? p.v.modules.map((module) => [module.id, module.hp]) : []
+      modules: p.v && Array.isArray(p.v.modules) ? p.v.modules.map((module) => {
+        const state = { id: module.id, hp: module.hp };
+        if (module.kind === 'crew') {
+          state.role = module.role;
+          state.originalRole = module.originalRole || module.role;
+          state.replacementFor = module.replacementFor || null;
+          state.reassignedFrom = module.reassignedFrom || null;
+          state.replacedBy = Number.isInteger(module.replacedBy) ? module.replacedBy : null;
+          state.stationAssignedAt = Number(module.stationAssignedAt) || 0;
+          state.nm = module.nm || module.role;
+          state.hb = module.hb.position.toArray();
+          state.vis = module.vis.position.toArray();
+        }
+        return state;
+      }) : []
     });
   }
   applyNetworkModuleState(unit, modules) {
@@ -2163,6 +2177,18 @@ export class Battle {
       if (!Number.isInteger(id) || !Number.isFinite(hp)) continue;
       const module = unit.v.modules.find((item) => item.id === id);
       if (!module) continue;
+      if (!Array.isArray(entry) && module.kind === 'crew') {
+        if (typeof entry.role === 'string') module.role = entry.role;
+        if (typeof entry.originalRole === 'string') module.originalRole = entry.originalRole;
+        if (typeof entry.replacementFor === 'string' || entry.replacementFor === null) module.replacementFor = entry.replacementFor;
+        if (typeof entry.reassignedFrom === 'string' || entry.reassignedFrom === null) module.reassignedFrom = entry.reassignedFrom;
+        if (Number.isInteger(entry.replacedBy) || entry.replacedBy === null) module.replacedBy = entry.replacedBy;
+        if (Number.isFinite(entry.stationAssignedAt)) module.stationAssignedAt = entry.stationAssignedAt;
+        if (typeof entry.nm === 'string') module.nm = entry.nm;
+        if (Array.isArray(entry.hb) && entry.hb.length === 3 && entry.hb.every(Number.isFinite)) module.hb.position.fromArray(entry.hb);
+        if (Array.isArray(entry.vis) && entry.vis.length === 3 && entry.vis.every(Number.isFinite)) module.vis.position.fromArray(entry.vis);
+        module.specs = { ...(module.specs || {}), Role: module.role };
+      }
       const desired = clamp(hp, 0, module.max);
       if (desired < module.hp) unit.damageModule(module, module.hp - desired);
       else {
@@ -2488,9 +2514,16 @@ export class Battle {
     }
     if (!target) return;
     const k = Math.min(1, dt * 12);
+    const previousPosition = new THREE.Vector3(u.x, u.y, u.z);
     u.x += (target.x - u.x) * k;
     u.y += (target.y - u.y) * k;
     u.z += (target.z - u.z) * k;
+    if (u.vel && dt > 1e-4) {
+      const measuredVelocity = new THREE.Vector3(
+        u.x - previousPosition.x, u.y - previousPosition.y, u.z - previousPosition.z
+      ).divideScalar(dt);
+      u.vel.lerp(measuredVelocity, Math.min(1, dt * 8));
+    }
     u.hd += wrapA(target.heading - u.hd) * k;
     u.spd = target.speed;
     if (target.alive !== u.alive) {
@@ -2890,13 +2923,20 @@ export class Battle {
     if (c.width !== vw || c.height !== vh) { c.width = vw; c.height = vh; }
     o.clearRect(0, 0, vw, vh);
     const proj = (v) => { const q = v.clone().project(this.cam); return q.z < 1 ? [(q.x + 1) / 2 * vw, (1 - q.y) / 2 * vh] : null; };
+    const arcadeAirLead = this.mode === 'air' && p.air === 'plane' &&
+      (String(this.battleModeId || '').endsWith('-arcade') || (!this.battleModeId && this.rules !== 'realistic'));
+    let arcadeLeadTarget = null, arcadeLeadDistance = Infinity;
     // enemy markers
     for (const u of this.units) if (u !== p && u.alive) {
+      const friendly = (u.team || 0) === (p.team || 0);
+      const d = u.air ? Math.hypot(u.x - p.x, u.y - p.y, u.z - p.z) : Math.hypot(u.x - p.x, u.z - p.z);
+      if (arcadeAirLead && !friendly && u.air && d < arcadeLeadDistance) {
+        arcadeLeadTarget = u;
+        arcadeLeadDistance = d;
+      }
       // Aircraft specs do not have tank clearance/height fields; use a safe body offset.
       const markerHeight = u.air ? 2.2 : u.spec.m.clr + u.spec.m.H + 2.2;
       const s = proj(new THREE.Vector3(u.x, u.y + markerHeight, u.z)); if (!s) continue;
-      const friendly = (u.team || 0) === (p.team || 0);
-      const d = u.air ? Math.hypot(u.x - p.x, u.y - p.y, u.z - p.z) : Math.hypot(u.x - p.x, u.z - p.z);
       // Realistic battles only reveal friendly contacts. Enemy vehicles have
       // no marker or nameplate, so they can use concealment and cover.
       const realisticLabels = realisticBattle;
@@ -3050,18 +3090,45 @@ export class Battle {
         o.stroke();
       }
     } else if (p.air === 'plane') {
-      // Keep only the aircraft nose-direction marker. Do not calculate enemy lead points
-      // or add a ballistic drop estimate to the player's aiming display.
       const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(p.q);
-      const s = proj(new THREE.Vector3(p.x, p.y, p.z).addScaledVector(nose, 300));
-      if (s) {
+      const noseScreen = proj(new THREE.Vector3(p.x, p.y, p.z).addScaledVector(nose, 300));
+      if (noseScreen) {
         o.strokeStyle = outOfAmmo ? '#fbbf24' : '#7dff8f';
         o.lineWidth = 2;
         o.beginPath();
-        o.arc(s[0], s[1], 9, 0, 6.3);
-        o.moveTo(s[0] - 18, s[1]); o.lineTo(s[0] - 9, s[1]);
-        o.moveTo(s[0] + 9, s[1]); o.lineTo(s[0] + 18, s[1]);
+        o.arc(noseScreen[0], noseScreen[1], 9, 0, 6.3);
+        o.moveTo(noseScreen[0] - 18, noseScreen[1]); o.lineTo(noseScreen[0] - 9, noseScreen[1]);
+        o.moveTo(noseScreen[0] + 9, noseScreen[1]); o.lineTo(noseScreen[0] + 18, noseScreen[1]);
         o.stroke();
+      }
+      // Air Arcade lead point based on the nearest living enemy aircraft.
+      if (arcadeAirLead && arcadeLeadTarget) {
+        const ammo = p.ammo?.[p.loaded] || p.ammo?.[p.sel] || p.ammo?.[0];
+        const projectileSpeed = (SHELL[ammo?.t]?.v || SHELL.MG.v) + Math.max(0, p.spd || 0);
+        const flightTime = clamp(arcadeLeadDistance / Math.max(70, projectileSpeed), .03, 2.6);
+        const leadPoint = new THREE.Vector3(
+          arcadeLeadTarget.x,
+          arcadeLeadTarget.y + 1.2,
+          arcadeLeadTarget.z
+        );
+        if (arcadeLeadTarget.vel) leadPoint.addScaledVector(arcadeLeadTarget.vel, flightTime);
+        leadPoint.y += .5 * 9.81 * flightTime * flightTime;
+        const leadScreen = proj(leadPoint);
+        if (leadScreen && leadScreen[0] > -30 && leadScreen[0] < vw + 30 &&
+            leadScreen[1] > -30 && leadScreen[1] < vh + 30) {
+          o.save();
+          o.strokeStyle = '#7dff8f'; o.fillStyle = '#7dff8f'; o.lineWidth = 2.2;
+          o.beginPath(); o.arc(leadScreen[0], leadScreen[1], 13, 0, 6.3); o.stroke();
+          o.beginPath();
+          o.moveTo(leadScreen[0] - 19, leadScreen[1]); o.lineTo(leadScreen[0] - 7, leadScreen[1]);
+          o.moveTo(leadScreen[0] + 7, leadScreen[1]); o.lineTo(leadScreen[0] + 19, leadScreen[1]);
+          o.moveTo(leadScreen[0], leadScreen[1] - 19); o.lineTo(leadScreen[0], leadScreen[1] - 7);
+          o.moveTo(leadScreen[0], leadScreen[1] + 7); o.lineTo(leadScreen[0], leadScreen[1] + 19);
+          o.stroke();
+          o.font = '800 10px system-ui'; o.textAlign = 'center';
+          o.fillText('LEAD', leadScreen[0], leadScreen[1] - 19);
+          o.restore();
+        }
       }
     }
     // reload ring

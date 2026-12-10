@@ -3092,3 +3092,40 @@ body.mp-joining-active #mpRoot,
 body.mp-joining-active #mpBattleControls {
   z-index: 100 !important;
 }
+
+/* Hide the bottom-right social/team toolbar during battles.
+   Keep notifications clickable at the top centre below the battle header. */
+body.battle #mpRoot {
+  position: fixed !important;
+  inset: 0 !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  pointer-events: none !important;
+  z-index: 12000 !important;
+}
+body.battle #mpDock,
+body.battle #mpPanel,
+body.battle #mpProfileDock,
+body.battle #mpBattleControls,
+body.battle #mpMatchmakingStatus {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body.battle #mpToast {
+  position: fixed !important;
+  top: 68px !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: translateX(-50%) !important;
+  width: min(430px, calc(100vw - 28px)) !important;
+  max-width: calc(100vw - 28px) !important;
+  z-index: 12001 !important;
+  pointer-events: auto !important;
+}
+body.battle #mpToast[hidden] { display: none !important; }
+body.battle #mpToast .mp-toast-actions,
+body.battle #mpToast button { pointer-events: auto !important; }

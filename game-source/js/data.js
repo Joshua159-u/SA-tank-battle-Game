@@ -377,7 +377,7 @@ export const VEH = {
     desc: 'Parallel 8x8 armoured-car prototype in the late-1970s programme, branching from the Ratel family.',
     crew: ['Commander', 'Gunner', 'Loader', 'Driver'], mass: 59,
     engine: { name: 'Concept-series V12 diesel (game unit)', hp: 1200, rpm: 2500 }, trans: { name: 'Experimental automatic gearbox', gears: '6F / 2R' }, fuel: 1100,
-    vmax: 68, vrev: 20, trav: 34, armor: { h: [290, 125, 82, 55, 48], t: [430, 170, 110, 65] },
+    vmax: 68, vrev: 20, trav: 34, armor: { h: [65, 48, 36, 28, 20], t: [68, 50, 36, 24] },
     gun: { name: 'Concept-series arcade cannon', reload: 5.5, dep: [-10, 24], ammo: [{ t: 'APFSDS', n: 'Concept APFSDS', pen: 520, c: 30 }, { t: 'HEAT', n: 'Concept HEAT', pen: 420, c: 12 }, { t: 'HE', n: 'Concept HE', pen: 20, c: 10 }] },
     mg: MG('7.62 mm vehicle MG', '7.62 mm', 12, 1200, 12, 'coax'),
     m: { kind: 'wheeled', L: 7.75, W: 2.92, H: 1.42, clr: .48, axles: [-2.55, 0, 2.45], wr: .57, engine: 'rearleft', nose: 1.35,
@@ -388,7 +388,7 @@ export const VEH = {
     desc: 'Parallel 8x8 armoured-car prototype in the late-1970s programme, branching from the Eland family.',
     crew: ['Commander', 'Gunner', 'Loader', 'Driver'], mass: 62,
     engine: { name: 'Concept-series V12 diesel Mk II (game unit)', hp: 1320, rpm: 2500 }, trans: { name: 'Digital automatic gearbox', gears: '7F / 2R' }, fuel: 1180,
-    vmax: 72, vrev: 22, trav: 38, armor: { h: [360, 145, 95, 65, 55], t: [520, 195, 125, 75] },
+    vmax: 72, vrev: 22, trav: 38, armor: { h: [72, 54, 40, 30, 22], t: [74, 54, 38, 26] },
     gun: { name: 'Concept II arcade cannon', reload: 5.1, dep: [-10, 25], ammo: [{ t: 'APFSDS', n: 'Concept II APFSDS', pen: 590, c: 30 }, { t: 'HEAT', n: 'Concept II HEAT', pen: 460, c: 12 }, { t: 'HE', n: 'Concept II HE', pen: 22, c: 10 }] },
     mg: MG('7.62 mm vehicle MG', '7.62 mm', 12, 1300, 12, 'coax'),
     m: { kind: 'wheeled', L: 6.85, W: 2.62, H: 1.18, clr: .44, axles: [-2.15, -.72, .72, 2.15], wr: .49, engine: 'rear', nose: 1.05,
@@ -399,7 +399,7 @@ export const VEH = {
     desc: 'Parallel 8x8 armoured-car prototype in the late-1970s programme, branching from the Saracen family.',
     crew: ['Commander', 'Gunner', 'Loader', 'Driver'], mass: 66,
     engine: { name: 'Concept-series hybrid V12 (game unit)', hp: 1450, rpm: 2600 }, trans: { name: 'Advanced automatic gearbox', gears: '8F / 2R' }, fuel: 1250,
-    vmax: 76, vrev: 24, trav: 42, armor: { h: [420, 160, 108, 75, 65], t: [610, 220, 145, 85] },
+    vmax: 76, vrev: 24, trav: 42, armor: { h: [80, 58, 44, 32, 24], t: [82, 60, 42, 28] },
     gun: { name: 'Concept III arcade cannon', reload: 4.8, dep: [-10, 26], ammo: [{ t: 'APFSDS', n: 'Concept III APFSDS', pen: 650, c: 28 }, { t: 'HEAT', n: 'Concept III HEAT', pen: 500, c: 12 }, { t: 'HE', n: 'Concept III HE', pen: 24, c: 10 }] },
     mg: MG('7.62 mm vehicle MG', '7.62 mm', 12, 1400, 12, 'coax'),
     m: { kind: 'wheeled', L: 7.35, W: 2.88, H: 1.58, clr: .46, axles: [-2.35, 0, 2.25], wr: .58, engine: 'front', nose: 1.3,
@@ -840,13 +840,13 @@ export const VEH = {
     fuel: 900,
     vmax: 42, vrev: 9, trav: 16,
     armor: { h: [75, 38, 25, 19, 13], t: [25, 19, 13, 13] },
-    // Generic in-game HE ammunition; values are game balance, not real firing data.
-    gun: { name: 'M55 main howitzer', reload: 8.5, dep: [-5, 28], ammo: [{ t: 'HE', n: 'Heavy HE shell', pen: 18, c: 18 }] },
+    // Arcade balance only: HE penetration is a game value, not real-world ballistics.
+    gun: { name: 'M55 main howitzer', reload: 8.5, dep: [-5, 28], ammo: [{ t: 'HE', n: 'Heavy HE shell', pen: 64, c: 18 }] },
     m: {
       kind: 'tracked', L: 7.35, W: 3.55, H: 1.42, clr: .46,
       rw: 6, wr: .35, sus: 'torsion', spr: 'front', rr: 3, sr: .32,
       engine: 'rear', skirt: 1,
-      tur: { shape: 'm55', z: -1.0, w: 3.55, l: 3.85, h: 1.34 },
+      tur: { shape: 'm55', z: -1.0, w: 3.85, l: 3.85, h: 1.34 },
       gun: { len: 4.6, r: .105, brake: 0, mant: 'flat' },
       style: 'm55'
     },

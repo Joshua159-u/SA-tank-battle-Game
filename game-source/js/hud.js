@@ -49,31 +49,32 @@ export function drawDamage(ctx, unit, flash) {
       m.hb.getWorldPosition(P).applyMatrix4(inv); const [x, y] = tx(P);
       const switching = f <= 0 && !m.replacedBy && typeof unit.isCrewSwitching === 'function' && unit.isCrewSwitching(m.role);
       const switchedIn = f > 0 && !!m.replacementFor;
-      const switchedOut = f <= 0 && !!m.replacedBy;
+      const knockedOut = f <= 0;
       const radius = Math.max(4, .26 * s);
-      ctx.fillStyle = fl ? '#fff'
-        : switchedIn ? '#111'
-        : switchedOut ? '#55a8e8'
-        : f <= 0 ? '#111'
+      ctx.fillStyle = fl && !knockedOut ? '#fff'
+        : switchedIn || knockedOut ? '#050505'
         : f < .99 ? '#ffb020' : '#55a8e8';
       ctx.beginPath(); ctx.arc(x, y, radius, 0, 6.3); ctx.fill();
       ctx.strokeStyle = switchedIn ? '#ff3030'
-        : switchedOut ? '#0b1220'
-        : switching ? '#ffb020'
-        : f <= 0 ? '#ff3030' : '#0b1220';
-      ctx.lineWidth = switchedIn || switching ? 2.5 : 1.5; ctx.stroke();
+        : knockedOut ? '#ffd22e'
+        : '#0b1220';
+      ctx.lineWidth = switchedIn || knockedOut ? 2.5 : 1.5;
+      ctx.stroke();
+      if (knockedOut) {
+        ctx.beginPath(); ctx.strokeStyle = '#40ff73'; ctx.lineWidth = 1.7;
+        ctx.arc(x, y, radius + 3.2, 0, 6.3); ctx.stroke();
+        ctx.beginPath(); ctx.strokeStyle = '#1fd65c'; ctx.lineWidth = 1.35;
+        ctx.arc(x, y, radius + 6.1, 0, 6.3); ctx.stroke();
+      }
       if (switching) {
-        // Draw the one ten-second takeover cycle only on the crew member leaving the station.
         const startedAt = Number(unit.deadT?.[m.role]);
         const elapsed = Number.isFinite(startedAt)
           ? Math.max(0, Math.min(10, unit.time - startedAt))
           : 0;
         const progress = elapsed / 10;
-        ctx.beginPath(); ctx.strokeStyle = '#ffb020'; ctx.lineWidth = 2.5;
-        ctx.arc(x, y, radius + 3, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+        ctx.beginPath(); ctx.strokeStyle = '#40ff73'; ctx.lineWidth = 2;
+        ctx.arc(x, y, radius + 8.5, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
         ctx.stroke();
-        ctx.font = '700 8px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffca65';
-        ctx.fillText('SWITCH', x + radius + 4, y + 3);
       }
       continue;
     }

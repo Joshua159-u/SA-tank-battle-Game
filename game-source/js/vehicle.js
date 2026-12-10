@@ -104,15 +104,20 @@ export class Unit {
 
   // World-space offset from the landing-gear ground reference to the aircraft root.
   // Re-evaluate the lowest gear vertex at the current pitch, roll and yaw.
-  worldCgOffset(q = this.q) {
+  worldCgOffset(q = this.q, baseX = this.x, baseZ = this.z) {
     if (this.air === 'plane') {
       const rotation = q || new THREE.Quaternion();
-      let lowestY = Infinity;
+      let highestRequiredRoot = -Infinity;
       let contact = null;
+      // Check the terrain below every point of the actual landing gear.
+      // The highest required root position prevents one wheel clipping into
+      // sloped runways or uneven ground while another wheel touches down.
       for (const localPoint of this.gearContactPointsLocal || []) {
         const rotated = localPoint.clone().applyQuaternion(rotation);
-        if (rotated.y < lowestY) {
-          lowestY = rotated.y;
+        const terrainY = hf(baseX + rotated.x, baseZ + rotated.z);
+        const requiredRootY = terrainY - rotated.y;
+        if (requiredRootY > highestRequiredRoot) {
+          highestRequiredRoot = requiredRootY;
           contact = rotated;
         }
       }
@@ -133,11 +138,13 @@ export class Unit {
   }
   isCrewSwitching(role) {
     const assigned = this.crewAtStation(role);
-    if (!assigned || assigned.hp > 0 || !this.replacementCrew(role)) return false;
+    if (!assigned || assigned.hp > 0 || assigned.replacedBy || !this.replacementCrew(role)) return false;
     return this.time - (this.deadT[role] || 0) < 10;
   }
   getCrewSwitchingRoles() {
-    return [...new Set(this.v.modules.filter((m) => m.kind === 'crew').map((m) => m.role))]
+    return [...new Set(this.v.modules
+      .filter((m) => m.kind === 'crew' && m.hp <= 0 && !m.replacedBy)
+      .map((m) => m.role))]
       .filter((role) => this.isCrewSwitching(role));
   }
   getCrewReassignedRoles() {
@@ -148,8 +155,13 @@ export class Unit {
     const protectedRoles = role === 'Gunner' ? ['Driver', 'Pilot']
       : role === 'Driver' ? ['Gunner', 'Pilot']
       : ['Driver', 'Pilot'];
+    // Only fully healthy crew may transfer to a new station. Yellow/damaged
+    // or already reassigned crew must remain where they currently are.
     const available = this.crewAlive().filter((m) =>
-      m !== current && m.role !== role && !protectedRoles.includes(m.role)
+      m !== current &&
+      m.hp >= Math.max(1, m.max) - .001 &&
+      !m.replacementFor && !m.reassignedFrom &&
+      m.role !== role && !protectedRoles.includes(m.role)
     );
     const priority = role === 'Gunner'
       ? ['Commander', 'Loader', 'Radio operator', 'Machine gunner', 'Instructor']
@@ -163,7 +175,10 @@ export class Unit {
     return available.find((m) => SPARE.includes(m.role)) || null;
   }
   switchCrewStation(role, knockedOut, replacement) {
-    if (!knockedOut || !replacement || knockedOut === replacement) return false;
+    if (!knockedOut || !replacement || knockedOut === replacement ||
+        knockedOut.hp > 0 || knockedOut.replacedBy ||
+        replacement.hp < Math.max(1, replacement.max) - .001 ||
+        replacement.replacementFor || replacement.reassignedFrom) return false;
     const targetHb = knockedOut.hb.getWorldPosition(new THREE.Vector3());
     const targetVis = knockedOut.vis.getWorldPosition(new THREE.Vector3());
     replacement.hb.parent.updateWorldMatrix(true, false);
@@ -199,7 +214,7 @@ export class Unit {
     // has been reassigned away must not silently count as an available station.
     if (!assigned) return !this.hasCrewRole(role);
     if (assigned.hp > 0) return true;
-    if (this.time - (this.deadT[role] || 0) < 10) return false;
+    if (assigned.replacedBy || this.time - (this.deadT[role] || 0) < 10) return false;
     const replacement = this.replacementCrew(role);
     return !!replacement && this.switchCrewStation(role, assigned, replacement);
   }
@@ -216,14 +231,14 @@ export class Unit {
   canReload() {
     const operatorRole = this.hasCrewRole('Gunner') ? 'Gunner'
       : this.hasCrewRole('Pilot') ? 'Pilot' : null;
-    if (operatorRole && !this.station(operatorRole)) return false;
-    // A loader is only required when the vehicle was designed with one.
-    // Autoloaders and single-crew weapons remain unaffected.
-    return !this.hasCrewRole('Loader') || this.station('Loader');
+    // The gunner/operator must be available. A lost loader slows reload rather
+    // than permanently locking the gun.
+    return !operatorRole || this.station(operatorRole);
   }
   reloadMul() {
     const loader = this.crewAtStation('Loader');
-    return (loader && loader.hp <= 0 ? 1.45 : 1) * (this.crewAlive().length < this.crewN - 1 ? 1.15 : 1);
+    const loaderUnavailable = this.hasCrewRole('Loader') && (!loader || loader.hp <= 0);
+    return (loaderUnavailable ? 2.0 : 1) * (this.crewAlive().length < this.crewN - 1 ? 1.15 : 1);
   }
   travMul() { const d = this.mods('tdrive')[0]; return !d ? 1 : d.hp <= 0 ? .15 : d.hp < d.max * .6 ? .55 : 1; }
   trackBroken(side) { const t = this.v.tracks.find((t) => t.side === side); return t && t.mod.hp <= 0; }
@@ -354,6 +369,16 @@ export class Unit {
     flying.position.copy(position);
     flying.quaternion.copy(rotation);
     this.scene.add(flying);
+    // The external turret shell is gone, so remove all turret armour raycasts.
+    this.v.armor = this.v.armor.filter((plate) => {
+      let parent = plate.parent;
+      while (parent && parent !== turret) parent = parent.parent;
+      const belongsToTurret = parent === turret || plate.userData?.armor?.frame === 'turret';
+      if (!belongsToTurret) return true;
+      plate.raycast = () => {};
+      plate.userData.detachedTurret = true;
+      return false;
+    });
     // Keep the turret group and its internal module groups in the vehicle.
     this.turretDetached = true;
     const forward = new THREE.Vector3(Math.sin(this.hd), 0, Math.cos(this.hd));
@@ -581,6 +606,8 @@ export class Unit {
           && this.y - (gearGroundBeforeMove + cgBeforeMove.y) < 14) {
         this.vel.y = Math.max(this.vel.y, -3);
         sp = Math.min(sp, Math.max(stall * 1.3, sp - dt * 8));
+        const currentSpeed = this.vel.length();
+        if (currentSpeed > sp && currentSpeed > .001) this.vel.setLength(sp);
       }
       this.x += this.vel.x * dt; this.z += this.vel.z * dt; this.y += this.vel.y * dt;
       this.x = clamp(this.x, -AIR, AIR); this.z = clamp(this.z, -AIR, AIR);
@@ -588,22 +615,28 @@ export class Unit {
       const gearX = this.x - cgAtContact.x, gearZ = this.z - cgAtContact.z;
       const gearGround = hf(gearX, gearZ);
       const gearRunway = onRunway(gearX, gearZ, 15);
-      if (this.y < gearGround + cgAtContact.y + 1.2) {
-        // A gentle touchdown on the airfield runway lands the plane instead of crashing it.
-        const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q), lUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q);
-        const landingSpeedLimit = gearRunway ? stall * 3.4 : stall * .55;
-        if (this.alive && this.gearDown && this.vel.y > -14 &&
-            nose.y > -.5 && lUp.y > .55 && sp < landingSpeedLimit) {
-          // Stable touchdown is allowed on the runway or on suitable open ground.
-          // The root is raised by its gear offset so the lowest wheel rests on the surface.
+      if (this.y <= gearGround + cgAtContact.y + .55) {
+        const nose = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q);
+        const lUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q);
+        const actualLandingSpeed = Math.hypot(this.vel.x, this.vel.z);
+        const landingSpeedLimit = gearRunway ? stall * 2.15 : stall * 1.0;
+        const descentLimit = gearRunway ? -10 : -7.5;
+        if (this.alive && this.gearDown && this.vel.y > descentLimit &&
+            nose.y > -.38 && lUp.y > .42 && actualLandingSpeed < landingSpeedLimit) {
           this.landed = true;
-          this.y = gearGround + cgAtContact.y;
-          this.spd = Math.hypot(this.vel.x, this.vel.z);
+          this.y = gearGround + cgAtContact.y + .025;
+          this.spd = actualLandingSpeed;
           this.hd = Math.atan2(nose.x, nose.z);
-          this.vel.y = 0; this.place(); return;
+          this.vel.y = 0;
+          this.vel.x = Math.sin(this.hd) * this.spd;
+          this.vel.z = Math.cos(this.hd) * this.spd;
+          this.place();
+          return;
         }
-        this.y = gearGround + cgAtContact.y + 1.2;
-        if (this.alive) this.kill(gearRunway ? (this.gearDown ? 'Crashed on landing' : 'Belly landing – gear was up') : 'Crashed into the ground');
+        this.y = gearGround + cgAtContact.y + .12;
+        if (this.alive) this.kill(gearRunway
+          ? (this.gearDown ? 'Hard landing' : 'Belly landing – gear was up')
+          : 'Hard ground landing');
         this.vel.multiplyScalar(.2);
       }
       this.y = Math.min(this.y, 900);
@@ -635,9 +668,9 @@ export class Unit {
     const gearX = this.x - cg.x, gearZ = this.z - cg.z;
     const g2 = hf(gearX, gearZ);
     this.y = g2 + cg.y;
-    if (!onRunway(gearX, gearZ, 30) && sp > stall * .6) {
-      this.landed = false;
-      if (this.alive) this.kill('Crashed off the runway');
+    if (!onRunway(gearX, gearZ, 30)) {
+      sp = Math.max(0, sp - dt * stall * 1.4);
+      this.y = g2 + cg.y + .025;
     }
     this.vel.set(Math.sin(this.hd), 0, Math.cos(this.hd)).multiplyScalar(sp);
     this.spd = sp;

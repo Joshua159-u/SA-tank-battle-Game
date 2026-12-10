@@ -101,6 +101,7 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
   // ── penetration ──
   R.kind = 'pen';
   const over = Math.min(3, Math.max(0, pen) / Math.max(20, lastEff));
+  const impactInside = inside.clone();
   const start = inside.addScaledVector(dir, .03);
   R.entry = toLocal(unit, start);
   const rays = [];
@@ -123,6 +124,25 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
       if (left < 6) { end = x.point.clone(); break; }
     }
     R.paths.push({ a: toLocal(unit, o), b: toLocal(unit, end), main: !!r.main });
+  }
+  // HE overpressure is a location-based gameplay bonus, not a real-world
+  // pressure/weapon model. An internal HE impact only affects nearby crew.
+  if (ammo.t === 'HE' && R.kind === 'pen') {
+    const pressureRadius = 1.35;
+    let pressureHits = 0;
+    for (const crew of unit.v.modules) {
+      if (crew.kind !== 'crew' || crew.hp <= 0) continue;
+      const crewCentre = crew.hb.getWorldPosition(new THREE.Vector3());
+      const distance = crewCentre.distanceTo(impactInside);
+      if (distance > pressureRadius) continue;
+      const falloff = 1 - distance / pressureRadius;
+      unit.damageModule(crew, 65 + falloff * 60, R);
+      pressureHits++;
+    }
+    if (pressureHits) {
+      R.overpressure = true;
+      R.events.push('OVERPRESSURE');
+    }
   }
   unit.afterHit(R);
   return R;
