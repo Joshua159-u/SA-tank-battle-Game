@@ -2975,3 +2975,34 @@ body.mp-joining-active #mpBattleControls {
   cursor: pointer;
   touch-action: manipulation;
 }
+
+/* The Joining Battle modal must be above every hangar control. The older
+   rules raised #mpRoot above the card, allowing its transparent area to
+   intercept the Cancel click even while the button remained visible. */
+body.mp-joining-active #mpRoot,
+body.mp-joining-active #mpBattleControls {
+  z-index: 100 !important;
+}
+#mpJoiningBattle.mp-joining-battle {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483000 !important;
+  display: grid !important;
+  place-items: center !important;
+  pointer-events: auto !important;
+}
+#mpJoiningBattle.mp-joining-battle[hidden] {
+  display: none !important;
+}
+#mpJoiningBattle .mp-joining-card {
+  position: relative !important;
+  z-index: 1 !important;
+  pointer-events: auto !important;
+}
+#mpJoiningBattle [data-mp-action="cancel-joining"] {
+  position: relative !important;
+  z-index: 2 !important;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  touch-action: manipulation;
+}
