@@ -3520,3 +3520,24 @@ html body.hangar #mpBattleControls > .mp-battle-caption {
 }
 .mp-random-cancel:hover { filter: brightness(1.15); }
 .mp-random-cancel:disabled { opacity: .65; cursor: wait; }
+
+
+/* Incoming invitation actions appear directly below the main To Battle button. */
+.mp-toast.mp-toast-request {
+  position: fixed !important;
+  left: 50% !important;
+  right: auto !important;
+  top: 50px !important;
+  bottom: auto !important;
+  transform: translateX(-50%) !important;
+  z-index: 12000 !important;
+  width: min(350px, calc(100vw - 24px)) !important;
+  max-height: min(220px, calc(100vh - 70px));
+  box-sizing: border-box;
+}
+body.hangar:has(#mpToast.mp-toast-request:not([hidden])) #battleWrap #mpInvitationStatus {
+  display: none !important;
+}
+body.hangar:has(#mpToast.mp-toast-request:not([hidden])) #battleWrap #modePicker {
+  margin-top: 62px !important;
+}

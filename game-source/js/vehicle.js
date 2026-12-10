@@ -138,6 +138,14 @@ export class Unit {
   ok(k) { const l = this.mods(k); return !l.length || l.some((m) => m.hp > 0); }
   crewAlive() { return this.v.modules.filter((m) => m.kind === 'crew' && m.hp > 0); }
   crewAtStation(role) {
+    // The explicit crew ID is authoritative after a reassignment. This avoids
+    // picking the knocked-out original or another crew member with a matching
+    // historical role when the same station is checked again.
+    const assignedId = this.crewSwitches?.[role]?.crewId;
+    if (Number.isInteger(assignedId)) {
+      const assigned = this.v.modules.find((m) => m.kind === 'crew' && m.id === assignedId);
+      if (assigned) return assigned;
+    }
     const crew = this.v.modules.filter((m) => m.kind === 'crew' && m.role === role);
     return crew.find((m) => m.hp > 0)
       || crew.reduce((latest, m) => !latest || (m.stationAssignedAt || 0) > (latest.stationAssignedAt || 0) ? m : latest, null);
@@ -165,7 +173,7 @@ export class Unit {
     // or already reassigned crew must remain where they currently are.
     const available = this.crewAlive().filter((m) =>
       m !== current &&
-      m.hp >= Math.max(1, m.max) - .001 &&
+      m.hp > 0 &&
       !m.replacementFor && !m.reassignedFrom &&
       m.role !== role && !protectedRoles.includes(m.role)
     );
@@ -183,7 +191,7 @@ export class Unit {
   switchCrewStation(role, knockedOut, replacement) {
     if (!knockedOut || !replacement || knockedOut === replacement ||
         knockedOut.hp > 0 || knockedOut.replacedBy ||
-        replacement.hp < Math.max(1, replacement.max) - .001 ||
+        replacement.hp <= 0 ||
         replacement.replacementFor || replacement.reassignedFrom) return false;
     // Keep both crew models in their original seats. The role change is shown
     // with a colour marker, rather than by physically moving either model.
@@ -192,7 +200,6 @@ export class Unit {
     replacement.replacementFor = role;
     replacement.role = role;
     replacement.nm = role;
-    if (role === 'Driver') replacement.hp = replacement.max;
     replacement.specs = { ...(replacement.specs || {}), Role: role };
     replacement.stationAssignedAt = this.time;
     knockedOut.replacedBy = replacement.id;

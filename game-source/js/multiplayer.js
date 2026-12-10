@@ -260,8 +260,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       }
     }).on('presence', { event: 'sync' }, () => {
       if (lobby?.id === lobbyId && lobby.match_type === 'random' &&
-          matchmakingDomain === 'air' && lobby.host_user_id === userId) {
-        void maybeStartAirRandomMatch(lobbyId);
+          lobby.host_user_id === userId) {
+        void maybeStartRandomMatch(lobbyId);
       }
     }).on('broadcast', { event: 'game' }, async ({ payload }) => {
       if (!payload || payload.sender === userId) return;
@@ -301,7 +301,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         if (matchStarted) return;
         const isHost = lobby.host_user_id === userId;
         try {
-          setJoiningBattle(true, 'The Host has started the battle. Loading the battlefield...', { forceDialog: true });
+          setJoiningBattle(true, 'The Host has started the battle. Loading the battlefield...');
           await waitForJoiningPanelPaint();
           if (joiningCancelRequested || lobby?.id !== lobbyId || matchStarted) {
             setJoiningBattle(false);
@@ -407,8 +407,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     }
   }
 
-  async function maybeStartAirRandomMatch(lobbyId) {
-    if (matchmakingDomain !== 'air' || !matchChannelReady ||
+  async function maybeStartRandomMatch(lobbyId) {
+    if (!matchChannelReady ||
         !matchChannel || matchChannelId !== lobbyId ||
         !lobby || lobby.id !== lobbyId || lobby.match_type !== 'random' ||
         lobby.host_user_id !== userId || matchStarted ||
@@ -428,19 +428,20 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
 
     airMatchStartInFlight = true;
     airMatchStartLobbyId = lobbyId;
+    const domain = matchmakingDomain === 'air' ? 'air' : 'ground';
     try {
       const details = typeof createStartPayload === 'function' ? createStartPayload() : {};
       const packet = {
         type: 'start',
         mode: 'battle',
         ...details,
-        domain: 'air',
+        domain,
         matchType: 'random'
       };
       if (typeof onStartMatch !== 'function') {
         throw new Error('The multiplayer battle screen is not available.');
       }
-      setJoiningBattle(true, 'Opponent connected. Opening Air 1 vs 1...');
+      setJoiningBattle(true, 'Opponent connected. Opening ' + (domain === 'air' ? 'Air' : 'Ground') + ' 1 vs 1...');
       await waitForJoiningPanelPaint();
       if (joiningCancelRequested || !lobby || lobby.id !== lobbyId || matchStarted) return;
       await withTimeout(updateBattlePresence(true, lobbyId), 6000,
@@ -467,9 +468,9 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     } catch (error) {
       airMatchStartLobbyId = null;
       await stopBattlePresenceHeartbeat(lobbyId);
-      setJoiningBattle(true, 'Could not open Air 1 vs 1. Reconnecting to your opponent...');
+      setJoiningBattle(true, 'Could not open the 1 vs 1. Reconnecting to your opponent...');
       console.warn('Could not auto-start Air 1 vs 1:', error);
-      notify('Could not start Air 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
+      notify('Could not start the 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
     } finally {
       airMatchStartInFlight = false;
     }
@@ -492,17 +493,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     status.hidden = false;
   }
 
-  function setJoiningBattle(visible, detail, { forceDialog = false } = {}) {
+  function setJoiningBattle(visible, detail) {
     joiningBattleActive = Boolean(visible);
-    // Ground random 1 vs 1 needs its Ready / To Battle controls while both
-    // players wait. Keep polling active, but leave the full-screen dialog off
-    // until the Host actually starts loading the battlefield.
-    const waitingForGroundDuelAction = joiningBattleActive &&
-      lobby?.match_type === 'random' && matchmakingDomain === 'ground' &&
-      !matchStarted && !forceDialog;
-    const showDialog = joiningBattleActive && !waitingForGroundDuelAction;
-    document.body.classList.toggle('mp-joining-active', showDialog);
-    joiningScreen.hidden = !showDialog;
+    document.body.classList.toggle('mp-joining-active', joiningBattleActive);
+    joiningScreen.hidden = !joiningBattleActive;
     const copy = joiningScreen.querySelector('#mpJoiningDetail');
     if (copy && detail) copy.textContent = detail;
   }
@@ -726,7 +720,10 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     const guestName = lobby.guest_name || 'Waiting for player';
     const guestStatus = guestReady ? 'Ready' : (invitePending ? 'Invitation pending' : 'Not ready');
 
-    if (randomMatch && matchmakingDomain === 'air') {
+    if (randomMatch) {
+      // Random 1 vs 1 is a direct player-to-player match. Do not create a
+      // visible squad, Guest Ready state, or a second To Battle control.
+      profileDock.classList.remove('mp-profile-dock-cancel');
       profileDock.innerHTML = '';
       profileDock.hidden = true;
       battleControls.innerHTML = '';
@@ -734,8 +731,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       document.body.classList.remove('mp-lobby-active');
       if (joiningBattleActive && !matchStarted) {
         setJoiningBattle(true, isHost
-          ? 'Opponent found. Connecting directly to Air 1 vs 1...'
-          : 'Opponent found. Waiting for the Air battle to open...');
+          ? 'Opponent found. Connecting directly to 1 vs 1...'
+          : 'Opponent found. Waiting for the 1 vs 1 to open...');
       }
       onLobbyChange?.({
         isHost,
@@ -745,55 +742,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         matchType: 'random',
         battleMode: lobby.battle_mode || matchmakingBattleMode
       });
-      if (isHost) void maybeStartAirRandomMatch(lobby.id);
-      return;
-    }
-
-    if (randomMatch) {
-      if (joiningBattleActive && !matchStarted) {
-        profileDock.classList.add('mp-profile-dock-cancel');
-        profileDock.innerHTML = `
-          <button type="button" class="mp-random-cancel" data-mp-action="cancel-search"
-            aria-label="Cancel Ground 1 vs 1 matchmaking" title="Cancel 1 vs 1">Cancel 1 vs 1</button>`;
-        profileDock.hidden = false;
-
-        const guestStateClass = guestReady ? 'is-ready' : 'is-not-ready';
-        const guestStateText = guestReady ? 'Ready' : 'Not ready';
-        const actionDisabled = (!matchChannelReady || matchStarted || isStarting || (isHost && !guestReady)) ? 'disabled' : '';
-        const compactAction = isHost
-          ? `<button type="button" class="mp-to-battle" data-mp-action="start-match" ${actionDisabled}>To Battle</button>`
-          : `<button type="button" class="mp-ready-btn ${guestStateClass}" data-mp-action="ready" ${actionDisabled}>
-              <span>${guestStateText}</span>
-            </button>`;
-        const caption = teammateInBattle
-          ? 'TEAMMATE ALREADY IN BATTLE'
-          : isHost
-            ? (guestReady ? 'FOUND BATTLE · GUEST READY' : 'FOUND BATTLE · WAITING FOR GUEST')
-            : 'FOUND BATTLE · CONFIRM READY';
-
-        battleControls.innerHTML = `
-          ${compactAction}
-          <div class="mp-battle-caption">${caption}</div>`;
-        battleControls.hidden = false;
-        document.body.classList.add('mp-lobby-active');
-        setJoiningBattle(true, isHost
-          ? (guestReady ? 'Guest is Ready. Press To Battle to start the 1 vs 1.' : 'Opponent found. Waiting for the Guest to press Ready.')
-          : (guestReady ? 'You are Ready. Press Unready to change your status before the Host starts.' : 'Opponent found. Press Ready to confirm you can join.'));
-      } else {
-        profileDock.hidden = true;
-        battleControls.innerHTML = '';
-        battleControls.hidden = true;
-        document.body.classList.remove('mp-lobby-active');
-        setJoiningBattle(false);
-      }
-      onLobbyChange?.({
-        isHost,
-        invitePending: false,
-        guestReady,
-        status: lobby.status,
-        matchType: 'random',
-        battleMode: lobby.battle_mode || matchmakingBattleMode
-      });
+      if (isHost) void maybeStartRandomMatch(lobby.id);
       return;
     }
 
@@ -1006,8 +955,8 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     }
     await ensureMatchChannel();
     renderLobby();
-    if (lobby?.id && lobby.match_type === 'random' && matchmakingDomain === 'air' && lobby.host_user_id === userId) {
-      void maybeStartAirRandomMatch(lobby.id);
+    if (lobby?.id && lobby.match_type === 'random' && lobby.host_user_id === userId) {
+      void maybeStartRandomMatch(lobby.id);
     }
     if (previousId && !lobby) {
       const cancelledRandomMatch = autoRequeueAfterCancel && autoRequeueAfterCancel.lobbyId === previousId
@@ -1196,7 +1145,7 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         if (typeof onStartMatch !== 'function') throw new Error('The multiplayer battle screen is not available.');
         try {
           // Show the joining card on the Host before the battle scene replaces the hangar.
-          setJoiningBattle(true, 'Guest is ready. Loading the 1 vs 1 battlefield...', { forceDialog: true });
+          setJoiningBattle(true, 'Guest is ready. Loading the 1 vs 1 battlefield...');
           await waitForJoiningPanelPaint();
           if (joiningCancelRequested || !lobby || lobby.id !== lobbyId || matchStarted) {
             setJoiningBattle(false);
