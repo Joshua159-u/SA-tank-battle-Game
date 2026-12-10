@@ -2749,7 +2749,7 @@ export class Battle {
         this.addShots(p.tryFire());
         // Aircraft with a separate machine-gun battery fire it from the same LMB input.
         if (p.air === 'plane' && p.ammo.length && p.mg) this.addShots(p.tryFireMG());
-        // Airborne helicopters with separate machine-gun mounts use the same primary click.
+        // Helicopters with separate MG mounts (including the Oryx door guns) share the primary click.
         if (p.air === 'heli' && p.mg && p.mg.mount !== 'main') this.addShots(p.tryFireMG());
       }
       if (K[' '] && p.air !== 'plane' && p.spec.mg?.mount !== 'main') this.addShots(p.tryFireMG());
