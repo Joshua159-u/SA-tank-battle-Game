@@ -242,7 +242,8 @@ const multiplayer = initMultiplayer({
   onMatchMessage: handleMultiplayerMessage,
   onLeaveMatch: leaveMultiplayerBattle,
   onLeaveTeamForBattle: leaveTeamAndStartBattle,
-  onConfirmLeaveTeam: (destination) => confirmLeaveMultiplayerTeam(destination)
+  onConfirmLeaveTeam: (destination) => confirmLeaveMultiplayerTeam(destination),
+  onCancelJoining: returnToHangarAfterJoinCancel
 });
 const deployCam = new THREE.PerspectiveCamera(52, 1, .5, 24000);
 let deployOrbit = -Math.PI / 4;
@@ -1756,11 +1757,15 @@ function enterMultiplayerBattle(payload = {}) {
   // Random matchmaking remains a strict player-only Online 1 vs 1.
   const friendGroundRealistic = payload.matchType !== 'random' &&
     domain === 'ground' && requestedBattleMode === 'ground-realistic';
+  const friendAirArcade = payload.matchType !== 'random' &&
+    domain === 'air' && requestedBattleMode === 'air-arcade';
   const battleModeId = friendGroundRealistic
     ? 'ground-realistic'
-    : isOnline1v1Mode(requestedBattleMode)
-      ? requestedBattleMode
-      : 'online-1v1-arcade';
+    : friendAirArcade
+      ? 'air-arcade'
+      : isOnline1v1Mode(requestedBattleMode)
+        ? requestedBattleMode
+        : 'online-1v1-arcade';
   selectedBattleDomain = domain;
   selectedBattleMode = battleModeId;
   selectedBattleRules = 'realistic';
@@ -1773,7 +1778,7 @@ function enterMultiplayerBattle(payload = {}) {
     opponentVehicleName,
     opponentVehiclesRemaining: role === 'guest' && Number.isFinite(payload.playerVehiclesRemaining)
       ? payload.playerVehiclesRemaining : 0,
-    onlyPlayers: !friendGroundRealistic,
+    onlyPlayers: !friendGroundRealistic && !friendAirArcade,
     battleModeId,
     send: (packet) => multiplayer.sendMatchMessage(packet)
   };
@@ -1833,6 +1838,25 @@ function enterMultiplayerBattle(payload = {}) {
     body.className = 'hangar';
     throw new Error('Battle could not start: ' + (error?.message || String(error)));
   }
+}
+function returnToHangarAfterJoinCancel() {
+  if (mode !== 'battle' && mode !== 'deploy') return;
+  // Cancel only aborts the current launch attempt. It does not leave the team,
+  // notify a player-left event, or bank a partial battle result.
+  battle.stop();
+  battle.clear();
+  match = null;
+  dead.clear();
+  activateModeSession('singlePlayer');
+  mode = 'hangar';
+  body.className = 'hangar';
+  $('deploy').style.display = '';
+  $('pause').style.display = 'none';
+  $('over').style.display = 'none';
+  $('fullmap').style.display = 'none';
+  setInfoCollapsed(readInfoCollapsed());
+  display(sel || S.preset.slots.find(Boolean) || S.N.owned[0]);
+  leavingMultiplayerBattle = false;
 }
 let leavingMultiplayerBattle = false;
 async function leaveMultiplayerBattle() {

@@ -618,8 +618,8 @@ export class Unit {
         const lUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q);
         const actualLandingSpeed = Math.hypot(this.vel.x, this.vel.z);
         // Forgiving runway contact: small approach-speed or attitude errors no longer destroy the aircraft.
-        const landingSpeedLimit = gearRunway ? stall * 2.8 : stall * 1.15;
-        const descentLimit = gearRunway ? -16 : -9;
+        const landingSpeedLimit = gearRunway ? stall * 2.8 : stall * 1.75;
+        const descentLimit = gearRunway ? -16 : -12.5;
         if (this.alive && this.gearDown && this.vel.y > descentLimit &&
             nose.y > -.58 && lUp.y > .18 && actualLandingSpeed < landingSpeedLimit) {
           this.landed = true;
@@ -660,7 +660,7 @@ export class Unit {
     if (this.alive) this.hd += turn * dt;
     this.x = clamp(this.x + Math.sin(this.hd) * sp * dt, -AIR, AIR);
     this.z = clamp(this.z + Math.cos(this.hd) * sp * dt, -AIR, AIR);
-    const lift = sp > stall * (onRunway(gearX, gearZ, 30) ? 1.05 : 1.22) && aim.y > .04 && ok;
+    const lift = sp > stall * (runwayBeforeMove ? 1.05 : 1.22) && aim.y > .04 && ok;
     this.q.setFromEuler(new THREE.Euler(
       -(this.v.root.userData.restPitch || 0) * Math.max(0, 1 - sp / stall) - (lift ? .12 : 0),
       this.hd, 0, 'YXZ'

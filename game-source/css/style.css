@@ -3376,3 +3376,47 @@ body.battle #bleft {
   width: 300px !important;
   transform: none !important;
 }
+
+
+/* Restore the latest Hangar team panel: action first, status directly underneath. */
+html body.hangar #mpBattleControls.mp-battle-controls:not([hidden]) {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 3px !important;
+  left: 50% !important;
+  top: 2px !important;
+  transform: translateX(-50%) !important;
+  width: min(250px, calc(100vw - 24px)) !important;
+}
+html body.hangar #mpBattleControls > button {
+  order: 0 !important;
+  flex: 0 0 42px !important;
+  width: min(210px, 100%) !important;
+  max-width: 210px !important;
+  min-height: 42px !important;
+  height: 42px !important;
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+}
+html body.hangar #mpBattleControls > .mp-battle-caption {
+  order: 1 !important;
+  align-self: center !important;
+  flex: 0 0 auto !important;
+  width: min(210px, 100%) !important;
+  max-width: 210px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  box-sizing: border-box !important;
+  padding: 4px 7px !important;
+  font-size: 8px !important;
+  line-height: 1.15 !important;
+  letter-spacing: .035em !important;
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+  overflow-wrap: anywhere !important;
+}
+body.hangar.mp-lobby-active #battleWrap { top: 54px !important; }

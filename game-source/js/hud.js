@@ -47,14 +47,13 @@ export function drawDamage(ctx, unit, flash) {
     if (m.kind === 'wheel') { const w = v.wheels.find((w) => w.mod === m); if (w && !w.g.visible) { poly(boxPoly(m.hb, m.size[0], m.size[2]), null, '#ff3030', 1); continue; } }
     if (m.kind === 'crew') {
       m.hb.getWorldPosition(P).applyMatrix4(inv); const [x, y] = tx(P);
-      const switchedIn = f > 0 && !!m.replacementFor;
-      const switchedOut = !!m.reassignedFrom;
+      const switchedOut = !!m.reassignedFrom && f >= .999;
       const knockedOut = f <= 0;
       const switchedInKO = knockedOut && Number.isInteger(m.replacedBy);
       const radius = Math.max(4, .26 * s);
       ctx.fillStyle = fl && !knockedOut && !switchedOut ? '#fff'
         : switchedOut ? '#050505'
-        : switchedIn || switchedInKO ? '#55a8e8'
+        : switchedInKO ? '#55a8e8'
         : knockedOut ? '#050505'
         : f < .99 ? '#ffb020' : '#55a8e8';
       ctx.beginPath(); ctx.arc(x, y, radius, 0, 6.3); ctx.fill();
