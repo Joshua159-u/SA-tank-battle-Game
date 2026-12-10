@@ -406,8 +406,11 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
         Boolean(currentLobby && currentLobby.match_type === 'random');
       if (closedRandomLobby) {
         lobby = null;
-        await ensureMatchChannel();
+        // Close the Joining screen as soon as the server confirms cancellation.
+        // Realtime channel cleanup must not delay the visible result.
+        setJoiningBattle(false);
         renderLobby();
+        await ensureMatchChannel();
       } else {
         setJoiningBattle(false);
       }
@@ -935,15 +938,19 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
     renderPanel();
     $('mpPanel').hidden = false;
   });
-  const joiningCancelButton = joiningScreen.querySelector('[data-mp-action="cancel-joining"]');
-  joiningCancelButton?.addEventListener('click', async (event) => {
+  // Listen in the capture phase on the whole dialog. This avoids another
+  // overlay or bubbling handler swallowing the Cancel click.
+  joiningScreen.addEventListener('click', async (event) => {
+    const button = event.target.closest?.('[data-mp-action="cancel-joining"]');
+    if (!button || !joiningScreen.contains(button)) return;
     event.preventDefault();
     event.stopPropagation();
-    // The abort flag only stops an in-progress start handshake; it must not
-    // block a fresh Cancel click after a previous attempt.
-    if (joiningCancelButton.disabled) return;
-    joiningCancelButton.disabled = true;
-    joiningCancelButton.textContent = 'Cancelling...';
+    event.stopImmediatePropagation();
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'Cancelling...';
+    const detail = joiningScreen.querySelector('#mpJoiningDetail');
+    if (detail) detail.textContent = 'Cancelling matchmaking...';
     try {
       // Friend-team starts leave that lobby; random 1 vs 1 uses the shared
       // queue-cancel transaction for both players.
@@ -957,11 +964,14 @@ export function initMultiplayer({ userId, playerName, createStartPayload, getSel
       await cancelMatchmaking();
     } catch (error) {
       notify('Could not cancel the 1 vs 1: ' + (error?.message || 'Please try again.'), 'error');
+      if (detail && joiningBattleActive) {
+        detail.textContent = 'Could not cancel. Please press Cancel again.';
+      }
     } finally {
-      joiningCancelButton.textContent = 'Cancel';
-      joiningCancelButton.disabled = false;
+      button.textContent = 'Cancel';
+      button.disabled = false;
     }
-  });
+  }, true);
 
   root.addEventListener('click', onClick);
   root.addEventListener('submit', (event) => {
