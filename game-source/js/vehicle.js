@@ -193,26 +193,29 @@ export class Unit {
         knockedOut.hp > 0 || knockedOut.replacedBy ||
         replacement.hp <= 0 ||
         replacement.replacementFor || replacement.reassignedFrom) return false;
-    // Complete the handover, then swap the crew condition markers:
-    // the original crew member returns to the station at full health,
-    // while the temporary replacement is left knocked out at zero health.
-    // Keep both crew models in their original seats; only station assignment changes.
-    const oldRole = replacement.role;
-    replacement.reassignedFrom = oldRole;
+    // Finish the exchange: the original crew member returns to the role
+    // they held before the handover, at full health. The replacement returns
+    // to their own original role and is left at zero health.
+    // This prevents both crew members from keeping the same station label.
+    const originalRole = String(replacement.originalRole || replacement.reassignedFrom || replacement.role || 'Crew');
+    replacement.reassignedFrom = null;
     replacement.replacementFor = null;
-    replacement.role = role;
-    replacement.nm = role;
-    replacement.specs = { ...(replacement.specs || {}), Role: role };
+    replacement.role = originalRole;
+    replacement.nm = originalRole;
+    replacement.specs = { ...(replacement.specs || {}), Role: originalRole };
     replacement.stationAssignedAt = this.time;
     replacement.hp = 0;
     replacement.destroyFlashUntil = 0;
+    knockedOut.role = role;
+    knockedOut.nm = role;
+    knockedOut.specs = { ...(knockedOut.specs || {}), Role: role };
     knockedOut.hp = knockedOut.max;
     knockedOut.replacedBy = null;
     knockedOut.stationAssignedAt = this.time;
     knockedOut.crewSwitchStartedAt = 0;
     knockedOut.crewSwitchStartedAtReal = 0;
     this.crewSwitches = this.crewSwitches || {};
-    this.crewSwitches[role] = { from: oldRole, crewId: knockedOut.id, time: this.time };
+    this.crewSwitches[role] = { from: originalRole, crewId: knockedOut.id, time: this.time };
     return true;
   }
   hasCrewRole(role) {
