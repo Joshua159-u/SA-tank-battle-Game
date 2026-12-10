@@ -843,7 +843,7 @@ export const VEH = {
     // Arcade balance only: HE penetration is a game value, not real-world ballistics.
     gun: { name: 'M55 main howitzer', reload: 8.5, dep: [-5, 28], ammo: [{ t: 'HE', n: 'Heavy HE shell', pen: 64, blastRadius: 7.5, blastDamage: 125, c: 18 }] },
     m: {
-      kind: 'tracked', L: 7.35, W: 3.55, H: 1.42, clr: .46,
+      kind: 'tracked', L: 7.35, W: 7.35, H: 1.42, clr: .46,
       rw: 6, wr: .35, sus: 'torsion', spr: 'front', rr: 3, sr: .32,
       engine: 'rear', skirt: 1,
       tur: { shape: 'm55', z: -1.90, w: 3.55, l: 3.55, h: 1.34 },
