@@ -738,6 +738,10 @@ function renderInfo() {
   const primaryMGOnly = !!(V.mg && V.mg.mount === 'main' && G.ammo.length === 0);
   let h = '<div class="ih"><button type="button" data-info-collapse title="Hide vehicle information" aria-label="Hide vehicle information">◀</button><span>' + nationFlagImage(nat, 'nation-flag info-flag') + ' ' + sel + '</span></div><div class="sub"><span>Rank: <b>' + RANKS[V.rank] + '</b></span><span>Battle rating: <b>' + brStr(V.br) + '</b></span></div>';
   const R = (k, v) => '<div class="r"><span>' + k + ':</span><span>' + v + '</span></div>';
+  h += '<div class="grp price-info">' +
+    R('Research cost', V.rp > 0 ? fmt(V.rp) + ' RP' : 'Free') +
+    R('Purchase price', V.sl > 0 ? fmt(V.sl) + ' SL' : 'Free') +
+    '</div>';
   h += '<div class="grp"><div class="w">Guns</div>' +
     (primaryMGOnly
       ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div><div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration · Main weapon (LMB)</div>'
@@ -834,9 +838,10 @@ function renderTree() {
       h += '<div class="tcell">' + here.map((n, k) => {
         const V = VEH[n], st = S.status(n), have = S.nations[nat].rp[n] || 0;
         const arrow = V.parent && VEH[V.parent].col === ci ? '<div class="tarrow">▼</div>' : '';
-        const lbl = st === 'owned' ? '✓ Owned' : st === 'buy' ? '🪙 ' + fmt(V.sl) + ' SL' : st === 'locked' ? '🔒 needs ' + S.requirement(n).text : (st === 'researching' ? '🔬 ' : '') + fmt(have) + '/' + fmt(V.rp) + ' RP';
+        const lbl = st === 'owned' ? '✓ Owned' : st === 'buy' ? 'Ready to buy' : st === 'locked' ? '🔒 needs ' + S.requirement(n).text : (st === 'researching' ? '🔬 ' : '') + fmt(have) + '/' + fmt(V.rp) + ' RP';
+        const priceLabel = (V.rp > 0 ? fmt(V.rp) + ' RP' : 'Free RP') + ' · ' + (V.sl > 0 ? fmt(V.sl) + ' SL' : 'Free SL');
         const image = treeThumb(n);
-        return arrow + '<div class="tv ' + st + (n === sel ? ' sel' : '') + '" data-t="' + n + '" title="' + n + '">' + (image ? '<img src="' + image + '">' : '<div style="position:absolute;left:2px;top:5px;width:64px;height:40px;display:grid;place-items:center;color:#9fb0c0;background:#141b22">◇</div>') + '<div class="n">' + n + '</div><div class="s">' + lbl + '</div><div class="b">' + brStr(V.br) + '</div>' + (st === 'available' || st === 'researching' ? '<div class="pr" style="width:' + (have / V.rp * 100) + '%"></div>' : '') + '</div>';
+        return arrow + '<div class="tv ' + st + (n === sel ? ' sel' : '') + '" data-t="' + n + '" title="' + n + '">' + (image ? '<img src="' + image + '">' : '<div style="position:absolute;left:2px;top:5px;width:64px;height:40px;display:grid;place-items:center;color:#9fb0c0;background:#141b22">◇</div>') + '<div class="n">' + n + '</div><div class="price">' + priceLabel + '</div><div class="s">' + lbl + '</div><div class="b">' + brStr(V.br) + '</div>' + (st === 'available' || st === 'researching' ? '<div class="pr" style="width:' + (have / V.rp * 100) + '%"></div>' : '') + '</div>';
       }).join('') + '</div>';
     });
   }
