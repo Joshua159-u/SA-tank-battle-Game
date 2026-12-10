@@ -1863,7 +1863,10 @@ const modulePenOutlineMat = new THREE.LineBasicMaterial({
   color: 0xff3038, transparent: false, opacity: 1, depthWrite: false
 });
 const moduleCrewKoOutlineMat = new THREE.LineBasicMaterial({
-  color: 0xffd22e, transparent: false, opacity: 1, depthWrite: false
+  color: 0xff3038, transparent: false, opacity: 1, depthWrite: false
+});
+const moduleCrewReassignedOutlineMat = new THREE.LineBasicMaterial({
+  color: 0x22d3ee, transparent: false, opacity: 1, depthWrite: false
 });
 const moduleDamageOutlineMat = new THREE.LineBasicMaterial({
   color: 0xffa51f, transparent: false, opacity: 1, depthWrite: false
@@ -1891,7 +1894,7 @@ function inflatedGeometry(source) {
   g.computeBoundingSphere();
   return g;
 }
-function setModuleOutline(md, visible, penetration = false, destroyed = false) {
+function setModuleOutline(md, visible, penetration = false, destroyed = false, reassigned = false) {
   for (const part of md.vis.children) {
     if (!part.isMesh || !part.geometry) continue;
     if (!part.userData.xrayOutline) {
@@ -1906,9 +1909,11 @@ function setModuleOutline(md, visible, penetration = false, destroyed = false) {
     }
     part.userData.xrayOutline.material = md.kind === 'crew' && destroyed
       ? moduleCrewKoOutlineMat
-      : penetration || destroyed
-        ? modulePenOutlineMat
-        : md.kind === 'wheel' ? wheelOutlineMat : moduleOutlineMat;
+      : md.kind === 'crew' && reassigned
+        ? moduleCrewReassignedOutlineMat
+        : penetration || destroyed
+          ? modulePenOutlineMat
+          : md.kind === 'wheel' ? wheelOutlineMat : moduleOutlineMat;
     part.userData.xrayOutline.visible = visible;
   }
 }
@@ -1957,6 +1962,7 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
     const destroyed = f <= 0;
     const flashing = !hangarStyle && destroyed && md.kind !== 'crew' && now < (Number(md.destroyFlashUntil) || 0);
     const switchedInKO = md.kind === 'crew' && destroyed && Number.isInteger(md.replacedBy);
+    const reassignedCrew = xray && md.kind === 'crew' && !destroyed && !!md.replacementFor;
     // Keep the knocked-out crew member visible beside the replacement.
     if (xray) md.vis.visible = true;
 
@@ -1966,7 +1972,7 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
       // Only destroyed modules turn black with a red outline.
       col = switchedInKO || destroyed ? 0x050505
         : md.kind === 'crew'
-          ? (f < .99 ? 0xffb020 : MOD[md.kind].col)
+          ? (reassignedCrew && f >= .99 ? 0x22d3ee : f < .99 ? 0xffb020 : MOD[md.kind].col)
           : f < .5 ? 0xff6a1a
           : f < .99 ? 0xffb020
           : MOD[md.kind].col;
@@ -1978,7 +1984,7 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
         : destroyed
           ? (flashing ? (flashOn ? 0xff3030 : 0xff941a) : 0x050505)
           : md.kind === 'crew'
-            ? (f < .99 ? 0xffd21f : MOD[md.kind].col)
+            ? (reassignedCrew && f >= .99 ? 0x22d3ee : f < .99 ? 0xffd21f : MOD[md.kind].col)
             : f < .34 ? 0xff302b
             : f < .67 ? 0xff791c
             : f < (hangarStyle ? 1 : .99) ? 0xffd21f
@@ -1996,7 +2002,7 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
     const outlineVisible = hangarStyle && !pen
       ? destroyed
       : destroyed && !flashing;
-    setModuleOutline(md, xray && outlineVisible, false, destroyed);
+    setModuleOutline(md, xray && (outlineVisible || reassignedCrew), false, destroyed, reassignedCrew);
 
     const switching = md.kind === 'crew' && destroyed && !md.replacedBy && switchingRoles.has(md.role);
     if (md.kind === 'crew' && xray && switching) {
