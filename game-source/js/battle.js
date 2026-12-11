@@ -2000,7 +2000,7 @@ export class Battle {
       until: now + 7500
     };
     this.feed((crash ? '✈ ENEMY CRASHED: ' : '✖ ') + unit.name + ' (+' + sl + ' SL, +' + rp + ' RP)', '#fca5a5');
-    this.say(crash ? 'ENEMY CRASHED' : 'TARGET DESTROYED', 2, true);
+    // The kill banner already displays this event; avoid a duplicate centre-screen panel.
     sUi('kill');
     this.fx.burst(new THREE.Vector3(unit.x, unit.y + 1.5, unit.z), 0xff7a1a, 30, 12, 1);
     return true;
@@ -2035,7 +2035,7 @@ export class Battle {
     this.noteUnitDamage(u, s, !!(R.hits && R.hits.size) || airHealthDamaged);
     if (networkTarget) this.sendNetworkPlayerDamage(u, s.a, R);
     if (u.networkAI) this.sendNetworkAIDamage(u, R, s.a);
-    this.fx.burst(h.point, R.kind === 'ricochet' ? 0xfff2a0 : R.kind === 'pen' ? 0xffa030 : 0xcfcfcf, T.small ? 2 : R.kind === 'pen' ? 12 : 7, T.small ? 2.5 : 7, .45);
+    this.fx.burst(h.point, R.kind === 'ricochet' ? 0xfff2a0 : R.kind === 'pen' ? 0xffa030 : 0xcfcfcf, R.kind === 'pen' ? 12 : 7, 7, .45);
     if (T.splash && !T.small) this.fx.puff(h.point, 0x3a342e, 3, 1.4, 1.5);
     if (R.kind === 'ricochet' && R.refl) { const rd = R.refl.clone().transformDirection(u.g.matrixWorld); this.fx.burst(h.point.clone().addScaledVector(rd, 1.5), 0xfde047, 3, 3, .3); }
     this.report(s, u, R, wasAlive);
@@ -2053,7 +2053,8 @@ export class Battle {
       const blastDamage = R.kind === 'blast' && R.hits && R.hits.size > 0;
       const showDamageXray = R.kind !== 'blast' || blastDamage;
       const smallHitcamReady = !small || now - (Number(this.hcLast) || 0) > 650;
-      if (showDamageXray && (blastDamage || !small || (smallHitcamReady && (R.kind === 'pen' || R.killed || quiet || same)))) {
+      if (showDamageXray && (!small || wasAlive) &&
+          (blastDamage || !small || (smallHitcamReady && (R.kind === 'pen' || R.killed || quiet || same)))) {
         const label = blastDamage
           ? 'Blast damage · ' + R.hits.size + ' parts'
           : small ? 'Burst on ' + (R.zone || 'target') : txt + (ev ? ': ' + ev : '');
@@ -2308,6 +2309,18 @@ export class Battle {
     if (packet.type === 'battle-ai-state') { if (this.networkRole === 'guest') this.receiveNetworkAIState(packet); return; }
     if (packet.type === 'battle-ai-damage') { if (this.networkRole === 'host' && packet.role !== this.networkRole) this.receiveNetworkAIDamage(packet); return; }
     if (packet.type === 'battle-ai-shot') { if (this.networkRole === 'guest' && packet.role !== this.networkRole) this.receiveNetworkAIShot(packet); return; }
+    if (packet.type === 'battle-player-collision') {
+      // The host is authoritative for player-to-player aircraft collisions.
+      if (this.networkRole !== 'guest' || packet.role !== 'host' || !this.pl?.alive || !this.remotePlayer) return;
+      if (Number(packet.sourceSpawnId) !== Number(this.remotePlayer.networkSpawnId) ||
+          Number(packet.targetSpawnId) !== Number(this.networkSpawnId)) return;
+      this.pl.kill('Mid-air collision');
+      this.remotePlayer.alive = false;
+      this.remotePlayer.sAlive = false;
+      this.remotePlayer.g.visible = false;
+      this.remotePlayer.networkTarget = null;
+      return;
+    }
     if (packet.type === 'battle-player-out' || packet.type === 'battle-player-left') {
       if (packet.role === this.networkRole) return;
       if (packet.type === 'battle-player-out') this.networkOpponentOut = true;
@@ -3105,7 +3118,10 @@ export class Battle {
     this.stepShells(dt);
     if (!this.over && this.mode !== 'air') this.stepCaps(dt);
     // mid-air collisions: aircraft can't fly through each other
-    const fl = this.units.filter((u) => u.air && u.alive);
+    // In online play the host alone decides player-versus-player collision outcomes.
+    // Otherwise both clients can detect slightly different interpolated positions.
+    const collisionAuthority = !this.networkMode || this.networkRole === 'host';
+    const fl = this.units.filter((u) => u.air && u.alive && (collisionAuthority || !u.networkPlayer));
     for (let i = 0; i < fl.length; i++) for (let j = i + 1; j < fl.length; j++) {
       const a = fl[i], b2 = fl[j], ra = Math.max(a.v.L, a.v.W) * .55, rb = Math.max(b2.v.L, b2.v.W) * .55;
       // swept test: closest approach of the two aircraft during this frame (they move fast)
@@ -3115,6 +3131,14 @@ export class Battle {
         for (const u of [a, b2]) { u.kill('Mid-air collision'); this.fx.burst(new THREE.Vector3(u.x, u.y + 1.5, u.z), 0xff7a1a, 25, 10, .8); }
         const foe = a === p ? b2 : b2 === p ? a : null;
         if (foe) { this.killer = foe; this.feed('💥 Mid-air collision with ' + foe.name, '#fca5a5'); }
+        if (this.networkMode && this.networkRole === 'host' && foe === this.remotePlayer && foe.networkPlayer) {
+          this.sendNetworkPacket({
+            type: 'battle-player-collision',
+            role: 'host',
+            sourceSpawnId: Number(this.networkSpawnId) || 0,
+            targetSpawnId: Number(foe.networkSpawnId) || 0
+          });
+        }
       }
     }
     for (const u of this.units) if (u.air) (u.cp0 = u.cp0 || new THREE.Vector3()).set(u.x, u.y, u.z);
@@ -3615,9 +3639,16 @@ export class Battle {
       if (!p.canDrive() && p.alive) st.push(p.locked ? '<span class="bad">ENGINE OUT – press F to repair</span>' : '<span class="bad">ENGINE OUT – coasting, press S to brake</span>');
       if (!p.canFire() && p.alive) st.push('<span class="bad">GUN INOPERABLE</span>');
 
-      if (p.mg && p.air === 'plane' && Number.parseFloat(p.mg.calibre) >= 20) st.push('<span class="mg-status"><b>LMB</b> · AIRCRAFT GUNS · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
-      else if (p.mg && p.spec.mg?.mount !== 'main') st.push('<span class="mg-status"><b>SPACE</b> · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
-      else if (p.mg && p.spec.mg?.mount === 'main') st.push('<span class="mg-status"><b>LMB</b> · MAIN WEAPON · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
+      if (p.air === 'plane') {
+        // Aircraft MGs under 20 mm are shown only in the bottom-centre ammo group.
+        if (p.mg && Number.parseFloat(p.mg.calibre) >= 20) {
+          st.push('<span class="mg-status"><b>LMB</b> · AIRCRAFT GUNS · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
+        }
+      } else if (p.mg && p.spec.mg?.mount !== 'main') {
+        st.push('<span class="mg-status"><b>SPACE</b> · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
+      } else if (p.mg && p.spec.mg?.mount === 'main') {
+        st.push('<span class="mg-status"><b>LMB</b> · MAIN WEAPON · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
+      }
       if (this.protT > 0 && p.alive) st.push('<span class="ok">🛡 Spawn protection ' + this.protT.toFixed(1) + ' s</span>');
       if (this.repairing) st.push('<span class="ok">🔧 Repairing</span>');
       else if (p.needsRepair() && p.alive && p.air && !airService(p)) st.push('<span>Land at your own airfield to repair</span>');
