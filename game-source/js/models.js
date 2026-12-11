@@ -1032,6 +1032,72 @@ function hullDeco(c, hull, st, topY, lowerTop, mm) {
   if (st === 'bosvark') {
     bosvarkTruckDeco(c, hull, topY, lowerTop, mm, front, gl, glA);
   }
+
+  // Extra exterior dressing for the original fictional South African tank line.
+  // These are cosmetic meshes only: they do not add armour, modules, weapons,
+  // sights, damage surfaces or collision behaviour.
+  const zaConceptTank = S.nat === 'ZA' && S.cat === 'army' &&
+    S.gameOnlyStats === true && /tank/i.test(S.type || '');
+  if (zaConceptTank) {
+    const rank = Math.max(1, Number(S.rank) || 1);
+    const [lampY, lampZ] = gl(.2);
+
+    // Paired protected marker lamps on the glacis.
+    [-1, 1].forEach((side) => {
+      const x = side * W * .34;
+      add(box(.18, .12, .055), DARK, x, lampY, lampZ + .035, -glA);
+      add(box(.12, .07, .025), GLASS, x, lampY, lampZ + .068, -glA);
+    });
+
+    // Rear engine-deck ventilation grille and shallow slats.
+    const grilleZ = -L * .34;
+    const grilleLength = Math.min(.62, L * .16);
+    add(box(W * .34, .025, grilleLength), DARK, 0, topY + .014, grilleZ);
+    for (let i = 0; i < 5; i++) {
+      add(box(W * .29, .016, .035), STEEL, 0, topY + .032,
+        grilleZ - grilleLength * .38 + i * grilleLength * .19);
+    }
+
+    // Small exterior service lockers and tie-down rails, kept separate from
+    // the model's armour and damage geometry.
+    const lockerY = lowerTop + (topY - lowerTop) * .38;
+    [-1, 1].forEach((side) => {
+      const x = side * (W / 2 + .09);
+      add(box(.16, .22, Math.min(.62, L * .16)), c.acc,
+        x, lockerY, -L * .23);
+      add(box(.035, .045, .27), DARK, side * (W / 2 + .18),
+        lockerY + .02, -L * .23);
+      if (rank >= 2) {
+        add(box(.045, .10, L * .22), DARK,
+          side * (W / 2 + .035), lockerY + .22, -L * .02);
+        add(box(.055, .025, L * .19), STEEL,
+          side * (W / 2 + .06), lockerY + .275, -L * .02);
+      }
+    });
+
+    // Simple towing eyes and rear running lamps for a finished exterior.
+    [-1, 1].forEach((side) => {
+      const x = side * W * .30;
+      add(new THREE.TorusGeometry(.085, .02, 6, 12), STEEL,
+        x, clr + .14, L / 2 + .055);
+      add(new THREE.TorusGeometry(.085, .02, 6, 12), STEEL,
+        x, clr + .14, -L / 2 - .055);
+      add(box(.14, .12, .05), DARK, side * W * .34,
+        clr + .2, -L / 2 - .015);
+      add(box(.09, .07, .025), GLASS, side * W * .34,
+        clr + .2, -L / 2 - .045);
+    });
+
+    // Higher-rank concepts receive a rear stowage rack, not an armour package.
+    if (rank >= 4) {
+      add(box(W * .54, .24, .08), DARK, 0, topY + .16, -L / 2 + .25);
+      add(box(W * .48, .12, .32), c.acc, 0, topY + .24, -L / 2 + .25);
+      [-1, 1].forEach((side) => {
+        add(box(.04, .28, .04), STEEL,
+          side * W * .25, topY + .16, -L / 2 + .25);
+      });
+    }
+  }
 }
 
 
@@ -1348,6 +1414,45 @@ function turretDeco(c, tu, st, w, l, h, mm) {
       [.60, .17, rackDepth], [rackX, rackY, rackZ],
       { Display: '3 fixed non-functional visual pods', Count: '3' });
     housing.userData.armor.mod = lm;
+  }
+
+  // Additional non-functional exterior fittings for fictional ZA tank turrets.
+  // Kept cosmetic: no weapon, sight, armour or combat-performance data is added.
+  const S = c.spec;
+  const zaConceptTank = S.nat === 'ZA' && S.cat === 'army' &&
+    S.gameOnlyStats === true && /tank/i.test(S.type || '');
+  if (zaConceptTank) {
+    const rank = Math.max(1, Number(S.rank) || 1);
+
+    // Compact rear stowage pack and tie-down rail.
+    add(box(w * .44, h * .20, .16), c.acc,
+      0, h * .22, -l * .53);
+    add(box(w * .50, .035, .055), STEEL,
+      0, h * .34, -l * .55);
+    [-1, 1].forEach((side) => {
+      add(box(.035, .045, .24), DARK,
+        side * w * .25, h * .34, -l * .55);
+    });
+
+    // A small roof access panel, placed to the right-rear of the commander cupola.
+    add(box(w * .17, .035, l * .16), c.acc,
+      w * .31, h + .018, -l * .30);
+    add(box(w * .10, .025, .035), DARK,
+      w * .31, h + .04, -l * .30);
+
+    // Later-rank designs receive extra external grab rails and storage latches.
+    if (rank >= 3) {
+      [-1, 1].forEach((side) => {
+        add(box(.035, .04, l * .24), STEEL,
+          side * (w * .48), h * .23, -l * .12);
+        add(box(.12, .035, .04), DARK,
+          side * (w * .40), h * .25, -l * .34);
+      });
+    }
+    if (rank >= 5) {
+      add(box(w * .58, .055, .065), STEEL,
+        0, h * .48, -l * .57);
+    }
   }
 }
 
