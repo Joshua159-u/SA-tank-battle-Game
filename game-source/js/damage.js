@@ -72,17 +72,39 @@ function finishCrewOverpressure(unit, R, affected, profile, point, range) {
   return true;
 }
 
+// Use each crew member's actual in-game hitbox rather than measuring only
+// to the centre of the seat. This makes pressure falloff work from above,
+// below, left, right, and the front/rear of the crew station.
+function closestCrewHitboxPoint(crew, point) {
+  const hb = crew.hb;
+  hb.updateWorldMatrix(true, false);
+  const localPoint = hb.worldToLocal(point.clone());
+  const size = crew.size || [.5, .9, .55];
+  const half = new THREE.Vector3(
+    Math.max(.01, Number(size[0]) * .5),
+    Math.max(.01, Number(size[1]) * .5),
+    Math.max(.01, Number(size[2]) * .5)
+  );
+  const nearestLocal = new THREE.Vector3(
+    clamp(localPoint.x, -half.x, half.x),
+    clamp(localPoint.y, -half.y, half.y),
+    clamp(localPoint.z, -half.z, half.z)
+  );
+  const nearest = hb.localToWorld(nearestLocal);
+  const centre = hb.getWorldPosition(new THREE.Vector3());
+  return { centre, nearest, distance: nearest.distanceTo(point) };
+}
+
 function applyCrewOverpressure(unit, point, profile, R, armorMm = profile?.maxArmor) {
   if (!profile || !point) return false;
   unit.v.root.updateMatrixWorld(true);
   const affected = [];
   for (const crew of unit.v.modules) {
     if (crew.kind !== 'crew' || crew.hp <= 0) continue;
-    const centre = crew.hb.getWorldPosition(new THREE.Vector3());
-    const distance = centre.distanceTo(point);
-    if (distance >= profile.radius) continue;
-    const falloff = 1 - distance / profile.radius;
-    affected.push({ crew, centre, distance, falloff, armorMm });
+    const target = closestCrewHitboxPoint(crew, point);
+    if (target.distance >= profile.radius) continue;
+    const falloff = 1 - target.distance / profile.radius;
+    affected.push({ crew, centre: target.centre, distance: target.distance, falloff, armorMm });
   }
   return finishCrewOverpressure(unit, R, affected, profile, point, profile.radius);
 }
@@ -93,20 +115,24 @@ function applyBlastCrewOverpressure(unit, point, profile, R) {
   const affected = [];
   for (const crew of unit.v.modules) {
     if (crew.kind !== 'crew' || crew.hp <= 0) continue;
-    const centre = crew.hb.getWorldPosition(new THREE.Vector3());
-    const ray = centre.clone().sub(point);
+    const target = closestCrewHitboxPoint(crew, point);
+    const ray = target.nearest.clone().sub(point);
     const distance = ray.length();
-    if (distance <= .02 || distance >= profile.blastRadius) continue;
-    ray.divideScalar(distance);
-    RC.set(point.clone().addScaledVector(ray, .015), ray);
-    RC.near = 0;
-    RC.far = Math.max(.02, distance - .03);
-    const armourHit = RC.intersectObjects(unit.v.armor, false)[0];
-    if (!armourHit) continue;
-    const plate = plateInfo(unit, armourHit, ray);
-    if (plate.mm > profile.maxArmor) continue;
+    if (distance >= profile.blastRadius) continue;
+    let armorMm = profile.maxArmor;
+    if (distance > .02) {
+      ray.divideScalar(distance);
+      RC.set(point.clone().addScaledVector(ray, .015), ray);
+      RC.near = 0;
+      RC.far = Math.max(.02, distance - .03);
+      const armourHit = RC.intersectObjects(unit.v.armor, false)[0];
+      if (!armourHit) continue;
+      const plate = plateInfo(unit, armourHit, ray);
+      if (plate.mm > profile.maxArmor) continue;
+      armorMm = plate.mm;
+    }
     const falloff = 1 - distance / profile.blastRadius;
-    affected.push({ crew, centre, distance, falloff, armorMm: plate.mm });
+    affected.push({ crew, centre: target.centre, distance, falloff, armorMm });
   }
   return finishCrewOverpressure(unit, R, affected, profile, point, profile.blastRadius);
 }
