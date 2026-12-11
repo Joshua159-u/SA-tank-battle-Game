@@ -2166,7 +2166,12 @@ export class Battle {
       syncHitcamReplica(H.rep, u.v);
       H.rep.crewSwitchingRoles = new Set(u.getCrewSwitchingRoles());
       for (const id of R.hits) H.hits.add(id);
-      paintDamage(H.rep, H.hits, performance.now(), u.time);
+      if (!Array.isArray(H.armorHits)) H.armorHits = [];
+      for (const plate of [...(R.plates || []), ...(R.pressureArmorHits || [])]) {
+        if (!Number.isInteger(plate?.armorKey)) continue;
+        if (!H.armorHits.some((item) => item.armorKey === plate.armorKey && item.nm === plate.nm)) H.armorHits.push(plate);
+      }
+      paintDamage(H.rep, H.hits, performance.now(), u.time, H.armorHits);
       appendHitcamProjectiles(H.rep.root, H.projectiles, R);
       H.end = H.t + 4;
       const n = H.list.length, pens = H.list.filter((x) => x.R.kind === 'pen').length;
@@ -2185,8 +2190,13 @@ export class Battle {
     const rep = buildVehicle(u.name, 0);
     syncHitcamReplica(rep, u.v);
     H.hits = new Set(R.hits);
+    H.armorHits = [];
+    for (const plate of [...(R.plates || []), ...(R.pressureArmorHits || [])]) {
+      if (!Number.isInteger(plate?.armorKey)) continue;
+      if (!H.armorHits.some((item) => item.armorKey === plate.armorKey && item.nm === plate.nm)) H.armorHits.push(plate);
+    }
     rep.crewSwitchingRoles = new Set(u.getCrewSwitchingRoles());
-    setView(rep, 'xray'); paintDamage(rep, H.hits, performance.now(), u.time);
+    setView(rep, 'xray'); paintDamage(rep, H.hits, performance.now(), u.time, H.armorHits);
     rep.lines = new THREE.Group(); rep.root.add(rep.lines);
     H.scene.add(rep.root); H.rep = rep; H.u = u; H.list = [{ R, t0: 0 }]; H.t = 0; H.end = 4.5;
     const e = R.entry || new THREE.Vector3(0, 1, 0), dL = R.dirL || new THREE.Vector3(0, 0, -1);
@@ -2489,9 +2499,20 @@ export class Battle {
       const validKinds = new Set(['pen', 'part', 'nopen', 'ricochet', 'blast']);
       const vec = (value) => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite)
         ? new THREE.Vector3(value[0], value[1], value[2]) : null;
+      const armorRecords = (items) => Array.isArray(items)
+        ? items.slice(0, 80).filter((item) => Number.isInteger(item?.armorKey)).map((item) => ({
+          armorKey: item.armorKey,
+          nm: String(item.nm || 'Armor').slice(0, 80),
+          mm: clamp(Number(item.mm) || 0, 0, 5000),
+          eff: clamp(Number(item.eff) || 0, 0, 5000),
+          angle: clamp(Number(item.angle) || 0, 0, 180)
+        }))
+        : [];
       const R = {
         unit: this.pl, ammo, kind: validKinds.has(packet.kind) ? packet.kind : 'part',
         overpressure: !!packet.overpressure,
+        plates: armorRecords(packet.plates),
+        pressureArmorHits: armorRecords(packet.pressureArmorHits),
         zone: String(packet.zone || '').slice(0, 60),
         mm: Number(packet.mm) || 0, eff: Number(packet.eff) || 0,
         angle: Number(packet.angle) || 0, pen: Number(packet.pen) || 0,
@@ -3061,6 +3082,15 @@ export class Battle {
     if (!safeAmmo) return;
     const modules = target.v.modules.filter((module) => result.hits?.has(module.id)).map((module) => ({ id: module.id, hp: module.hp }));
     const packVec = (v) => v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z) ? v.toArray() : null;
+    const packArmorRecords = (items) => Array.isArray(items)
+      ? items.slice(0, 80).filter((item) => Number.isInteger(item?.armorKey)).map((item) => ({
+        armorKey: item.armorKey,
+        nm: String(item.nm || 'Armor').slice(0, 80),
+        mm: clamp(Number(item.mm) || 0, 0, 5000),
+        eff: clamp(Number(item.eff) || 0, 0, 5000),
+        angle: clamp(Number(item.angle) || 0, 0, 180)
+      }))
+      : [];
     this.networkDamageSeq = (this.networkDamageSeq || 0) + 1;
     this.sendNetworkPacket({
       type: 'battle-player-damage', role: this.networkRole,
@@ -3070,6 +3100,7 @@ export class Battle {
       targetVehicleName: target.name,
       playerName: String(this.networkLocalName || 'Player').slice(0, 30),
       ammo: safeAmmo, kind: result.kind, overpressure: !!result.overpressure, zone: result.zone,
+      plates: packArmorRecords(result.plates), pressureArmorHits: packArmorRecords(result.pressureArmorHits),
       angle: result.angle, mm: result.mm, eff: result.eff, pen: result.pen,
       modules, events: Array.isArray(result.events) ? result.events.slice(0, 30) : [],
       alive: !!target.alive, deathReason: String(target.deathReason || '').slice(0, 100),
