@@ -1175,9 +1175,27 @@ const makeZAPlane = (name, template, spec) => {
   const sweepBias = 0.90 + (spec.seed % 3) * 0.12;
   const finBias = 0.94 + (spec.col % 4) * 0.035;
   const tailBias = 0.94 + (spec.rank % 3) * 0.035;
+  const radiusBias = 0.94 + (spec.seed % 4) * .035;
+  const aircraftNose = prop ? 'prop' : (spec.rank >= 4 ? 'cone' : baseM.nose);
+  const noseRadius = { prop: .72, radial: .95, solid: .04, intake: .82, cone: .62 }[aircraftNose] || .62;
+  const tailRatio = Math.max(.14, Math.min(.48, (baseM.tailR * scale * tailBias) / (baseM.r * radiusBias)));
+  const bodyProfile = [
+    [0, tailRatio * .42],
+    [.04, tailRatio],
+    [.15, .44 + ((spec.seed * 3) % 5) * .018],
+    [.32, .70 + ((spec.seed * 5) % 7) * .018],
+    [.50, .90 + ((spec.seed * 2) % 5) * .018],
+    [.62, 1],
+    [.74, .96 + ((spec.col + spec.rank) % 5) * .018],
+    [.84, .82 + ((spec.seed + spec.rank) % 5) * .018],
+    [1 - baseM.noseL * .8, .74 + ((spec.col * 2 + spec.rank) % 4) * .018],
+    [1 - baseM.noseL * .4, .50 + ((spec.seed + spec.col) % 4) * .018],
+    [1, noseRadius]
+  ];
   const m = {
     len: baseM.len * scale,
-    r: baseM.r * (0.94 + (spec.seed % 4) * .035),
+    r: baseM.r * radiusBias,
+    bodyProfile,
     hs: baseM.hs * (0.96 + (spec.col % 3) * .025),
     nose: prop ? 'prop' : (spec.rank >= 4 ? 'cone' : baseM.nose),
     noseL: baseM.noseL * (0.94 + (spec.rank % 3) * .04),
@@ -1307,12 +1325,26 @@ const makeZAHeli = (name, template, spec) => {
   const widthScale = 0.94 + (spec.col % 4) * .025 + (spec.rank % 2) * .012;
   const heightScale = 0.94 + (spec.rank % 3) * .03;
   const profileLengthScale = scale * (0.97 + (spec.col % 3) * .025);
+  const profileStationCount = Math.max(1, baseM.prof.length - 1);
+  const prof = baseM.prof.map(([radius, z], index) => {
+    const station = index / profileStationCount;
+    const phase = (spec.seed % 11) * .29;
+    const cabinBulge = Math.sin(Math.PI * station);
+    const contourWave = Math.sin((station * 2.35 + phase) * Math.PI) * .065;
+    const foreAftBias = ((spec.col % 5) - 2) * (station - .45) * .045;
+    const rankShoulder = cabinBulge * ((spec.rank - 3) * .012);
+    const stationDetail = (((spec.seed * 3 + index * 5) % 7) - 3) * .014;
+    const radiusShape = Math.max(.82, Math.min(1.18,
+      1 + contourWave + foreAftBias + rankShoulder + stationDetail));
+    const lengthShape = 1 + Math.sin((station + phase) * Math.PI * 2) * .012;
+    return [radius * radiusShape, z * profileLengthScale * lengthShape];
+  });
   const m = {
     ...baseM,
     sx: baseM.sx * scale * widthScale,
     sy: baseM.sy * heightScale,
     hy: baseM.hy * heightScale,
-    prof: baseM.prof.map(([radius, z]) => [radius, z * profileLengthScale]),
+    prof,
     cockpits: baseM.cockpits.map(([z, y, len, width, height]) => [
       z * profileLengthScale, y * heightScale,
       len * profileLengthScale, width * widthScale, height * heightScale
@@ -1596,6 +1628,25 @@ for (const spec of ZA_TANK_CONCEPTS) {
   });
 }
 
+
+// Keep every named South African tank in the Tanks research column.
+ // These twenty designs are intentionally game-only concepts and each has a
+// dedicated hull recipe in models.js.
+const ZA_TANK_TREE_NAMES = [
+  'Kokerboom Mk.I', 'Rooibok Mk.I', 'Gemsbok Mk.I', 'Protea Mk.I', 'Lynx Mk.I',
+  'Kestrel Tank Mk.II', 'Bushbuck Mk.II', 'Maroela Mk.II', 'Sundew Mk.II',
+  'Veldtiger Mk.III', 'Highveld Mk.III', 'Thornveld Mk.III', 'Dassie Heavy Mk.III',
+  'Kalahari MBT Mk.IV', 'Aardwolf Concept Mk.IV', 'Umkhombe Mk.IV',
+  'Ndlovu MBT Mk.V', 'Aardwolf Heavy Mk.V', 'Black Rhino Mk.V', 'Kudu Prime Mk.V'
+];
+for (const name of ZA_TANK_TREE_NAMES) {
+  const tank = VEH[name];
+  if (!tank || tank.nat !== 'ZA' || tank.cat !== 'army' ||
+      !String(tank.type || '').toLowerCase().includes('tank')) {
+    throw new Error('South African tank research entry is missing or invalid: ' + name);
+  }
+  tank.col = 2;
+}
 
 // Guard the newly expanded South African research trees against accidental
 // under-filled ranks or broken direct-parent links during future edits.
