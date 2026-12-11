@@ -239,11 +239,16 @@ export class Unit {
     if (this.air) return this.ok('engine') && this.station('Pilot');
     return this.mods('engine').some((m) => m.hp > 0) && this.ok('trans') && this.station('Driver');
   }
-  canFire() {
-    if (!this.ok('breech') || !this.ok('barrel')) return false;
+  canOperateMG() {
+    // Machine guns use the crew's gunner/pilot station, but are independent
+    // of the main cannon's breech and barrel condition.
     const operatorRole = this.hasCrewRole('Gunner') ? 'Gunner'
       : this.hasCrewRole('Pilot') ? 'Pilot' : null;
     return !operatorRole || this.station(operatorRole);
+  }
+  canFire() {
+    if (!this.ok('breech') || !this.ok('barrel')) return false;
+    return this.canOperateMG();
   }
   canReload() {
     // Loading is a separate crew task. The loader can continue while the gunner
@@ -1164,9 +1169,9 @@ export class Unit {
   }
   tryFireMG() {
     if (!this.mg || !this.alive || this.mg.c <= 0 || this.mgRl > 0) return null;
-    // The main gun and every coaxial/secondary gun share the same crew-control
-    // station: no ground vehicle can fire while its gunner is knocked out.
-    if (this.air !== 'plane' && !this.canFire()) return null;
+    // The machine gun remains operable when the main cannon's breech/barrel
+    // is destroyed, while still requiring its normal crew-control station.
+    if (this.air !== 'plane' && !this.canOperateMG()) return null;
     const aircraftBattery = this.air === 'plane';
     const countMatch = aircraftBattery ? this.mg.name.match(/(\d+)\s*[×x]/i) : null;
     const barrels = countMatch ? Math.max(1, Number(countMatch[1]) || 1) : 1;
