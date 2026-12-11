@@ -968,16 +968,16 @@ const makeZAArcadeVehicle = (name, template, spec) => {
     }]
   };
   const cleanType = String(spec.type || base.type || 'Vehicle')
-    .replace(/^Fictional\\s+/i, '')
-    .replace(/\\s+concept$/i, '');
+    .replace(/^Fictional\s+/i, '')
+    .replace(/\s+concept$/i, '');
   const cleanDescription = String(spec.desc || 'South African vehicle design created for SA Tank Battle.')
-    .replace(/\\bFictional\\b\\s*/gi, '')
-    .replace(/\\bOriginal\\s+/gi, '')
-    .replace(/All (?:figures|performance values|values) are arcade[^.]*\\.?/gi, '')
-    .replace(/The in-game system uses abstract arcade ratings\\.?/gi, '')
-    .replace(/\\barcade(?:-only)?\\b/gi, '')
-    .replace(/\\s+([,.])/g, '$1')
-    .replace(/\\s{2,}/g, ' ')
+    .replace(/\bFictional\b\s*/gi, '')
+    .replace(/\bOriginal\s+/gi, '')
+    .replace(/All (?:figures|performance values|values) are arcade[^.]*\.?/gi, '')
+    .replace(/The in-game system uses abstract arcade ratings\.?/gi, '')
+    .replace(/\barcade(?:-only)?\b/gi, '')
+    .replace(/\s+([,.])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
     .trim();
   const cleanDesc = cleanDescription
     ? cleanDescription.charAt(0).toUpperCase() + cleanDescription.slice(1)
