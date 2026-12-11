@@ -221,13 +221,14 @@ function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = 
     weakestReturnedPlate = Math.min(weakestReturnedPlate, plate.mm);
   }
 
-  // One weak-zone return permits the game effect; only crew close to the
-  // original bullet impact can be affected.
-  if (!successfulReturns) return false;
+  // A direct hit that penetrated its own impact plate does not need a second
+  // weak-zone probe. The 97% chance is tied to that exact direct impact only.
+  // Non-penetrating pressure still needs at least one valid outward probe.
+  if (!successfulReturns && !directShotCanPen) return false;
   const affected = crewTargets.map((target) => ({
     ...target,
     falloff: clamp(1 - target.distance / Math.max(.01, profile.radius), 0, 1),
-    armorMm: weakestReturnedPlate,
+    armorMm: Number.isFinite(weakestReturnedPlate) ? weakestReturnedPlate : profile.maxArmor,
     probes: successfulReturns
   }));
   R.pressureProbeCount = successfulReturns;
