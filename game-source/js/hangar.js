@@ -757,10 +757,11 @@ sc.add(group);
       // A successful penetration switches to the separate Pen X-ray palette.
       // The normal Hangar X-ray remains unchanged.
       setView(u.v, 'pen');
-      paintDamage(u.v, R.hits);
     } else {
       setView(u.v, 'armor');
     }
+    const armorHits = [...(R.plates || []), ...(R.pressureArmorHits || [])];
+    paintDamage(u.v, R.hits, performance.now(), null, armorHits);
     this.clearShotsKeep();
     const projectiles = [];
     const addProjectile = (from, to, color, radius, delay, duration) => {
