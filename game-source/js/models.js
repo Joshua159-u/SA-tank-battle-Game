@@ -275,7 +275,9 @@ const ZA_CONCEPT_TANK_HULLS = Object.freeze({
   'Ndlovu MBT Mk.V': { ...THULL.zaModern, lt: .45, lf: .62, lr: .39, nf: .035, nr: .07, g: 1.42, ss: .115, rs: .31 },
   'Aardwolf Heavy Mk.V': { ...THULL.zaHeavy, lt: .53, lf: .68, lr: .45, nf: .03, nr: .08, g: 1.20, ss: .055, rs: .38 },
   'Black Rhino Mk.V': { ...THULL.zaHeavy, lt: .50, lf: .67, lr: .41, nf: .035, nr: .075, g: 1.15, ss: .08, rs: .35 },
-  'Kudu Prime Mk.V': { ...THULL.zaModern, lt: .46, lf: .59, lr: .37, nf: .03, nr: .065, g: 1.34, ss: .095, rs: .30 }
+  'Kudu Prime Mk.V': { ...THULL.zaModern, lt: .46, lf: .59, lr: .37, nf: .03, nr: .065, g: 1.34, ss: .095, rs: .30 },
+  'Karoo AA Mk.II': { ...THULL.shilka, lt: .44, lf: .91, lr: .24, nf: .025, nr: .055, g: 1.12, ss: .20, rs: .18 },
+  'Rooiveld SPAA Mk.IV': { ...THULL.shilka, lt: .46, lf: .90, lr: .25, nf: .025, nr: .06, g: 1.18, ss: .18, rs: .20 }
 });
 
 const ZA_CONCEPT_TANK_FINISH = Object.freeze({
@@ -298,7 +300,13 @@ const ZA_CONCEPT_TANK_FINISH = Object.freeze({
   'Ndlovu MBT Mk.V': 'modern',
   'Aardwolf Heavy Mk.V': 'heavy',
   'Black Rhino Mk.V': 'faceted',
-  'Kudu Prime Mk.V': 'low'
+  'Kudu Prime Mk.V': 'low',
+  'Kudu Scout Mk.I': 'compact',
+  'Bergkat AA Mk.I': 'support',
+  'Karoo AA Mk.II': 'support',
+  'Rooiveld SPAA Mk.IV': 'support',
+  'Mamba IFV Mk.V': 'ifv',
+  'Korhaan SPAA Mk.V': 'support'
 });
 
 // Extra mesh dressing is display-only: no added hitboxes, armour plates, weapon parts or collision.
@@ -461,7 +469,13 @@ const WHULL = {
   bosvark: { bw: .90, bf: .30, br: .16, lt: .46, wf: .72, wr: .88, cf: [.20, .18], cr: [.06, .06], tf: 1.00, tr: .82, ss: .04 },
 };
 
-// Turret recipes: rows [yFrac, halfWidthFrac, frontFrac, rearFrac, frontCornerX, frontCornerZ, rearCornerX, rearCornerZ]
+// Turret recipes: rows// Per-vehicle wheeled hull profiles for the newer South African scout / IFV line.
+const ZA_CONCEPT_WHEELED_HULLS = Object.freeze({
+  'Kudu Scout Mk.I': { ...WHULL.concept1, lt: .45, wf: .16, tf: 1.18, ss: .19, cf: [.46, .40], cr: [.14, .11] },
+  'Mamba IFV Mk.V': { ...WHULL.badger, lt: .49, wf: .05, tf: 1.32, ss: .24, cf: [.48, .38], cr: [.14, .12] }
+});
+
+ [yFrac, halfWidthFrac, frontFrac, rearFrac, frontCornerX, frontCornerZ, rearCornerX, rearCornerZ]
 // (front/rear fractions of l/2, corner fractions of the half width and of l/2). n = points per corner.
 const TUR = {
   // Original, non-functional turret silhouettes for fictional SA Tank Battle designs.
@@ -637,7 +651,7 @@ function ground(c) {
   const S = c.spec, M = S.m, A = S.armor, L = M.L, W = M.W, H = M.H;
   const clr = Number.isFinite(M.clr) ? M.clr : 0.46;
   const tracked = M.kind === 'tracked', st = M.style;
-  const hullProfile = ZA_CONCEPT_TANK_HULLS[c.name] ? c.name : st;
+  const hullProfile = (ZA_CONCEPT_TANK_HULLS[c.name] || ZA_CONCEPT_WHEELED_HULLS[c.name]) ? c.name : st;
   const hullMM = { f: A.h[0], s: A.h[1], r: A.h[2], t: A.h[3], b: A.h[4] }, turMM = { f: A.t[0], s: A.t[1], r: A.t[2], t: A.t[3], b: A.t[3] };
   const hull = new THREE.Group(); c.root.add(hull); c.hull = hull;
   const topY = clr + H;
@@ -677,7 +691,7 @@ function ground(c) {
       }
     });
   } else {
-    const R = WHULL[st] || WHULL.ratel;
+    const R = WHULL[hullProfile] || WHULL[st] || WHULL.ratel;
 const ww = Math.max(.32, M.wr * .7);
 Wi = W - 2 * ww - .08;
 
@@ -1027,11 +1041,23 @@ function trackGear(c, hull, M, W, tw, topMax) {
 function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
   const S = c.spec, M = S.m, L = M.L, W = M.W, H = M.H, tracked = M.kind === 'tracked';
   const clr = Number.isFinite(M.clr) ? M.clr : 0.46;
-  const R = (tracked ? THULL[hullProfile] || THULL[st] || THULL.centurion : WHULL[st] || WHULL.ratel), front = L / 2 - (tracked ? R.g : R.tf);
+  const R = (tracked ? THULL[hullProfile] || THULL[st] || THULL.centurion : WHULL[hullProfile] || WHULL[st] || WHULL.ratel), front = L / 2 - (tracked ? R.g : R.tf);
   const add = (geo, mat, x, y, z, rx, ry, rz) => c.mesh(hull, geo, mat, x, y, z, rx, ry, rz);
   // glacis plane helper: point on the front slope at height fraction t
   const gl = (t) => { const z0 = L / 2 - (tracked ? R.nf : R.wf), y0 = lowerTop; return [y0 + (topY - y0) * t, z0 + (front - z0) * t]; };
   const glA = Math.atan2((L / 2 - (tracked ? R.nf : R.wf)) - front, topY - lowerTop); // slope angle from vertical
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const hullSideHalfAt = (y) => {
+    const frac = clamp01((y - lowerTop) / Math.max(.01, topY - lowerTop));
+    if (tracked) {
+      const tw = M.tw || Math.max(.38, Math.min(.66, W * .17));
+      const baseHalf = R.wide ? W / 2 : (W - 2 * tw - .04) / 2 + .04;
+      return baseHalf - (R.ss || 0) * frac;
+    }
+    return W / 2 - (R.ss || 0) * frac;
+  };
+  const sideCentre = (side, y, thickness) =>
+    side * (hullSideHalfAt(y) + thickness / 2 + .004);
   // headlights
   if (st === 'ratel' || st === 'zt3') {
     // Keep the cabin the same size; set its lower front corner 1 cm behind
@@ -1166,7 +1192,8 @@ function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
     [-1, 1].forEach((s) => add(box(.06, .2, 2.6), c.body, s * (W / 2 - R.ss * .4), lowerTop + .28, -.2));
   }
   if (st === 'badger') {
-    [-1, 1].forEach((s) => c.armorM(hull, box(.05, .7, L * .62), c.body, 16, 'Add-on side armor', 'hull', s * (W / 2 - R.ss * .3 + .03), lowerTop + .36, -.3));
+    const sidePlateY = lowerTop + .36;
+    [-1, 1].forEach((s) => c.armorM(hull, box(.05, .7, L * .62), c.body, 16, 'Add-on side armor', 'hull', sideCentre(s, sidePlateY, .05), sidePlateY, -.3));
     add(box(.9, .12, .04), GLASS, -W * .15, gl(.92)[0], gl(.92)[1] + .03, -glA);
   }
   if (st === 'brdm') {
@@ -1207,35 +1234,40 @@ function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
   // they do not add or alter weapon systems, sights, controls, or firing logic.
   if (st === 'concept1') {
     const front = L / 2 - R.tf;
-    add(box(W * .62, .10, .36), c.acc, 0, lowerTop + .08, front + .12);
+    add(box(W * .62, .10, .36), c.acc, 0, lowerTop + .08, front + .02);
     [-1, 1].forEach((side) => {
-      add(box(.08, .17, .72), c.acc, side * (W * .47), lowerTop + .18, L * .23);
-      add(box(.20, .12, .08), GLASS, side * (W * .34), topY - .18, front + .02);
-      add(box(.06, .34, L * .5), DARK, side * (W * .495), lowerTop + .24, -.2);
+      const panelY = lowerTop + .18, windowY = topY - .18, sideDetailY = lowerTop + .24;
+      add(box(.08, .17, .72), c.acc, sideCentre(side, panelY, .08), panelY, L * .23);
+      add(box(.045, .12, .20), GLASS, sideCentre(side, windowY, .045), windowY, front + .02);
+      add(box(.06, .34, L * .5), DARK, sideCentre(side, sideDetailY, .06), sideDetailY, -.2);
     });
     add(box(W * .36, .08, .13), DARK, 0, topY - .12, -L * .42);
   }
   if (st === 'concept2') {
     const front = L / 2 - R.tf;
-    add(box(W * .72, .12, .42), c.acc, 0, lowerTop + .08, front + .1);
+    add(box(W * .72, .12, .42), c.acc, 0, lowerTop + .08, front + .02);
     [-1, 1].forEach((side) => {
-      add(box(.09, .14, L * .62), c.acc, side * (W * .48), lowerTop + .16, -.02);
-      add(box(.18, .10, .06), GLASS, side * (W * .32), topY - .15, front + .015);
-      add(box(.22, .09, .12), DARK, side * (W * .38), lowerTop + .13, L * .32);
+      const panelY = lowerTop + .16, windowY = topY - .15, detailY = lowerTop + .13;
+      add(box(.09, .14, L * .62), c.acc, sideCentre(side, panelY, .09), panelY, -.02);
+      add(box(.05, .10, .18), GLASS, sideCentre(side, windowY, .05), windowY, front + .015);
+      add(box(.08, .09, .12), DARK, sideCentre(side, detailY, .08), detailY, L * .32);
     });
     add(box(W * .55, .1, .14), DARK, 0, topY - .1, -L * .44);
   }
   if (st === 'concept3') {
-    // Taller, roomier fictional carrier-like shape with broad side windows.
+    // Taller, roomier carrier-style shell. Side trim follows the upper-hull taper.
     [-1, 1].forEach((side) => {
       for (let i = 0; i < 3; i++) {
-        add(box(.035, .24, .48), DARK, side * (W * .49), topY - .28, .55 - i * .82);
-        add(box(.045, .16, .34), GLASS, side * (W * .495), topY - .27, .55 - i * .82);
+        const windowY = topY - .28 + i * 0;
+        const z = .55 - i * .82;
+        add(box(.035, .24, .48), DARK, sideCentre(side, windowY, .035), windowY, z);
+        add(box(.045, .16, .34), GLASS, sideCentre(side, windowY, .045), windowY, z);
       }
-      add(box(.09, .10, L * .72), c.acc, side * (W * .49), lowerTop + .08, -.06);
+      const skirtY = lowerTop + .08;
+      add(box(.09, .10, L * .72), c.acc, sideCentre(side, skirtY, .09), skirtY, -.06);
     });
-    add(box(W * .5, .62, .06), c.acc, 0, topY - .32, -L * .49);
-    add(box(W * .32, .38, .035), DARK, 0, topY - .32, -L * .495);
+    add(box(W * .5, .62, .06), c.acc, 0, topY - .32, -L / 2 + .04);
+    add(box(W * .32, .38, .035), DARK, 0, topY - .32, -L / 2 + .05);
     add(box(W * .74, .08, .18), c.acc, 0, lowerTop + .1, L * .34);
   }
   if (st === 'bosvark') {
@@ -1245,9 +1277,9 @@ function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
   // Extra exterior dressing for the original fictional South African tank line.
   // These are cosmetic meshes only: they do not add armour, modules, weapons,
   // sights, damage surfaces or collision behaviour.
-  const zaConceptTank = S.nat === 'ZA' && S.cat === 'army' &&
-    S.gameOnlyStats === true && /tank/i.test(S.type || '');
-  if (zaConceptTank) {
+  const zaConceptGround = S.nat === 'ZA' && S.cat === 'army' &&
+    S.gameOnlyStats === true && !!ZA_CONCEPT_TANK_FINISH[c.name];
+  if (zaConceptGround) {
     const rank = Math.max(1, Number(S.rank) || 1);
     const [lampY, lampZ] = gl(.2);
 
@@ -1869,6 +1901,84 @@ function finGeo(z, cr, ct, h, sweep, t, round) {
 
 // ─────────────── helicopters ───────────────
 const HGLASS = std(0x7fa3b8, { roughness: .08, metalness: .3, transparent: true, opacity: .55 });
+
+// Cosmetic cabin and access-panel finishing for newly generated ZA rotorcraft.
+// Rooivalk and Oryx are preserved; no functional rotor or weapon geometry is changed.
+function addZAHeliSurfaceFinish(c, hull, M, rAt, zMin, zMax) {
+  const S = c.spec;
+  if (S.nat !== 'ZA' || S.cat !== 'heli' || S.gameOnlyStats !== true ||
+      ['Rooivalk', 'Oryx'].includes(c.name)) return;
+
+  const sideSurfaceX = (side, z, y = 0) => {
+    const radius = Math.max(.08, rAt(z));
+    const section = Math.sqrt(Math.max(.02, radius * radius - (y / Math.max(.1, M.sy)) ** 2));
+    return side * (M.sx * section + .012);
+  };
+  const detail = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) =>
+    c.mesh(hull, geo, mat, x, y, z, rx, ry, rz);
+
+  const cockpitZ = M.cockpits.length ? M.cockpits[0][0] : zMax * .55;
+  const cabinLength = zMax - zMin;
+  const doorZ = Math.max(zMin * .65, Math.min(zMax * .35, cockpitZ - cabinLength * .28));
+  const windowStations = [
+    cockpitZ - cabinLength * .035,
+    doorZ + cabinLength * .035,
+    doorZ - cabinLength * .035
+  ].filter((z, i, arr) => z > zMin + .25 && z < zMax - .25 && arr.findIndex((v) => Math.abs(v - z) < .20) === i);
+
+  [-1, 1].forEach((side) => {
+    // Side windows are placed on the curved fuselage side.
+    windowStations.forEach((z, i) => {
+      const y = .10;
+      const x = sideSurfaceX(side, z, y);
+      detail(new THREE.PlaneGeometry(i === 0 ? .48 : .56, .28), DARK,
+        x, y, z, 0, side * Math.PI / 2);
+      detail(new THREE.PlaneGeometry(i === 0 ? .40 : .48, .21), HGLASS,
+        x + side * .006, y, z, 0, side * Math.PI / 2);
+      // Window frame divider.
+      detail(box(.018, .25, .025), STEEL, x + side * .012, y, z, 0, 0, 0);
+    });
+
+    // Sliding-door seam and a flush lower access panel.
+    const doorY = -.30;
+    const doorX = sideSurfaceX(side, doorZ, doorY);
+    detail(box(.018, .54, .70), DARK, doorX, doorY, doorZ);
+    detail(box(.018, .025, .48), STEEL, sideSurfaceX(side, doorZ, doorY + .20),
+      doorY + .20, doorZ);
+    detail(box(.018, .025, .48), STEEL, sideSurfaceX(side, doorZ, doorY - .20),
+      doorY - .20, doorZ);
+    detail(box(.024, .045, .11), STEEL, sideSurfaceX(side, doorZ - .22, doorY),
+      doorY, doorZ - .22);
+
+    // Small flush service covers toward the aft cabin.
+    const aftZ = Math.max(zMin + .35, doorZ - cabinLength * .15);
+    const aftY = -.02;
+    const aftX = sideSurfaceX(side, aftZ, aftY);
+    detail(box(.018, .16, .22), DARK, aftX, aftY, aftZ);
+    detail(box(.022, .11, .17), body, aftX + side * .005, aftY, aftZ);
+  });
+
+  // Tail-boom bands sit around the tube surface on helicopter variants that have a boom.
+  if (M.boom) {
+    const [z0, z1, y, r0, r1] = M.boom;
+    const radius = Math.max(.035, (r0 + r1) * .5);
+    [-.28, .28].forEach((fraction) => {
+      const z = (z0 + z1) / 2 + (z0 - z1) * fraction;
+      detail(new THREE.TorusGeometry(radius + .008, .012, 5, 16), STEEL, 0, y, z);
+    });
+  }
+
+  // Nacelle bands are surface trim, not extra equipment.
+  (M.nacelles || []).forEach(([x, y, z, len, radius]) => {
+    [-1, 1].forEach((side) => {
+      [-.24, .24].forEach((fraction) => {
+        detail(new THREE.TorusGeometry(radius + .008, .012, 5, 14), STEEL,
+          side * x, y, z + len * fraction);
+      });
+    });
+  });
+}
+
 function heli(c) {
   const S = c.spec, M = S.m, r = c.root;
   const liv = M.livery === 'soviet' ? { a: 0x6b7350, b: 0x8a7a55, pat: 1, under: 0x9fb4c4 } : { a: 0x5c6152, b: 0x474b40, pat: 0 };
@@ -1925,6 +2035,7 @@ function heli(c) {
       else for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) c.mesh(hull, cylZ(.08, .08, 1.5, 8), std(0xd1d5db), x + (a - .5) * .19, y + (b - .5) * .19, W0.z);
     }
   });
+  addZAHeliSurfaceFinish(c, hull, M, rAt, zMin, zMax);
   // landing gear
   const gy = -M.hy;
   [-1, 1].forEach((s) => { const x = s * (M.sx * rAt(zMax * .25) + .25); c.mesh(hull, cylX(.04, Math.abs(x) * 1.0, 6), STEEL, x / 2, gy + .55, zMax * .25); c.mesh(hull, new THREE.CylinderGeometry(.04, .04, M.hy - .3, 6), STEEL, x, gy + .3 + (M.hy - .3) / 2, zMax * .25); c.mesh(r, cylX(.3, .2, 14), RUBBER, x, .3, zMax * .25); });
@@ -1965,6 +2076,58 @@ const fmtN = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const A0 = (S) => S.armor.h[0];
 
 // ─────────────── aircraft ───────────────
+
+// Cosmetic exterior finishing for newly generated ZA aircraft only.
+// Existing Impala Mk I/II and Cheetah C retain their original meshes.
+function addZAPlaneSurfaceFinish(c, hull, M, profile, halfLength, bodyRadius, bodyHeight) {
+  const S = c.spec;
+  if (S.nat !== 'ZA' || S.cat !== 'air' || S.gameOnlyStats !== true ||
+      ['Impala Mk I', 'Impala Mk II', 'Cheetah C'].includes(c.name)) return;
+
+  const radiusAt = (z) => {
+    const t = Math.max(0, Math.min(1, (z + halfLength) / M.len));
+    for (let i = 0; i < profile.length - 1; i++) {
+      const [ta, ra] = profile[i], [tb, rb] = profile[i + 1];
+      if (t >= ta && t <= tb) return ra + (rb - ra) * ((t - ta) / Math.max(.001, tb - ta));
+    }
+    return profile[profile.length - 1][1];
+  };
+  const detail = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) =>
+    c.mesh(hull, geo, mat, x, y, z, rx, ry, rz);
+  const panelStations = S.rank <= 2 ? [-halfLength * .14] : [-halfLength * .12, -halfLength * .42];
+
+  // Flush service covers along the fuselage sides; each follows the local body radius.
+  [-1, 1].forEach((side) => {
+    panelStations.forEach((z, i) => {
+      const radius = radiusAt(z);
+      const x = side * (radius + .006);
+      const y = i ? -.04 : .02;
+      detail(box(.018, .15, .26), DARK, x, y, z);
+      detail(box(.024, .105, .205), skin, side * (radius + .012), y, z);
+      [-1, 1].forEach((end) => {
+        detail(new THREE.SphereGeometry(.014, 5, 4), STEEL,
+          side * (radius + .025), y, z + end * .09);
+      });
+    });
+    // A small aft access cover, aligned with the narrowing rear fuselage.
+    const aftZ = -halfLength * .60, aftRadius = radiusAt(aftZ);
+    detail(box(.018, .10, .18), DARK, side * (aftRadius + .006), -.015, aftZ);
+    detail(box(.022, .064, .14), skin, side * (aftRadius + .012), -.015, aftZ);
+  });
+
+  // Shallow dorsal service panel sits on the fuselage crown, not above it.
+  const crownZ = -halfLength * .16, crownY = radiusAt(crownZ) * bodyHeight;
+  detail(box(.30, .018, .42), DARK, 0, crownY + .006, crownZ);
+  detail(box(.25, .012, .36), skin, 0, crownY + .016, crownZ);
+
+  // Small identification / inspection marks near the tailplane root.
+  [-1, 1].forEach((side) => {
+    const z = M.fin.z - M.fin.cr * .30;
+    const x = side * Math.max(.12, bodyRadius * .55);
+    detail(box(.11, .014, .17), DARK, x, bodyHeight * .42, z);
+  });
+}
+
 function plane(c) {
   const S = c.spec, M = S.m, r = c.root, hull = new THREE.Group(); r.add(hull); c.hull = hull;
   const Lh = M.len / 2, R0 = M.r, hs = M.hs, Wg = M.wing;
@@ -2008,6 +2171,7 @@ function plane(c) {
   M.seats.forEach((z, i) => { c.mesh(hull, box(.4, .5, .3), DARK, 0, topY - .05, z - .1); c.mesh(hull, new THREE.SphereGeometry(.14, 8, 6), std(0xe6e6e6), 0, topY + .3, z); });
   // wings
   const x0 = Wg.ell ? R0 * .4 : R0 * .6, halfSpan = Wg.span / 2 - x0, dih = (Wg.dih || 0) * Math.PI / 180;
+  const wingYAt = (fraction) => Wg.y + Math.sin(dih) * halfSpan * fraction;
   [-1, 1].forEach((s) => {
     const w = c.armorM(hull, wingGeo(s, x0, halfSpan, Wg.z, Wg.cr, Wg.ct, Wg.sweep, Wg.th, Wg.ell), skin, 3, (s > 0 ? 'Left' : 'Right') + ' wing', 'hull', 0, Wg.y, 0);
     w.rotation.z = s * dih;
@@ -2018,10 +2182,25 @@ function plane(c) {
     const dx = s * (x0 + halfSpan * .65), dy = Wg.y + Math.sin(dih) * halfSpan * .65 + Wg.th * .32;
     stick(c, hull, decal(L0 === 'falcons' ? 'castle' : L0.roundel || 'castle'), Math.min(1.3, Wg.ct * .9 + .3), Math.min(1.3, Wg.ct * .9 + .3), dx, dy, dz, -Math.PI / 2, 0, -s * dih);
     if (Wg.fences) for (let i = 0; i < 2; i++) { const f = .35 + i * .3; c.mesh(hull, box(.02, .12, Wg.cr * (1 - f * .5)), skin, s * (x0 + halfSpan * f), Wg.y + Math.sin(dih) * halfSpan * f + .06, Wg.z - Wg.sweep * f - Wg.cr * .45); }
-    // underwing stores
-    if (M.pods || Wg.pods) { c.mesh(hull, new THREE.CapsuleGeometry(.12, 1.2, 4, 8).rotateX(Math.PI / 2), std(0x6b7280), s * (x0 + halfSpan * .25), Wg.y - .3, Wg.z - Wg.cr * .35); c.mesh(hull, cylZ(.18, .18, 1.0, 10), std(0x52525b), s * (x0 + halfSpan * .5), Wg.y - .32, Wg.z - Wg.sweep * .5 - Wg.cr * .3); }
-    if (Wg.pods) c.mesh(hull, cylZ(.2, .2, 1.4, 10), std(0x52525b), s * (x0 + halfSpan * .75), Wg.y - .32, Wg.z - Wg.sweep * .75 - Wg.cr * .3);
-    if (M.rads) c.mesh(hull, box(.35, .2, .9), skin, s * (x0 + halfSpan * .25), Wg.y - .17, Wg.z - Wg.cr * .55);
+    // Underwing stores have visible cosmetic pylons so they meet the lower wing skin.
+    if (M.pods || Wg.pods) {
+      const wingBottom25 = wingYAt(.25) - Wg.th * .5;
+      const storeX = s * (x0 + halfSpan * .25), storeZ = Wg.z - Wg.cr * .35, storeY = wingYAt(.25) - .3;
+      c.mesh(hull, box(.14, .16, .18), DARK, storeX, (wingBottom25 + storeY + .12) / 2, storeZ);
+      c.mesh(hull, new THREE.CapsuleGeometry(.12, 1.2, 4, 8).rotateX(Math.PI / 2), std(0x6b7280), storeX, storeY, storeZ);
+      const wingBottom50 = wingYAt(.5) - Wg.th * .5;
+      const podX = s * (x0 + halfSpan * .5), podZ = Wg.z - Wg.sweep * .5 - Wg.cr * .3, podY = wingYAt(.5) - .32;
+      c.mesh(hull, box(.14, .13, .16), DARK, podX, (wingBottom50 + podY + .18) / 2, podZ);
+      c.mesh(hull, cylZ(.18, .18, 1.0, 10), std(0x52525b), podX, podY, podZ);
+    }
+    if (Wg.pods) {
+      const wingBottom = wingYAt(.75) - Wg.th * .5;
+      const storeX = s * (x0 + halfSpan * .75), storeZ = Wg.z - Wg.sweep * .75 - Wg.cr * .3, storeY = wingYAt(.75) - .32;
+      c.mesh(hull, box(.14, .12, .16), DARK, storeX, (wingBottom + storeY + .20) / 2, storeZ);
+      c.mesh(hull, cylZ(.2, .2, 1.4, 10), std(0x52525b), storeX, storeY, storeZ);
+    }
+    if (M.rads) c.mesh(hull, box(.35, .2, .9), skin, s * (x0 + halfSpan * .25),
+      Wg.y - Wg.th * .5 - .10, Wg.z - Wg.cr * .55);
     // intakes
     if (M.intake === 'root') c.mesh(hull, cylZ(.18, .22, .6, 10), skin, s * R0 * .9, Wg.y + .2, Wg.z - .3);
     if (M.intake === 'side') { c.mesh(hull, prism(sec(.25, Wg.z + 1.2, Wg.z - 2.5, [.2, .8], .1, 2, s * (R0 * .9)), sec(.22, Wg.z + .9, Wg.z - 2.5, [.18, .5], .1, 2, s * (R0 * .9)), -R0 * .5, R0 * .45), skin); c.mesh(hull, new THREE.PlaneGeometry(.35, .8), DARK, s * R0 * .9, 0, Wg.z + 1.21); }
@@ -2037,7 +2216,7 @@ function plane(c) {
   // Extra surface detailing for the new South African aircraft tree.
   // Decorative only: flight handling, damage and weapon behaviour are unchanged.
   if (S.nat === 'ZA' && S.gameOnlyStats === true) {
-    const wingTop = Wg.y + Wg.th * .53;
+    const wingTopAt = (fraction) => wingYAt(fraction) + Wg.th * .5 - .004;
     const navRed = std(0xb52d32, { emissive: 0x4a0808, roughness: .35 });
     const navGreen = std(0x36a66b, { emissive: 0x073d1b, roughness: .35 });
     const lensWhite = std(0xdce8ee, { emissive: 0x29343a, roughness: .25 });
@@ -2046,25 +2225,25 @@ function plane(c) {
       const rootZ = Wg.z - Wg.sweep * .24 - Wg.cr * .42;
       // Wing-root access covers and a restrained row of fasteners.
       c.mesh(hull, box(.34, .018, Math.max(.24, Wg.cr * .34)), DARK,
-        rootX, wingTop, rootZ);
+        rootX, wingTopAt(.24), rootZ);
       c.mesh(hull, box(.29, .012, Math.max(.20, Wg.cr * .28)), skin,
-        rootX, wingTop + .012, rootZ);
+        rootX, wingTopAt(.24) + .012, rootZ);
       for (let bolt = 0; bolt < 4; bolt++) {
         c.mesh(hull, new THREE.SphereGeometry(.012, 5, 4), STEEL,
-          rootX + (bolt % 2 ? .12 : -.12), wingTop + .025,
+          rootX + (bolt % 2 ? .12 : -.12), wingTopAt(.24) + .014,
           rootZ + (bolt < 2 ? .09 : -.09));
       }
       // Aileron/flap separation line and small hinge fairings.
       const outerX = side * (x0 + halfSpan * .78);
       const outerZ = Wg.z - Wg.sweep * .78 - Wg.ct * .72;
       c.mesh(hull, box(.018, .014, Math.max(.28, Wg.ct * .66)), DARK,
-        outerX, wingTop, outerZ);
+        outerX, wingTopAt(.78), outerZ);
       c.mesh(hull, box(.10, .035, .12), skin,
-        side * (x0 + halfSpan * .62), Wg.y - .005,
+        side * (x0 + halfSpan * .62), wingYAt(.62) - .005,
         Wg.z - Wg.sweep * .62 - Wg.ct * .70);
       // Navigation lamp and a small wingtip probe.
       const tipX = side * (x0 + halfSpan * .97);
-      const tipY = Wg.y + Math.sin(dih) * halfSpan * .97 + Wg.th * .32;
+      const tipY = wingYAt(.97) + Wg.th * .5 + .055;
       const tipZ = Wg.ell ? Wg.z - Wg.cr * .35 : Wg.z - Wg.sweep - Wg.ct * .42;
       c.mesh(hull, new THREE.SphereGeometry(.055, 8, 6),
         side > 0 ? navGreen : navRed, tipX, tipY, tipZ);
@@ -2081,6 +2260,7 @@ function plane(c) {
         side * R0 * .52, R0 * hs * .78, cz - cl * .88);
     });
   }
+  addZAPlaneSurfaceFinish(c, hull, M, P, Lh, R0, hs);
   // markings and code
   const mk = L0 === 'falcons' ? 'castle' : L0.roundel;
   [-1, 1].forEach((s) => {
@@ -2131,10 +2311,90 @@ function plane(c) {
   c.outline = [...o, ...o.slice().reverse().map(([x, z]) => [-x, z])];
 }
 
+// Bring small, unarmoured cosmetic meshes into contact with the nearest hull / wing / turret skin.
+// This runs for every nation, but deliberately ignores large parts, moving subassemblies and armour geometry.
+function snapSmallCosmeticMeshes(c) {
+  const parents = [c.hull, c.tu].filter(Boolean);
+  const raycaster = new THREE.Raycaster();
+  const axes = [
+    new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+    new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+    new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
+  ];
+  const surfaceName = /hull|fuselage|wing|fin|tail|turret|canopy|engine nacelle/i;
+
+  for (const parent of parents) {
+    parent.updateMatrixWorld(true);
+    const targets = c.armor.filter((mesh) =>
+      mesh && mesh.isMesh && mesh.parent === parent && mesh.geometry &&
+      surfaceName.test(mesh.userData.armor?.nm || '')
+    );
+    if (!targets.length) continue;
+
+    const targetBounds = targets.map((mesh) => {
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      return mesh.geometry.boundingBox
+        ? mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrix)
+        : null;
+    }).filter(Boolean);
+
+    for (const obj of c.ext) {
+      if (!obj || !obj.isMesh || obj.parent !== parent || obj.userData.armor ||
+          obj.userData.skipSurfaceSnap || !obj.geometry) continue;
+      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+      const bounds = obj.geometry.boundingBox;
+      if (!bounds) continue;
+      const size = bounds.getSize(new THREE.Vector3());
+      const maxSize = Math.max(size.x, size.y, size.z);
+      if (maxSize < .025 || maxSize > 1.25) continue;
+
+      const localCentre = obj.position.clone();
+      // Interior items (e.g. cockpit seats) are intentionally not moved.
+      if (targetBounds.some((b) => b.containsPoint(localCentre))) continue;
+
+      obj.updateMatrixWorld(true);
+      const origin = obj.getWorldPosition(new THREE.Vector3());
+      const corners = [];
+      for (const x of [bounds.min.x, bounds.max.x])
+        for (const y of [bounds.min.y, bounds.max.y])
+          for (const z of [bounds.min.z, bounds.max.z])
+            corners.push(new THREE.Vector3(x, y, z).applyMatrix4(obj.matrixWorld));
+
+      let best = null;
+      for (const axis of axes) {
+        const direction = axis.clone().transformDirection(parent.matrixWorld).normalize();
+        raycaster.set(origin, direction);
+        raycaster.near = .001;
+        raycaster.far = .40;
+        const hits = raycaster.intersectObjects(targets, false);
+        if (!hits.length) continue;
+        const hit = hits[0];
+        let extent = 0;
+        for (const corner of corners) {
+          extent = Math.max(extent, corner.clone().sub(origin).dot(direction));
+        }
+        const gap = hit.distance - extent;
+        if (gap > .012 && gap <= .36 && (!best || gap < best.gap)) {
+          best = { direction, gap };
+        }
+      }
+      if (!best) continue;
+
+      const shift = best.gap - .004;
+      const destination = origin.clone().addScaledVector(best.direction, shift);
+      parent.worldToLocal(destination);
+      obj.position.copy(destination);
+      obj.updateMatrix();
+      obj.updateMatrixWorld(true);
+    }
+  }
+}
+
 // ─────────────── public API ───────────────
 export function buildVehicle(name, camo = 0) {
   const c = new Ctx(name, camo), k = c.spec.m.kind;
   if (k === 'heli') heli(c); else if (k === 'plane') plane(c); else ground(c);
+  snapSmallCosmeticMeshes(c);
   let mgMuzzle = null;
   if (c.spec.mg) {
     const mg = c.spec.mg;
