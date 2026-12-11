@@ -535,11 +535,11 @@ sc.add(group);
     const row = (label, value) => '<div class="tt-r"><span>' + esc(label) + '</span><b>' + esc(value) + '</b></div>';
     const section = (title, body) => '<section class="tt-section"><div class="tt-section-title">' + esc(title) + '</div>' + body + '</section>';
     const performance = [
-      row('Muzzle velocity', spec.velocity == null ? 'Not modelled' : spec.velocity + ' m/s · game value'),
-      row('Ricochet threshold', spec.ricochet == null ? 'Not modelled' : spec.ricochet + '° · game value')
+      row('Muzzle velocity', spec.velocity == null ? 'Not modelled' : spec.velocity + ' m/s'),
+      row('Ricochet threshold', spec.ricochet == null ? 'Not modelled' : spec.ricochet + '°')
     ].join('');
     const weaponName = spec.weaponName ? row('Main cannon', spec.weaponName) : '';
-    const armorRating = row('Penetration (game value)', spec.pen + ' mm');
+    const armorRating = row('Penetration', spec.pen + ' mm');
     const ammunitionState = [
       spec.loaded == null ? '' : row('Loaded rounds', spec.loaded),
       spec.capacity == null ? '' : row('Vehicle capacity', spec.capacity),
@@ -656,7 +656,7 @@ sc.add(group);
       '<div class="tt-preview-meta">' + esc(spec.nation || '') + ' · ' + esc(spec.type || 'Unclassified') + '</div></aside>';
     const stats = '<div class="tt-ammo-stats">' +
       section('GAME PERFORMANCE', performance) +
-      section('WEAPON & GAME ARMOUR', weaponName + armorRating) +
+      section('WEAPON & ARMOUR', weaponName + armorRating) +
       (ammunitionState ? section('VEHICLE AMMUNITION', ammunitionState) : section('ADDITIONAL DATA', row('Game model', 'Visual-only profile'))) +
       '</div>';
     tip.innerHTML =
