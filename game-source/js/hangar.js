@@ -754,8 +754,8 @@ sc.add(group);
       this.fx.puff(blastPoint, 0x242424, 6, 2.8, 1.25);
     }
     if (R.overpressure) {
-      // Show the normal internal X-ray when overpressure has affected the crew.
-      setView(u.v, 'xray');
+      // Overpressure opens Pen X-ray so affected crew and internal damage are visible.
+      setView(u.v, 'pen');
     } else if (R.kind === 'pen' || ammoDetonated) {
       setView(u.v, 'pen');
     } else {
