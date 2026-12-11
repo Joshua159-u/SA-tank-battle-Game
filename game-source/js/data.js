@@ -830,7 +830,7 @@ export const VEH = {
   }),
 
   'M55': G({
-    nat: 'USA', cat: 'army', col: 2, rank: 1, br: 6.3, type: 'Self-propelled artillery',
+    nat: 'USA', cat: 'army', col: 2, parent: 'M26 Pershing', rank: 3, br: 6.3, type: 'Self-propelled artillery',
     year: 1952, rp: 32000, sl: 68000,
     desc: 'Tracked self-propelled howitzer with a tall enclosed fighting compartment and a long main gun.',
     crew: ['Commander', 'Gunner', 'Loader', 'Driver'],

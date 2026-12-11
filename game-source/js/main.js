@@ -140,7 +140,17 @@ function restoreInterruptedBattleProgress() {
   const recoveryNation = VEH[record.vehicleName]?.nat || S.nat;
   S.sl += earnSL;
   S.xp += earnRP;
-  S.addRP(recoveryNation, earnRP);
+  const rewardTrees = record.earnRPByTree && typeof record.earnRPByTree === 'object'
+    ? Object.entries(record.earnRPByTree) : [];
+  let restoredTreeRP = 0;
+  for (const [key, rawAmount] of rewardTrees) {
+    const [nation, category] = String(key).split('|');
+    const amount = Math.min(Math.max(0, earnRP - restoredTreeRP), Math.max(0, Math.floor(Number(rawAmount) || 0)));
+    if (!S.nations[nation] || !['army', 'air', 'heli', 'blue', 'coast'].includes(category) || !amount) continue;
+    S.addRP(nation, amount, category);
+    restoredTreeRP += amount;
+  }
+  if (restoredTreeRP < earnRP) S.addRP(recoveryNation, earnRP - restoredTreeRP, VEH[record.vehicleName]?.cat || 'army');
   S.lastBattleRecoveryId = recoveryId;
   S.save();
 
@@ -162,6 +172,7 @@ if (!S.named && S.name === 'Commander') {
 }
 const hangar = new Hangar(RN);
 const battle = new Battle(RN);
+battle.localPlayerName = ACTIVE_ACCOUNT.displayName;
 
 function clearBattleRecovery(expectedId = null) {
   try {
@@ -181,6 +192,7 @@ function storeBattleRecovery() {
     kills: Math.max(0, Math.floor(Number(battle.kills) || 0)),
     earnSL: Math.max(0, Math.floor(Number(battle.earnSL) || 0)),
     earnRP: Math.max(0, Math.floor(Number(battle.earnRP) || 0)),
+    earnRPByTree: battle.earnRPByTree && typeof battle.earnRPByTree === 'object' ? { ...battle.earnRPByTree } : {},
     wave: Math.max(0, Math.floor(Number(battle.wave) || 0)),
     multiplayer: !!battle.networkMode,
     savedAt: Date.now()
@@ -687,7 +699,9 @@ function selectBattleDomain(domain) {
 function renderTop() {
   $('pname').textContent = '- ' + S.name + ' -'; $('lvl').textContent = S.level();
   $('sl').textContent = fmt(S.sl);
-  const N = S.N; $('rpTop').textContent = fmt(N.free || 0);
+  const N = S.N;
+  const categoryFreeRP = Object.values(N.freeByCat || {}).reduce((sum, value) => sum + Math.max(0, Number(value) || 0), 0);
+  $('rpTop').textContent = fmt((N.free || 0) + categoryFreeRP);
   const p = S.preset;
   renderBattleSelectors();
   $('toBattle').disabled = !p.slots.some(Boolean) || selectedBattleDomain === 'naval';
@@ -775,10 +789,16 @@ function renderInfo() {
   $('info').innerHTML = h;
 }
 function renderRight() {
-  const N = S.N, t = N.target;
-  let h = '<h4>Research</h4>';
-  if (t && !S.researched(t)) { const have = N.rp[t] || 0; h += '<div><b>' + t + '</b></div><div class="bar"><i style="width:' + (have / VEH[t].rp * 100) + '%"></i></div><div style="color:#9fb0c0">' + fmt(have) + ' / ' + fmt(VEH[t].rp) + ' RP · earn RP by destroying enemies</div>'; }
-  else h += '<div style="color:#9fb0c0">' + (t ? t + ' is researched – buy it in the tree.' : 'Nothing selected. Open ︽ Research ︽ and pick the next vehicle.') + '</div>' + (N.free ? '<div style="color:#fde68a">Unspent: ' + fmt(N.free) + ' RP</div>' : '');
+  const N = S.N;
+  const category = treeOpen ? treeCat : (sel && VEH[sel] ? VEH[sel].cat : treeCat);
+  const t = N.targets && N.targets[category]
+    ? N.targets[category]
+    : N.target && VEH[N.target]?.cat === category ? N.target : null;
+  const free = Math.max(0, Number(N.freeByCat && N.freeByCat[category]) || 0) + Math.max(0, Number(N.free) || 0);
+  const categoryName = CATS.find((item) => item.id === category)?.name || category;
+  let h = '<h4>Research · ' + categoryName + '</h4>';
+  if (t && !S.researched(t)) { const have = N.rp[t] || 0; h += '<div><b>' + t + '</b></div><div class="bar"><i style="width:' + (have / VEH[t].rp * 100) + '%"></i></div><div style="color:#9fb0c0">' + fmt(have) + ' / ' + fmt(VEH[t].rp) + ' RP · earned with ' + categoryName + ' vehicles</div>'; }
+  else h += '<div style="color:#9fb0c0">' + (t ? t + ' is researched – buy it in the tree.' : 'Nothing selected. Open ︽ Research ︽ and pick the next vehicle in this tree.') + '</div>' + (free ? '<div style="color:#fde68a">Unspent in this tree: ' + fmt(free) + ' RP</div>' : '');
   $('resCard').innerHTML = h;
   if (!sel) return;
   const owned = S.owns(sel);
@@ -846,12 +866,12 @@ function renderTree() {
   }
   $('treeBody').innerHTML = h + '</div>';
 }
-function setTree(o) { treeOpen = o; body.classList.toggle('tree-open', o); $('resTab').classList.toggle('on', o); if (o) renderTree(); }
+function setTree(o) { treeOpen = o; body.classList.toggle('tree-open', o); $('resTab').classList.toggle('on', o); if (o) renderTree(); renderRight(); }
 
 // ───────────── hangar events ─────────────
 $('resTab').onclick = () => setTree(!treeOpen);
 $('treeClose').onclick = () => setTree(false);
-$('treeTabs').onclick = (e) => { const c = e.target.closest('[data-tc]'); if (c) { treeCat = c.dataset.tc; renderTree(); } };
+$('treeTabs').onclick = (e) => { const c = e.target.closest('[data-tc]'); if (c) { treeCat = c.dataset.tc; renderTree(); renderRight(); } };
 let treeSelectionTimer = null;
 $('treeBody').onclick = (e) => {
   const t = e.target.closest('[data-t]');
@@ -2099,14 +2119,28 @@ function bank(showNotice = true) {
     }
     return false;
   }
-  const nat = VEH[battle.pl.name]?.nat || S.nat;
-  S.sl += earnedSL; S.xp += earnedRP; S.addRP(nat, earnedRP);
+  const vehicle = battle.pl && VEH[battle.pl.name];
+  const nat = vehicle?.nat || S.nat;
+  S.sl += earnedSL;
+  S.xp += earnedRP;
+  const rewardTrees = battle.earnRPByTree && typeof battle.earnRPByTree === 'object'
+    ? Object.entries(battle.earnRPByTree) : [];
+  let assignedRP = 0;
+  for (const [key, rawAmount] of rewardTrees) {
+    const [treeNation, category] = String(key).split('|');
+    const remaining = Math.max(0, earnedRP - assignedRP);
+    const amount = Math.min(remaining, Math.max(0, Math.floor(Number(rawAmount) || 0)));
+    if (!S.nations[treeNation] || !['army', 'air', 'heli', 'blue', 'coast'].includes(category) || !amount) continue;
+    S.addRP(treeNation, amount, category);
+    assignedRP += amount;
+  }
+  if (assignedRP < earnedRP) S.addRP(nat, earnedRP - assignedRP, vehicle?.cat || 'army');
   if (recoveryId) S.lastBattleRecoveryId = recoveryId;
   S.save();
   const msg = battle.networkMode
     ? 'You earned ' + fmt(earnedSL) + ' SL and ' + fmt(earnedRP) + ' RP (' + battle.kills + ' multiplayer kills).'
     : 'You earned ' + fmt(earnedSL) + ' SL and ' + fmt(earnedRP) + ' RP (' + battle.kills + ' kills, wave ' + battle.wave + ').';
-  battle.earnSL = 0; battle.earnRP = 0;
+  battle.earnSL = 0; battle.earnRP = 0; battle.earnRPByTree = Object.create(null);
 
   // Clear the recovery copy only after the latest cloud save is confirmed.
   if (recoveryId) {

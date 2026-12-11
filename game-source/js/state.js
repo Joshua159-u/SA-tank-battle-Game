@@ -14,7 +14,12 @@ const defaultNation = (id) => {
     const s = blank(3); (st[c.id] || []).forEach((v, i) => (s[i] = v));
     return { name: c.name, cat: c.id, slots: s, base: 1 };
   });
-  return { owned, rp: {}, target: null, slots: 3, presets, cur: 0, camo: {}, camoOwned: [] };
+  return {
+    owned, rp: {}, target: null,
+    targets: Object.fromEntries(CATS.map((c) => [c.id, null])),
+    free: 0, freeByCat: Object.fromEntries(CATS.map((c) => [c.id, 0])),
+    slots: 3, presets, cur: 0, camo: {}, camoOwned: []
+  };
 };
 
 export const S = {
@@ -41,6 +46,16 @@ export const S = {
       if (!N.presets.length) N.presets = defaultNation(n.id).presets;
       for (const p of N.presets) { p.slots = p.slots.filter((_, i) => i < MAX_SLOTS).map((v) => (v && mine(v) ? v : null)); while (p.slots.length < N.slots) p.slots.push(null); }
       if (N.cur >= N.presets.length) N.cur = 0;
+      N.targets = N.targets && typeof N.targets === 'object' ? N.targets : {};
+      N.freeByCat = N.freeByCat && typeof N.freeByCat === 'object' ? N.freeByCat : {};
+      for (const category of CATS) {
+        const id = category.id;
+        if (N.targets[id] && !mine(N.targets[id])) N.targets[id] = null;
+        if (!Number.isFinite(Number(N.freeByCat[id]))) N.freeByCat[id] = 0;
+      }
+      if (N.target && mine(N.target) && !N.targets[VEH[N.target].cat]) {
+        N.targets[VEH[N.target].cat] = N.target;
+      }
     }
   },
   save() {
@@ -74,15 +89,49 @@ export const S = {
     if (this.owns(n)) return 'owned';
     if (this.researched(n)) return 'buy';
     if (!this.requirement(n).ok) return 'locked';
-    return this.N.target === n || this.nations[VEH[n].nat].target === n ? 'researching' : 'available';
+    const V = VEH[n], N = this.nations[V.nat];
+    return (N.targets && N.targets[V.cat] === n) || (N.target === n && VEH[N.target]?.cat === V.cat)
+      ? 'researching' : 'available';
   },
-  setTarget(n) { const N = this.nations[VEH[n].nat]; N.target = n; const f = N.free || 0; N.free = 0; if (f) this.addRP(VEH[n].nat, f); this.save(); },
-  buy(n) { const V = VEH[n]; if (this.sl < V.sl || !this.researched(n)) return false; this.sl -= V.sl; this.nations[V.nat].owned.push(n); if (this.nations[V.nat].target === n) this.nations[V.nat].target = null; this.save(); return true; },
-  addRP(nat, rp) {
-    const N = this.nations[nat]; let left = rp;
-    if (N.target && !this.researched(N.target)) { const need = VEH[N.target].rp - (N.rp[N.target] || 0), t = Math.min(need, left); N.rp[N.target] = (N.rp[N.target] || 0) + t; left -= t; }
-    if (left > 0 && !(N.target && !this.researched(N.target))) N.free = (N.free || 0) + left;
-    return 0;
+  setTarget(n) {
+    const V = VEH[n], N = this.nations[V.nat], category = V.cat;
+    N.targets = N.targets || {};
+    N.freeByCat = N.freeByCat || {};
+    N.targets[category] = n;
+    N.target = n;
+    const free = Math.max(0, Number(N.freeByCat[category]) || 0) + Math.max(0, Number(N.free) || 0);
+    N.freeByCat[category] = 0;
+    N.free = 0;
+    if (free) this.addRP(V.nat, free, category);
+    this.save();
+  },
+  buy(n) {
+    const V = VEH[n], N = this.nations[V.nat];
+    if (this.sl < V.sl || !this.researched(n)) return false;
+    this.sl -= V.sl;
+    N.owned.push(n);
+    if (N.targets && N.targets[V.cat] === n) N.targets[V.cat] = null;
+    if (N.target === n) N.target = null;
+    this.save();
+    return true;
+  },
+  addRP(nat, rp, category = 'army') {
+    const N = this.nations[nat];
+    if (!N) return 0;
+    const cat = CATS.some((item) => item.id === category) ? category : 'army';
+    N.targets = N.targets || {};
+    N.freeByCat = N.freeByCat || {};
+    const requested = Math.max(0, Number(rp) || 0);
+    let left = requested;
+    const target = N.targets[cat] || (N.target && VEH[N.target]?.cat === cat ? N.target : null);
+    if (target && VEH[target] && !this.researched(target)) {
+      const need = Math.max(0, VEH[target].rp - (N.rp[target] || 0));
+      const applied = Math.min(need, left);
+      N.rp[target] = (N.rp[target] || 0) + applied;
+      left -= applied;
+    }
+    if (left > 0) N.freeByCat[cat] = (Number(N.freeByCat[cat]) || 0) + left;
+    return requested;
   },
   slotPrice() { return SLOT_PRICES[this.N.slots] ?? null; },
   buySlot() {

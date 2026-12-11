@@ -10,9 +10,9 @@ import * as THREE from 'three';
 // Battle area: ground vehicles fight inside ±ARENA. Aircraft can fly out to ±AIR.
 export const ARENA = 150;
 // Aircraft limit: ±AIR. Tank maps keep a 1.3 km box; the dedicated air map is much bigger (set by setMap).
-export let AIR = 650;
-// Full playable map width: ground maps use ±650 m; dedicated air maps use their larger flight limit.
-export let MAP_SPAN = 1300;
+export let AIR = 1400;
+// Full playable map width: ground maps now include extended airfield approaches.
+export let MAP_SPAN = 2800;
 // Current map state (live bindings, switched by setMap). The bushveld values below are the defaults.
 const B_DEPOT = { x: -35, z: -30, r: 9 };
 // Spawn points you can pick on the deploy / respawn screen (all on open ground next to roads).
@@ -63,7 +63,7 @@ function extendRoadNetwork(paths, edge, threshold = 112) {
     return out;
   });
 }
-B_ROADS.splice(0, B_ROADS.length, ...extendRoadNetwork(B_ROADS, 644));
+B_ROADS.splice(0, B_ROADS.length, ...extendRoadNetwork(B_ROADS, 1340));
 export function roadD(x, z) { let d = 1e9; for (const r of CUR.roads) for (let i = 0; i < r.length - 1; i++) d = Math.min(d, segD(x, z, r[i], r[i + 1])); return d; }
 // The river crossing sits where road 2 meets the riverbed.
 B_CAPS[1].x = riverX(17); B_CAPS[1].z = 17;
@@ -201,7 +201,7 @@ function addOuterRoadBuildings(scene, obs, paths, {
 // Static obstacles: k = 'tree' (can be knocked down), 'rock', 'bld' (building), 'wall'. h = height for shell hits.
 function bushBuild(scene) {
   scene.add(groundMesh(340, 220, 0, true));
-  scene.add(groundMesh(4000, 280, .6, false));
+  scene.add(groundMesh(2800, 900, .6, false));
   const obs = [], R = rng(77);
   const DEPOT = B_DEPOT, CAPS = B_CAPS;
   const clear = (x, z, pad = 0) => Math.hypot(x - DEPOT.x, z - DEPOT.z) > 18 + pad && Math.hypot(x - FARM.x, z - FARM.z) > 26 + pad && Math.hypot(x - VILLAGE.x, z - VILLAGE.z) > 18 + pad &&
@@ -282,10 +282,10 @@ function bushBuild(scene) {
     post.count = k; scene.add(post); }
 
   // Far bushveld for flying.
-  const farTrees = new THREE.InstancedMesh(canG, leafM[0], 1700);
-  const farTrunks = new THREE.InstancedMesh(trunkG, trunkM, 1700);
-  for (let i = 0; i < 1700; i++) {
-    let x, z; do { x = (R() - .5) * 3800; z = (R() - .5) * 3800; } while (Math.max(Math.abs(x), Math.abs(z)) < 180 || onRunway(x, z, 55) || Math.abs(x - riverX(z)) < 16);
+  const farTrees = new THREE.InstancedMesh(canG, leafM[0], 3000);
+  const farTrunks = new THREE.InstancedMesh(trunkG, trunkM, 3000);
+  for (let i = 0; i < 3000; i++) {
+    let x, z; do { x = (R() - .5) * 2800; z = (R() - .5) * 2800; } while (Math.max(Math.abs(x), Math.abs(z)) < 180 || onRunway(x, z, 55) || Math.abs(x - riverX(z)) < 16);
     const scale = 1 + R(), y = hf(x, z);
     dm.position.set(x, y + 3.15 * scale, z); dm.rotation.set(0, R() * 6, 0); dm.scale.setScalar(scale); dm.updateMatrix(); farTrees.setMatrixAt(i, dm.matrix);
     dm.position.set(x, y + 1.45 * scale, z); dm.rotation.set(0, 0, 0); dm.scale.setScalar(scale); dm.updateMatrix(); farTrunks.setMatrixAt(i, dm.matrix);
@@ -294,7 +294,7 @@ function bushBuild(scene) {
 
   // Small farm settlements continue along the extended outer roads; tree layout above is unchanged.
   addOuterRoadBuildings(scene, obs, B_ROADS, {
-    edge: 644, seed: 7701, bodyMats: [white, ochre], roofMats: [rust, tin],
+    edge: 1320, seed: 7701, bodyMats: [white, ochre], roofMats: [rust, tin],
     keepClear: (x, z) => Math.abs(x - riverX(z)) < 25
   });
 
@@ -398,7 +398,7 @@ export function sky(scene, top = 0x6fa8dc, bottom = 0xdfeaf2) {
 // ─────────────────────────────────────────────────────────────
 const K_OUT = { x: 60, z: 70 }, K_PAN = { x: -10, z: -5 }, K_ROCK = [{ x: -95, z: 60, s: 16, h: 13 }, { x: 85, z: -85, s: 13, h: 10 }];
 const K_DEPOT = { x: -40, z: -95, r: 9 };
-const K_ROADS = extendRoadNetwork([[[-40, -95], [-20, -40], [-10, -5], [25, 35], [60, 70]], [[-10, -5], [-60, 30], [-120, 70]], [[25, 35], [90, 20], [150, 0]]], 644);
+const K_ROADS = extendRoadNetwork([[[-40, -95], [-20, -40], [-10, -5], [25, 35], [60, 70]], [[-10, -5], [-60, 30], [-120, 70]], [[25, 35], [90, 20], [150, 0]]], 1340);
 const K_CAPS = [{ id: 'A', name: 'Outpost', x: K_OUT.x - 4, z: K_OUT.z - 22, r: 14 }, { id: 'B', name: 'Salt pan', x: K_PAN.x, z: K_PAN.z, r: 16 }, { id: 'C', name: 'Inselberg', x: K_ROCK[0].x + 18, z: K_ROCK[0].z - 14, r: 14 }];
 const K_SPAWNS = [{ id: 1, name: 'West line – North', x: -126, z: -24 }, { id: 2, name: 'West line – South', x: -126, z: 24 }];
 const K_ENEMY_SPAWNS = [{ id: 1, name: 'East line – North', x: 126, z: -24 }, { id: 2, name: 'East line – South', x: 126, z: 24 }];
@@ -427,7 +427,7 @@ function kalaCol(x, z, h) {
   return [r, g, b];
 }
 function kalaBuild(scene) {
-  scene.add(groundMesh(340, 220, 0, true)); scene.add(groundMesh(4000, 280, .6, false));
+  scene.add(groundMesh(340, 220, 0, true)); scene.add(groundMesh(2800, 900, .6, false));
   const obs = [], R = rng(31), dm = new THREE.Object3D();
   const place = (m, x, y, z) => { m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; scene.add(m); return m; };
   const clear = (x, z) => roadD(x, z) > 5 && Math.hypot(x - K_PAN.x, z - K_PAN.z) > 30 && Math.hypot(x - K_OUT.x, z - K_OUT.z) > 26 && Math.hypot(x - K_DEPOT.x, z - K_DEPOT.z) > 18 &&
@@ -445,11 +445,11 @@ function kalaBuild(scene) {
   for (let i = 0; i < 1500 && bi < 500; i++) { const x = (R() - .5) * 300, z = (R() - .5) * 300; if (roadD(x, z) < 3 || Math.hypot(x - K_PAN.x, z - K_PAN.z) < 28) continue; dm.position.set(x, hf(x, z) + .2, z); dm.scale.setScalar(.6 + R() * .8); dm.rotation.set(0, R() * 6, 0); dm.updateMatrix(); tuft.setMatrixAt(bi++, dm.matrix); }
   tuft.count = bi; scene.add(tuft);
   // Sparse camelthorn silhouettes continue the Kalahari dunes to the far map edge.
-  const farCanopy = new THREE.InstancedMesh(canG, leafM[0], 720);
-  const farTrunks = new THREE.InstancedMesh(trunkG, trunkM, 720);
+  const farCanopy = new THREE.InstancedMesh(canG, leafM[0], 2200);
+  const farTrunks = new THREE.InstancedMesh(trunkG, trunkM, 2200);
   let farCount = 0;
-  for (let i = 0; i < 7200 && farCount < 720; i++) {
-    const x = (R() - .5) * 3800, z = (R() - .5) * 3800;
+  for (let i = 0; i < 22000 && farCount < 2200; i++) {
+    const x = (R() - .5) * 2800, z = (R() - .5) * 2800;
     if (Math.max(Math.abs(x), Math.abs(z)) < 180 || roadD(x, z) < 5 ||
       Math.hypot(x - K_PAN.x, z - K_PAN.z) < 65 ||
       Math.hypot(x - K_OUT.x, z - K_OUT.z) < 36 ||
@@ -474,7 +474,7 @@ function kalaBuild(scene) {
   for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28, x = K_PAN.x + Math.cos(a) * 20, z = K_PAN.z + Math.sin(a) * 20, y = hf(x, z); const b = place(new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.4, .9, 10, 1, true, 0, Math.PI * 1.3), bag), x, y + .45, z); b.rotation.y = -a + Math.PI * .85; obs.push({ x, z, r: 1.6, hp: 1, k: 'wall', h: .9, ms: [b] }); }
   // Far-road settlements continue the outpost roads without changing camelthorn placement.
   addOuterRoadBuildings(scene, obs, K_ROADS, {
-    edge: 644, seed: 3107, bodyMats: [wallM], roofMats: [roofM],
+    edge: 1320, seed: 3107, bodyMats: [wallM], roofMats: [roofM],
     keepClear: (x, z) => Math.hypot(x - K_PAN.x, z - K_PAN.z) < 75 ||
       Math.hypot(x - K_OUT.x, z - K_OUT.z) < 45
   });
@@ -501,7 +501,7 @@ function drakCol(x, z, h) {
   return [r, g, b];
 }
 function drakBuild(scene) {
-  scene.add(groundMesh(340, 160, 0, true)); scene.add(groundMesh(5200, 360, .6, false));
+  scene.add(groundMesh(340, 160, 0, true)); scene.add(groundMesh(3600, 1000, .6, false));
   const obs = [], R = rng(9), dm = new THREE.Object3D();
   const pine = new THREE.InstancedMesh(new THREE.ConeGeometry(2.2, 7, 7), lam(0x2f4a26), 4200); let n = 0;
   for (let i = 0; i < 16800 && n < 4200; i++) { const x = (R() - .5) * 5000, z = (R() - .5) * 5000, h = hf(x, z); if (h > 80 || Math.abs(z - 60 * Math.sin(x * .004)) < 14 || onRunway(x, z, 55)) continue; dm.position.set(x, h + 3, z); dm.scale.setScalar(1 + R()); dm.rotation.set(0, 0, 0); dm.updateMatrix(); pine.setMatrixAt(n++, dm.matrix); }
@@ -650,7 +650,7 @@ function makeVariantMap(spec) {
     [[-145, -24], [-100, -12], [-55, 8], [0, 22], [55, 8], [100, -12], [145, -24]],
     [[-88, 88], [-48, 62], [0, 22], [52, 50], [104, 82]],
     [[-92, -106], [-46, -70], [0, -40], [66, -68], [124, -100]]
-  ], spec.airOnly ? 1788 : 644);
+  ], spec.airOnly ? 1788 : 1340);
   const caps = spec.airOnly ? [] : [
     { id: 'A', name: 'West objective', x: -48, z: -42, r: 13 },
     { id: 'B', name: 'Central objective', x: 0, z: 0, r: 15 },
@@ -815,7 +815,7 @@ function makeVariantMap(spec) {
   };
   const build = (scene) => {
     scene.add(groundMesh(340, 150, 0, true));
-    scene.add(groundMesh(spec.airOnly ? 5200 : 4000, spec.airOnly ? 320 : 280, .6, false));
+    scene.add(groundMesh(spec.airOnly ? 3600 : 2800, spec.airOnly ? 1000 : 900, .6, false));
     const obs = [], R = rng(seed), dm = new THREE.Object3D();
     const treeKind = ['taiga', 'temperate_forest', 'alpine_snow', 'alpine_lake'].includes(spec.biome) ? 'pine'
       : spec.biome === 'mediterranean' ? 'olive'
@@ -879,11 +879,11 @@ function makeVariantMap(spec) {
       // Fill the whole playable tank map with the same biome population baseline
       // used by the aircraft field. Keep the central destructible tree count, then
       // distribute the remaining population in the outer ring up to the map edge.
-      const farCount = Math.max(0, airTreeCount - groundTreeCount);
+      const farCount = Math.min(2600, Math.round(Math.max(0, airTreeCount - groundTreeCount) * Math.pow((spec.airOnly ? 1800 : 1400) / 650, 2)));
       const farForest = new THREE.InstancedMesh(treeGeo, treeMat, farCount);
       const farTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, farCount);
       const farR = rng((seed ^ 0x71c3ab) >>> 0);
-      const treeExtent = spec.air || 650;
+      const treeExtent = spec.airOnly ? 1800 : 1400;
       let fi = 0;
       for (let i = 0; i < farCount * 24 && fi < farCount; i++) {
         const x = (farR() - .5) * treeExtent * 2, z = (farR() - .5) * treeExtent * 2;
@@ -1158,7 +1158,7 @@ function makeVariantMap(spec) {
     // Continue settlements along the roads beyond the ground battle area.
     // Air-only maps also receive sparse roadside structures along their extended routes.
     addOuterRoadBuildings(scene, obs, roads, {
-      edge: spec.airOnly ? 1788 : 644,
+      edge: spec.airOnly ? 1788 : 1320,
       seed: (seed ^ 0x31a5d7) >>> 0,
       bodyMats: [wallMat],
       roofMats: [roofMat],
@@ -1176,9 +1176,9 @@ function makeVariantMap(spec) {
   const skyBottom = spec.biome === 'frozen' || spec.biome === 'alpine_snow' ? 0xe0e9ef
     : spec.biome === 'volcanic' ? 0xc3a08e : spec.biome === 'salt_pan' ? 0xf0e7d4 : 0xe2d7c2;
   return {
-    air: spec.airOnly ? 1800 : 650,
-    runway: { x: spec.airOnly ? -1240 : -470, z: spec.airOnly ? 0 : -430, hd: Math.PI / 2, len: 330, w: 28 },
-    enemyRunway: { x: spec.airOnly ? 1240 : 470, z: spec.airOnly ? 0 : 430, hd: -Math.PI / 2, len: 330, w: 28 },
+    air: spec.airOnly ? 1800 : 1400,
+    runway: { x: spec.airOnly ? -1240 : -980, z: spec.airOnly ? 0 : -880, hd: Math.PI / 2, len: 330, w: 28 },
+    enemyRunway: { x: spec.airOnly ? 1240 : 980, z: spec.airOnly ? 0 : 880, hd: -Math.PI / 2, len: 330, w: 28 },
     name: spec.name, hf: hfMap, col, build, depot, spawns, enemySpawns, caps, roads,
     sky: [skyTop, skyBottom], fog: spec.id.includes('snow') ? 0xc8d5df : 0xbfc9c9,
   };
@@ -1188,8 +1188,8 @@ const GENERATED_MAPS = Object.fromEntries(VARIANT_SPECS.map((spec) => [spec.id, 
 // ───────────── map registry ─────────────
 const MAPS = {
   // Runways are placed behind the battlefield so aircraft can take off, land and rearm.
-  bushveld: { air: 650, runway: { x: -470, z: -430, hd: Math.PI / 2, len: 330, w: 28 }, enemyRunway: { x: 470, z: 430, hd: -Math.PI / 2, len: 330, w: 28 }, name: 'Bushveld Farm', hf: bushHf, col: bushCol, build: bushBuild, depot: B_DEPOT, spawns: B_SPAWNS, enemySpawns: B_ENEMY_SPAWNS, caps: B_CAPS, roads: B_ROADS, sky: [0x6fa8dc, 0xdfeaf2], fog: 0xc9d6df },
-  kalahari: { air: 650, runway: { x: 470, z: 430, hd: -Math.PI / 2, len: 330, w: 28 }, enemyRunway: { x: -470, z: -430, hd: Math.PI / 2, len: 330, w: 28 }, name: 'Kalahari Outpost', hf: kalaHf, col: kalaCol, build: kalaBuild, depot: K_DEPOT, spawns: K_SPAWNS, enemySpawns: K_ENEMY_SPAWNS, caps: K_CAPS, roads: K_ROADS, sky: [0x5f9fe0, 0xf3e6cf], fog: 0xe8d8bc },
+  bushveld: { air: 1400, runway: { x: -980, z: -880, hd: Math.PI / 2, len: 330, w: 28 }, enemyRunway: { x: 980, z: 880, hd: -Math.PI / 2, len: 330, w: 28 }, name: 'Bushveld Farm', hf: bushHf, col: bushCol, build: bushBuild, depot: B_DEPOT, spawns: B_SPAWNS, enemySpawns: B_ENEMY_SPAWNS, caps: B_CAPS, roads: B_ROADS, sky: [0x6fa8dc, 0xdfeaf2], fog: 0xc9d6df },
+  kalahari: { air: 1400, runway: { x: 980, z: 880, hd: -Math.PI / 2, len: 330, w: 28 }, enemyRunway: { x: -980, z: -880, hd: Math.PI / 2, len: 330, w: 28 }, name: 'Kalahari Outpost', hf: kalaHf, col: kalaCol, build: kalaBuild, depot: K_DEPOT, spawns: K_SPAWNS, enemySpawns: K_ENEMY_SPAWNS, caps: K_CAPS, roads: K_ROADS, sky: [0x5f9fe0, 0xf3e6cf], fog: 0xe8d8bc },
   drakensberg: { air: 1800, runway: { x: -1450, z: 28, hd: Math.PI / 2, len: 330, w: 28 }, enemyRunway: { x: 1450, z: -28, hd: -Math.PI / 2, len: 330, w: 28 }, name: 'Drakensberg Pass', hf: drakHf, col: drakCol, build: drakBuild, depot: { x: 0, z: 2000, r: 0 }, spawns: [], enemySpawns: [], caps: [], roads: [], sky: [0x4f8fd8, 0xdce8f2], fog: 0xc6d4e0 },
   ...GENERATED_MAPS,
 };

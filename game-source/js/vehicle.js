@@ -68,7 +68,10 @@ export class Unit {
       this.q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.hd);
       this.vel = new THREE.Vector3(); this.thr = .8;
       this.y = this.air === 'plane' ? hf(this.x, this.z) + 160 : hf(this.x, this.z) + 2;
-      this.gearDown = this.air === 'plane';
+      this.gearDown = this.air === 'plane'
+        ? (typeof o.gearDown === 'boolean' ? o.gearDown : true)
+        : false;
+      if (this.air === 'plane' && this.v.gear) this.v.gear.forEach((part) => (part.visible = this.gearDown));
       if (this.air === 'plane') {
         this.vel.set(Math.sin(this.hd), 0, Math.cos(this.hd)).multiplyScalar(this.spec.vmax / 3.6 * AIR_SCALE * .75);
         // The aircraft model is built around its centre of gravity; move the
@@ -608,7 +611,9 @@ export class Unit {
       const aMax = vmax * .24, drag = aMax / (vmax * vmax);
       const thrust = ok ? this.thr * aMax : 0;
       sp += (thrust - drag * sp * sp - GRAV * fwd.y * .9) * dt;
-      sp = Math.max(stall * .5, sp);
+      sp = Math.max(stall * .15, sp);
+      const stallSeverity = sp < stall ? clamp((stall - sp) / Math.max(.01, stall), 0, 1) : 0;
+      this.stalling = this.alive && !this.landed && sp < stall * 1.08;
       // mouse-aim instructor: bank and pull toward the aim direction
       const inv = this.q.clone().invert(), t = inp.aimDir ? inp.aimDir.clone().applyQuaternion(inv) : new THREE.Vector3(0, 0, 1);
       const off = Math.acos(clamp(t.z, -1, 1));
@@ -626,12 +631,15 @@ export class Unit {
         pitch = -clamp(Math.atan2(t.y, t.z) * 2.2, -1, 1) * Math.min(1, sp / (stall * 1.4));
         yaw = clamp(Math.atan2(t.x, t.z) * 1.2, -.35, .35) + (inp.yaw || 0) * .4;
       } else { roll = 1.6; pitch = .4; }
-      if (sp < stall) pitch += .5; // nose drops when stalling
+      if (stallSeverity > 0) {
+        // Loss of lift drops the nose and steepens descent until airspeed returns.
+        pitch = Math.max(pitch, .72 + stallSeverity * .62);
+      }
       const dq = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * dt, yaw * dt, roll * dt, 'XYZ'));
       this.q.multiply(dq).normalize();
       const nf = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q);
       this.vel.lerp(nf.multiplyScalar(sp), Math.min(1, dt * 3));
-      if (sp < stall) this.vel.y -= GRAV * dt * 2;
+      if (stallSeverity > 0) this.vel.y -= GRAV * dt * (1.8 + stallSeverity * 2.2);
       // Stay in the play area: gently steer back
       if (Math.abs(this.x) > AIR * .9 || Math.abs(this.z) > AIR * .9) { this.outT = (this.outT || 0) + dt; } else this.outT = 0;
       // The simulation position is now the CG; terrain/runway contact is measured
@@ -698,6 +706,7 @@ export class Unit {
   // and take off by speeding past the stall speed and pulling the nose up.
   taxi(dt, inp, vmax, stall, gnd, ok) {
     const aMax = vmax * .24;
+    this.stalling = false;
     let sp = this.spd;
     const runwayBeforeMove = onRunway(this.x, this.z, 30);
     const rollingDrag = runwayBeforeMove ? .6 : 1.15;
@@ -726,6 +735,7 @@ export class Unit {
     this.spd = sp;
     if (lift) { this.landed = false; this.y = g2 + 1.5 + cg.y; this.vel.y = 3; }
     this.gearDown = true;
+    if (this.v.gear) this.v.gear.forEach((part) => (part.visible = true));
     if (this.v.prop) this.v.prop.rotation.z += dt * (this.alive ? 10 + this.thr * 40 : 0);
     this.place();
   }

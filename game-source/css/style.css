@@ -300,6 +300,15 @@ body.mode-armor #attacker, body.mode-pen #attacker { display: flex; }
 #bstate .mg-status { color: #fde68a; border-left: 2px solid #d6ad4b; font-weight: 700; background: rgba(45,35,10,.72); } #bstate .mg-status b { color: #111; background: #facc15; padding: 1px 4px; border-radius: 2px; }
 #bspd { position: fixed; left: 12px; bottom: 252px; background: rgba(0,0,0,.5); padding: 4px 12px; font-size: 13px; } #bspd b { font-size: 22px; }
 #bscore { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); background: rgba(0,0,0,.45); padding: 3px 14px; font-size: 12px; }
+#killBanner { position: fixed; left: 50%; top: 72px; transform: translateX(-50%); display: none; min-width: 260px; max-width: min(92vw, 520px); padding: 8px 18px; text-align: center; color: #fff; background: linear-gradient(90deg,rgba(12,18,22,.15),rgba(8,13,17,.86),rgba(12,18,22,.15)); border-top: 1px solid rgba(250,204,21,.65); border-bottom: 1px solid rgba(250,204,21,.45); text-shadow: 0 2px 5px #000; pointer-events: none; z-index: 25; }
+#killBanner b { display: block; color: #fde68a; font-size: clamp(18px,2.2vw,28px); font-weight: 900; letter-spacing: .1em; }
+#killBanner span { display: block; margin-top: 3px; color: #bbf7d0; font-size: 13px; font-weight: 800; }
+#killCredit { position: fixed; right: 12px; bottom: 304px; display: none; width: min(265px, 34vw); padding: 8px 10px; color: #e5e7eb; background: rgba(5,10,14,.82); border-right: 3px solid #d6ad4b; box-shadow: 0 2px 10px rgba(0,0,0,.45); text-shadow: 0 1px 3px #000; pointer-events: none; z-index: 24; }
+#killCredit small { display: block; margin-bottom: 3px; color: #fde68a; font-size: 9px; font-weight: 900; letter-spacing: .14em; }
+#killCredit b, #killCredit span, #killCredit strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#killCredit b { color: #fff; font-size: 14px; }
+#killCredit span { color: #cbd5e1; margin-top: 2px; font-size: 11px; }
+#killCredit strong { margin-top: 2px; color: #fca5a5; font-size: 12px; }
 #bcaps { position: fixed; left: 50%; top: 34px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
 #bcaps .cp { position: relative; width: 26px; height: 26px; line-height: 24px; text-align: center; font-weight: 800; font-size: 14px; border: 2px solid #e5e7eb; background: rgba(0,0,0,.45); overflow: hidden; }
 #bcaps .cp.us { border-color: #4ade80; background: rgba(34,120,60,.7); }
