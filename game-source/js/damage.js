@@ -128,10 +128,18 @@ function pressureProbeDirections(incoming, count, impactPoint, shooter) {
     : axis.clone().negate();
   const keepAwayFromShooter = (candidate) => {
     if (candidate.dot(toShooter) <= .001) return candidate;
-    // Turn a probe exactly 90 degrees around the incoming shot axis if it
-    // would otherwise point back towards the firing vehicle.
-    const left = candidate.clone().applyAxisAngle(axis, Math.PI / 2).normalize();
-    const rightTurn = candidate.clone().applyAxisAngle(axis, -Math.PI / 2).normalize();
+    // Rotate exactly 90 degrees in the plane between this probe and the
+    // firing-tank direction, choosing the side that points away from it.
+    let turnAxis = new THREE.Vector3().crossVectors(candidate, toShooter);
+    if (turnAxis.lengthSq() < 1e-8) {
+      const fallback = Math.abs(candidate.y) < .92
+        ? new THREE.Vector3(0, 1, 0)
+        : new THREE.Vector3(1, 0, 0);
+      turnAxis.crossVectors(candidate, fallback);
+    }
+    turnAxis.normalize();
+    const left = candidate.clone().applyAxisAngle(turnAxis, Math.PI / 2).normalize();
+    const rightTurn = candidate.clone().applyAxisAngle(turnAxis, -Math.PI / 2).normalize();
     return left.dot(toShooter) <= rightTurn.dot(toShooter) ? left : rightTurn;
   };
   const directions = [keepAwayFromShooter(axis.clone())];
