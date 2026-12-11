@@ -1002,8 +1002,8 @@ const ZA_GROUND_CONCEPTS = [
     armor: { h: [28, 18, 14, 10, 8], t: [34, 22, 16, 12] },
     desc: 'Fictional early South African light-tank concept. Compact tracked hull, small rounded turret and simple arcade handling.',
     m: { L: 4.9, W: 2.55, H: 1.08, clr: .37, rw: 6, wr: .34, tw: .42, sus: 'torsion', spr: 'rear',
-      tur: { shape: 't26', z: .04, w: 1.52, l: 1.96, h: .64 },
-      gun: { len: 2.45, r: .052, brake: 0, mant: 'flat' }, style: 't26' }
+      tur: { shape: 'zaCompactRound', z: .04, w: 1.52, l: 1.96, h: .64 },
+      gun: { len: 2.45, r: .052, brake: 0, mant: 'flat' }, style: 'zaScout' }
   },
   {
     name: 'Kudu Scout Mk.I', template: 'Concept 1',
@@ -1042,8 +1042,8 @@ const ZA_GROUND_CONCEPTS = [
     armor: { h: [142, 68, 42, 32, 36], t: [260, 115, 82, 48] },
     desc: 'Fictional South African main-battle-tank concept with a compact angular turret and revised tracked hull. Arcade-only ratings.',
     m: { L: 7.95, W: 3.45, H: 1.12, clr: .49, rw: 6, wr: .36, tw: .58,
-      tur: { shape: 'olifant2', z: .42, w: 2.7, l: 3.55, h: .88 },
-      gun: { len: 5.0, r: .072, brake: 0, fume: .55, sleeve: 1, mant: 'box' }, style: 'olifant2' }
+      tur: { shape: 'zaAngledMedium', z: .42, w: 2.7, l: 3.55, h: .88 },
+      gun: { len: 5.0, r: .072, brake: 0, fume: .55, sleeve: 1, mant: 'box' }, style: 'zaModern' }
   },
   {
     name: 'Rooiveld SPAA Mk.IV', template: 'ZSU-23-4 Shilka',
@@ -1062,8 +1062,8 @@ const ZA_GROUND_CONCEPTS = [
     armor: { h: [155, 76, 45, 34, 40], t: [285, 125, 88, 52] },
     desc: 'Fictional heavy tracked concept designed exclusively for the game, with a broad hull and sharply faceted turret.',
     m: { L: 8.0, W: 3.58, H: 1.16, clr: .5, rw: 6, wr: .38, tw: .6,
-      tur: { shape: 'ttd', z: .28, w: 2.92, l: 3.95, h: .82 },
-      gun: { len: 5.2, r: .076, brake: 0, sleeve: 1, mant: 'none' }, style: 'ttd' }
+      tur: { shape: 'zaHeavyFaceted', z: .28, w: 2.92, l: 3.95, h: .82 },
+      gun: { len: 5.2, r: .076, brake: 0, sleeve: 1, mant: 'none' }, style: 'zaHeavy' }
   },
   {
     name: 'Ndlovu MBT Mk.V', template: 'TTD',
@@ -1072,8 +1072,8 @@ const ZA_GROUND_CONCEPTS = [
     armor: { h: [178, 82, 48, 38, 44], t: [315, 142, 95, 58] },
     desc: 'Fictional Rank V South African main-battle-tank design with a low angular turret and wider tracked stance. Arcade-only ratings.',
     m: { L: 8.15, W: 3.62, H: 1.1, clr: .51, rw: 6, wr: .39, tw: .62,
-      tur: { shape: 'ttd', z: .3, w: 2.98, l: 4.05, h: .78 },
-      gun: { len: 5.35, r: .078, brake: 0, sleeve: 1, mant: 'none' }, style: 'ttd' }
+      tur: { shape: 'zaModernLow', z: .3, w: 2.98, l: 4.05, h: .78 },
+      gun: { len: 5.35, r: .078, brake: 0, sleeve: 1, mant: 'none' }, style: 'zaModern' }
   },
   {
     name: 'Mamba IFV Mk.V', template: 'Badger Fire Support',
@@ -1102,8 +1102,8 @@ const ZA_GROUND_CONCEPTS = [
     armor: { h: [188, 88, 52, 40, 48], t: [335, 150, 102, 62] },
     desc: 'Fictional heavy concept branch for the South African tree. Its entire profile and arcade ratings are original to SA Tank Battle.',
     m: { L: 8.25, W: 3.7, H: 1.18, clr: .52, rw: 6, wr: .4, tw: .64,
-      tur: { shape: 'ttd', z: .25, w: 3.08, l: 4.1, h: .88 },
-      gun: { len: 5.4, r: .08, brake: 0, sleeve: 1, mant: 'none' }, style: 'ttd' }
+      tur: { shape: 'zaHeavyWide', z: .25, w: 3.08, l: 4.1, h: .88 },
+      gun: { len: 5.4, r: .08, brake: 0, sleeve: 1, mant: 'none' }, style: 'zaHeavy' }
   }
 ];
 
@@ -1343,8 +1343,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [30, 18, 14, 10, 8], t: [36, 22, 16, 12] },
     desc: 'Original fictional light-tank concept. Compact tracked profile with a low turret and simple arcade handling.',
     m: { L: 4.8, W: 2.56, H: 1.08, clr: .37, rw: 6, wr: .34, tw: .43,
-      tur: { shape: 't26', z: .08, w: 1.54, l: 1.96, h: .66 },
-      gun: { len: 2.55, r: .052, brake: 0, mant: 'flat' }, style: 't26' }
+      tur: { shape: 'zaCompactRound2', z: .08, w: 1.54, l: 1.96, h: .66 },
+      gun: { len: 2.55, r: .052, brake: 0, mant: 'flat' }, style: 'zaScout' }
   },
   {
     name: 'Gemsbok Mk.I', template: 'M24 Chaffee', col: 2, rank: 1, br: 2.6,
@@ -1353,8 +1353,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [32, 20, 16, 12, 10], t: [42, 28, 20, 14] },
     desc: 'Original fictional reconnaissance-tank concept with a compact hull and rounded turret. All figures are arcade balance values.',
     m: { L: 5.15, W: 2.82, H: 1.12, clr: .42, rw: 5, wr: .33, tw: .47,
-      tur: { shape: 'sherman', z: .04, w: 1.85, l: 2.12, h: .68 },
-      gun: { len: 2.9, r: .05, brake: 0, mant: 'flat' }, style: 'm24' }
+      tur: { shape: 'zaLowCast', z: .04, w: 1.85, l: 2.12, h: .68 },
+      gun: { len: 2.9, r: .05, brake: 0, mant: 'flat' }, style: 'zaLight' }
   },
   {
     name: 'Protea Mk.I', template: 'Semel', col: 2, rank: 1, br: 3.0,
@@ -1363,8 +1363,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [42, 28, 20, 14, 10], t: [58, 34, 24, 16] },
     desc: 'Original fictional medium-tank design with a longer tracked hull and rounded central turret. The numbers are game-only.',
     m: { L: 6.2, W: 2.92, H: 1.16, clr: .42, rw: 6, wr: .34, tw: .5,
-      tur: { shape: 'comet', z: .22, w: 1.96, l: 2.7, h: .75 },
-      gun: { len: 3.35, r: .056, brake: 0, mant: 'flat' }, style: 'comet' }
+      tur: { shape: 'zaMediumRound', z: .22, w: 1.96, l: 2.7, h: .75 },
+      gun: { len: 3.35, r: .056, brake: 0, mant: 'flat' }, style: 'zaMedium' }
   },
   {
     name: 'Lynx Mk.I', template: 'T-26', col: 2, rank: 1, br: 2.4,
@@ -1373,8 +1373,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [34, 22, 16, 12, 9], t: [40, 24, 18, 12] },
     desc: 'Original fictional light-tank design with an angular compact turret. Its shape and performance values are made for the game.',
     m: { L: 5.0, W: 2.62, H: 1.1, clr: .38, rw: 6, wr: .35, tw: .45,
-      tur: { shape: 'amx13', z: -.12, w: 1.72, l: 2.1, h: .7 },
-      gun: { len: 2.75, r: .05, brake: 1, mant: 'none' }, style: 't26' }
+      tur: { shape: 'zaCompactAngular', z: -.12, w: 1.72, l: 2.1, h: .7 },
+      gun: { len: 2.75, r: .05, brake: 1, mant: 'none' }, style: 'zaScout' }
   },
   {
     name: 'Kestrel Tank Mk.II', template: 'Semel', col: 2, rank: 2, parent: 'Kokerboom Mk.I', br: 5.8,
@@ -1383,8 +1383,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [62, 38, 26, 18, 14], t: [88, 50, 32, 22] },
     desc: 'Original fictional Rank II medium tank with a balanced tracked profile. All performance values are arcade-only.',
     m: { L: 6.55, W: 3.02, H: 1.12, clr: .44, rw: 6, wr: .35, tw: .52,
-      tur: { shape: 'centurion', z: .35, w: 2.25, l: 2.9, h: .83 },
-      gun: { len: 3.9, r: .061, brake: 0, fume: .5, mant: 'box' }, style: 'centurion' }
+      tur: { shape: 'zaMediumRound2', z: .35, w: 2.25, l: 2.9, h: .83 },
+      gun: { len: 3.9, r: .061, brake: 0, fume: .5, mant: 'box' }, style: 'zaMedium' }
   },
   {
     name: 'Bushbuck Mk.II', template: 'T-34-85', col: 2, rank: 2, parent: 'Rooibok Mk.I', br: 5.5,
@@ -1393,8 +1393,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [58, 36, 25, 17, 13], t: [82, 46, 30, 20] },
     desc: 'Original fictional medium-tank concept with sloped hull surfaces and a rounded turret. Game-only stats.',
     m: { L: 6.3, W: 3.0, H: 1.08, clr: .41, rw: 5, wr: .39, tw: .5,
-      tur: { shape: 't34', z: .4, w: 2.1, l: 2.52, h: .76 },
-      gun: { len: 3.9, r: .06, brake: 0, mant: 'round' }, style: 't34' }
+      tur: { shape: 'zaSlopedRound', z: .4, w: 2.1, l: 2.52, h: .76 },
+      gun: { len: 3.9, r: .06, brake: 0, mant: 'round' }, style: 'zaMedium' }
   },
   {
     name: 'Maroela Mk.II', template: 'M26 Pershing', col: 2, rank: 2, parent: 'Gemsbok Mk.I', br: 6.1,
@@ -1403,8 +1403,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [76, 48, 32, 20, 15], t: [98, 62, 42, 25] },
     desc: 'Original fictional early heavy-tank design with a broad turret and thicker arcade protection values.',
     m: { L: 6.55, W: 3.28, H: 1.2, clr: .44, rw: 6, wr: .35, tw: .55,
-      tur: { shape: 'is2', z: .32, w: 2.3, l: 2.95, h: .84 },
-      gun: { len: 4.25, r: .064, brake: 1, mant: 'flat' }, style: 'm26' }
+      tur: { shape: 'zaHeavyRound', z: .32, w: 2.3, l: 2.95, h: .84 },
+      gun: { len: 4.25, r: .064, brake: 1, mant: 'flat' }, style: 'zaHeavy' }
   },
   {
     name: 'Sundew Mk.II', template: 'Semel', col: 2, rank: 2, parent: 'Protea Mk.I', br: 6.0,
@@ -1413,8 +1413,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [70, 42, 28, 19, 14], t: [92, 55, 35, 22] },
     desc: 'Original fictional medium-tank concept with a wide turret ring and reinforced game hull.',
     m: { L: 6.7, W: 3.12, H: 1.14, clr: .45, rw: 6, wr: .36, tw: .54,
-      tur: { shape: 'comet', z: .28, w: 2.25, l: 3.0, h: .84 },
-      gun: { len: 4.05, r: .062, brake: 0, mant: 'flat' }, style: 'comet' }
+      tur: { shape: 'zaLongRound', z: .28, w: 2.25, l: 3.0, h: .84 },
+      gun: { len: 4.05, r: .062, brake: 0, mant: 'flat' }, style: 'zaMedium' }
   },
   {
     name: 'Veldtiger Mk.III', template: 'Olifant Mk1A', col: 2, rank: 3, parent: 'Kestrel Tank Mk.II', br: 8.0,
@@ -1423,8 +1423,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [102, 58, 36, 25, 20], t: [165, 88, 58, 35] },
     desc: 'Original fictional Rank III main battle tank with a long low hull and compact turret. Arcade-only characteristics.',
     m: { L: 7.25, W: 3.25, H: 1.08, clr: .47, rw: 6, wr: .35, tw: .55,
-      tur: { shape: 'centurion', z: .42, w: 2.5, l: 3.2, h: .9 },
-      gun: { len: 4.65, r: .068, brake: 0, sleeve: 1, mant: 'box' }, style: 'centurion' }
+      tur: { shape: 'zaLowAngular', z: .42, w: 2.5, l: 3.2, h: .9 },
+      gun: { len: 4.65, r: .068, brake: 0, sleeve: 1, mant: 'box' }, style: 'zaMBT' }
   },
   {
     name: 'Highveld Mk.III', template: 'M60A1', col: 2, rank: 3, parent: 'Bushbuck Mk.II', br: 8.2,
@@ -1433,8 +1433,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [108, 62, 38, 26, 20], t: [176, 94, 62, 36] },
     desc: 'Original fictional Rank III main battle tank with a rounded cast-style turret silhouette. Values are designed for arcade balance.',
     m: { L: 7.05, W: 3.42, H: 1.1, clr: .47, rw: 6, wr: .36, tw: .56,
-      tur: { shape: 'dome', z: .28, w: 2.55, l: 3.25, h: .92 },
-      gun: { len: 4.7, r: .069, brake: 0, fume: .5, mant: 'box' }, style: 'm60' }
+      tur: { shape: 'zaCastRound', z: .28, w: 2.55, l: 3.25, h: .92 },
+      gun: { len: 4.7, r: .069, brake: 0, fume: .5, mant: 'box' }, style: 'zaMBT' }
   },
   {
     name: 'Thornveld Mk.III', template: 'T-54', col: 2, rank: 3, parent: 'Maroela Mk.II', br: 8.1,
@@ -1443,8 +1443,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [100, 58, 36, 24, 18], t: [168, 88, 56, 33] },
     desc: 'Original fictional medium-tank concept with a low dome turret and compact rear powerpack.',
     m: { L: 6.85, W: 3.25, H: 1.08, clr: .45, rw: 5, wr: .36, tw: .54,
-      tur: { shape: 'dome', z: .6, w: 2.5, l: 2.72, h: .84 },
-      gun: { len: 4.55, r: .067, brake: 0, fume: .75, mant: 'none' }, style: 't54' }
+      tur: { shape: 'zaLowDome', z: .6, w: 2.5, l: 2.72, h: .84 },
+      gun: { len: 4.55, r: .067, brake: 0, fume: .75, mant: 'none' }, style: 'zaMedium' }
   },
   {
     name: 'Dassie Heavy Mk.III', template: 'IS-2', col: 2, rank: 3, parent: 'Sundew Mk.II', br: 8.4,
@@ -1453,8 +1453,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [126, 76, 45, 28, 23], t: [150, 92, 60, 38] },
     desc: 'Original fictional heavy-tank concept with a broad turret and deliberately slow arcade handling.',
     m: { L: 7.0, W: 3.25, H: 1.2, clr: .46, rw: 6, wr: .36, tw: .56,
-      tur: { shape: 'is2', z: .28, w: 2.42, l: 3.2, h: .92 },
-      gun: { len: 4.85, r: .074, brake: 2, mant: 'round' }, style: 'is2' }
+      tur: { shape: 'zaHeavyRound2', z: .28, w: 2.42, l: 3.2, h: .92 },
+      gun: { len: 4.85, r: .074, brake: 2, mant: 'round' }, style: 'zaHeavy' }
   },
   {
     name: 'Umkhombe Mk.IV', template: 'TTD', col: 2, rank: 4, parent: 'Veldtiger Mk.III', br: 9.9,
@@ -1463,8 +1463,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [164, 78, 46, 34, 42], t: [302, 135, 92, 56] },
     desc: 'Original fictional Rank IV main battle tank with a low, angular turret and wide track stance. Game-only ratings.',
     m: { L: 7.95, W: 3.58, H: 1.12, clr: .5, rw: 6, wr: .38, tw: .61,
-      tur: { shape: 'ttd', z: .28, w: 2.92, l: 3.98, h: .82 },
-      gun: { len: 5.2, r: .076, brake: 0, sleeve: 1, mant: 'none' }, style: 'ttd' }
+      tur: { shape: 'zaModernAngled', z: .28, w: 2.92, l: 3.98, h: .82 },
+      gun: { len: 5.2, r: .076, brake: 0, sleeve: 1, mant: 'none' }, style: 'zaModern' }
   },
   {
     name: 'Black Rhino Mk.V', template: 'TTD', col: 2, rank: 5, parent: 'Umkhombe Mk.IV', br: 10.8,
@@ -1473,8 +1473,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [195, 92, 54, 42, 50], t: [345, 155, 108, 64] },
     desc: 'Original fictional Rank V heavy tank design. Wide tracked hull, faceted turret and arcade-only performance numbers.',
     m: { L: 8.3, W: 3.74, H: 1.2, clr: .52, rw: 6, wr: .4, tw: .65,
-      tur: { shape: 'ttd', z: .24, w: 3.12, l: 4.15, h: .9 },
-      gun: { len: 5.5, r: .082, brake: 0, sleeve: 1, mant: 'none' }, style: 'ttd' }
+      tur: { shape: 'zaHeavyFacetedWide', z: .24, w: 3.12, l: 4.15, h: .9 },
+      gun: { len: 5.5, r: .082, brake: 0, sleeve: 1, mant: 'none' }, style: 'zaHeavy' }
   },
   {
     name: 'Kudu Prime Mk.V', template: 'Olifant Mk2', col: 2, rank: 5, parent: 'Kalahari MBT Mk.IV', br: 10.6,
@@ -1483,8 +1483,8 @@ const ZA_TANK_CONCEPTS = [
     armor: { h: [184, 86, 52, 40, 48], t: [328, 148, 100, 62] },
     desc: 'Original fictional Rank V main battle tank with a compact angular turret and a mobile arcade profile.',
     m: { L: 8.05, W: 3.64, H: 1.14, clr: .51, rw: 6, wr: .39, tw: .63,
-      tur: { shape: 'olifant2', z: .38, w: 2.95, l: 3.9, h: .92 },
-      gun: { len: 5.35, r: .078, brake: 0, sleeve: 1, mant: 'box' }, style: 'olifant2' }
+      tur: { shape: 'zaModernRound', z: .38, w: 2.95, l: 3.9, h: .92 },
+      gun: { len: 5.35, r: .078, brake: 0, sleeve: 1, mant: 'box' }, style: 'zaModern' }
   }
 ];
 for (const spec of ZA_TANK_CONCEPTS) {
