@@ -201,9 +201,7 @@ function applyCrewOverpressure(unit, point, incoming, profile, R, shooter = null
       // Ignore only a numerical self-hit at the ray origin. The very first
       // real surface counts, including a thin entry plate; never skip ahead.
       if (hit.distance <= .005 || hit.distance > probeLength - .035) continue;
-      // The surface the shot just entered is the only surface exempted at
-      // the ray origin; every later collision blocks this direction.
-      if (entryObject && hit.object === entryObject && along < .35) continue;
+      
       firstHit = hit;
       break;
     }
