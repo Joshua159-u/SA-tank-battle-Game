@@ -160,7 +160,7 @@ function pressureArmorResistance(plate) {
   return Math.sqrt(Math.max(1, Number(plate.mm) || 1)) * 10 * zoneFactor;
 }
 
-function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = null, shooter = null) {
+function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = null, shooter = null, directShotCanPen = false) {
   if (!profile || !point || !incoming) return false;
   unit.v.root.updateMatrixWorld(true);
 
@@ -218,14 +218,6 @@ function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = 
 
     const plate = plateInfo(unit, exitHit, direction);
     if (plate.mm >= maxPen) continue;
-    const armorKey = Number.isInteger(exitHit.object.userData?.armorKey)
-      ? exitHit.object.userData.armorKey
-      : unit.v.armor.indexOf(exitHit.object);
-    if (armorKey < 0) continue;
-    if (!Array.isArray(R.pressureArmorHits)) R.pressureArmorHits = [];
-    if (!R.pressureArmorHits.some((item) => item.armorKey === armorKey && item.nm === plate.nm)) {
-      R.pressureArmorHits.push({ armorKey, nm: plate.nm, mm: plate.mm, angle: Math.round(plate.angle) });
-    }
     successfulReturns++;
     weakestReturnedPlate = Math.min(weakestReturnedPlate, plate.mm);
   }
@@ -241,7 +233,7 @@ function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = 
   }));
   R.pressureProbeCount = successfulReturns;
   return finishCrewOverpressure(
-    unit, R, affected, profile, point, profile.radius, true
+    unit, R, affected, profile, point, profile.radius, directShotCanPen
   );
 }
 
@@ -322,23 +314,19 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
   const gamePen = (Number(ammo.pen) || 0) * matchupPenetration(unit, ammo, shooter);
   unit.v.root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(unit.v.root.matrixWorld).invert();
-  const R = { unit, ammo, entry: toLocal(unit, h.point), entryW: h.point.clone(), dirL: dir.clone().transformDirection(inv), paths: [], hits: new Set(), events: [], plates: [], pressureArmorHits: [] };
+  const R = { unit, ammo, entry: toLocal(unit, h.point), entryW: h.point.clone(), dirL: dir.clone().transformDirection(inv), paths: [], hits: new Set(), events: [], plates: [] };
   RC.set(h.point.clone().addScaledVector(dir, -.03), dir); RC.near = 0; RC.far = 8;
   const list = RC.intersectObjects(unit.v.armor, false);
   if (!list.length) list.push(h);
-  let pen = gamePen * (T.kin ? Math.max(.6, 1 - dist / 2500) : 1), first = true, inside = null, lastEff = 1;
+  let pen = gamePen * (T.kin ? Math.max(.6, 1 - dist / 2500) : 1), first = true, inside = null, insideObject = null, lastEff = 1;
+  let directHitCanPen = false;
   R.pen = Math.round(pen);
   const seen = new Set(), seenModules = new Set(), seenWheelAxles = new Set();
   for (const x of list) {
     if (seen.has(x.object)) continue; seen.add(x.object);
     const P = plateInfo(unit, x, dir), eff = Math.round(T.flat ? P.mm : P.mm / Math.max(.1, Math.cos(P.angle * Math.PI / 180)));
     if (first) { R.angle = Math.round(P.angle); R.mm = P.mm; R.eff = eff; R.zone = P.nm; }
-    R.plates.push({
-      nm: P.nm, mm: P.mm, eff, angle: Math.round(P.angle),
-      armorKey: Number.isInteger(x.object.userData?.armorKey)
-        ? x.object.userData.armorKey
-        : unit.v.armor.indexOf(x.object)
-    });
+    R.plates.push({ nm: P.nm, mm: P.mm, eff, angle: Math.round(P.angle) });
     if (first && !P.a.mod && P.angle > T.ric && (P.angle > T.ric + 6 || Math.random() < .5)) {
       R.kind = 'ricochet'; R.at = toLocal(unit, x.point);
       R.refl = dir.clone().sub(P.n.clone().multiplyScalar(2 * dir.dot(P.n))).transformDirection(inv);
@@ -367,6 +355,7 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
       continue;
     }
     const outer = OUTER.test(P.a.nm);
+    if (!outer && !P.a.mod && !directHitCanPen) directHitCanPen = pen >= eff;
     if (pen < eff) {
       R.kind = R.hits.size ? 'part' : 'nopen'; R.zone = P.nm; R.mm = P.mm; R.eff = eff; R.angle = Math.round(P.angle);
       R.at = toLocal(unit, x.point); R.refl = dir.clone().sub(P.n.clone().multiplyScalar(2 * dir.dot(P.n))).transformDirection(inv); R.nrm = P.n.clone().transformDirection(inv);
@@ -397,7 +386,7 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
       }
       continue;
     }
-    inside = x.point.clone(); R.zone = P.nm; R.mm = P.mm; R.eff = eff; R.angle = Math.round(P.angle);
+    inside = x.point.clone(); insideObject = x.object; R.zone = P.nm; R.mm = P.mm; R.eff = eff; R.angle = Math.round(P.angle);
     break;
   }
   if (!inside) { R.kind = R.hits.size ? 'part' : 'nopen'; if (R.hits.size) unit.afterHit(R); return R; }
@@ -406,6 +395,10 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
   R.kind = 'pen';
   const over = Math.min(3, Math.max(0, pen) / Math.max(20, lastEff));
   const impactInside = inside.clone();
+  // Only a direct hit that penetrates the structural plate can receive the 97% knockout floor.
+  if (pressureProfile && directHitCanPen) {
+    applyCrewOverpressure(unit, impactInside, dir, pressureProfile, R, insideObject, shooter, true);
+  }
   const start = inside.addScaledVector(dir, .03);
   R.entry = toLocal(unit, start);
   const rays = [];
