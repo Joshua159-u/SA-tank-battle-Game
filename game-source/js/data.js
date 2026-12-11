@@ -970,13 +970,18 @@ const makeZAArcadeVehicle = (name, template, spec) => {
   const cleanType = String(spec.type || base.type || 'Vehicle')
     .replace(/^Fictional\\s+/i, '')
     .replace(/\\s+concept$/i, '');
-  const cleanDesc = String(spec.desc || 'South African vehicle design created for SA Tank Battle.')
+  const cleanDescription = String(spec.desc || 'South African vehicle design created for SA Tank Battle.')
     .replace(/\\bFictional\\b\\s*/gi, '')
-    .replace(/All (?:figures|performance values) are arcade balance values\\.?/gi, '')
+    .replace(/\\bOriginal\\s+/gi, '')
+    .replace(/All (?:figures|performance values|values) are arcade[^.]*\\.?/gi, '')
     .replace(/The in-game system uses abstract arcade ratings\\.?/gi, '')
-    .replace(/\\barcade-only\\b/gi, '')
+    .replace(/\\barcade(?:-only)?\\b/gi, '')
+    .replace(/\\s+([,.])/g, '$1')
     .replace(/\\s{2,}/g, ' ')
     .trim();
+  const cleanDesc = cleanDescription
+    ? cleanDescription.charAt(0).toUpperCase() + cleanDescription.slice(1)
+    : 'South African vehicle design created for SA Tank Battle.';
   VEH[name] = G({
     ...base,
     nat: 'ZA',
@@ -990,6 +995,7 @@ const makeZAArcadeVehicle = (name, template, spec) => {
     rp: spec.rp,
     sl: spec.sl,
     desc: cleanDesc,
+    origin: undefined,
     crew: spec.crew || base.crew,
     mass: spec.mass,
     engine: spec.engine || {
