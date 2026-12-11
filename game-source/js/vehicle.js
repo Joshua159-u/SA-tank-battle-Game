@@ -647,24 +647,28 @@ export class Unit {
         pitch = -clamp(Math.atan2(t.y, t.z) * 2.2, -1, 1) * Math.min(1, sp / (stall * 1.4));
         yaw = clamp(Math.atan2(t.x, t.z) * 1.2, -.35, .35) + (inp.yaw || 0) * .4;
       } else { roll = 1.6; pitch = .4; }
+      const heavyStall = this.stalling ? clamp((stallSeverity - .18) / .82, 0, 1) : 0;
       if (this.stalling) {
-        // Keep stall recovery gentle and capped. Track the net pitch change so
-        // pulling up can cancel the assist, and the automatic push cannot keep
-        // rotating the aircraft past 180 degrees nose-down.
+        // A shallow stall remains controllable. As airspeed falls farther below
+        // the loaded stall speed, lift fades, the aircraft starts descending,
+        // and the instructor gently lowers the nose. Pilot input can oppose it.
         const currentPitch = Math.atan2(-flightForward.y, flightUp.y);
         if (!Number.isFinite(this.stallRecoveryPitch)) {
           this.stallRecoveryPitch = Math.max(0, currentPitch);
         }
-        const recoveryLimit = Math.PI - .025;
+        const recoveryLimit = 1.35;
         const progress = clamp(this.stallRecoveryPitch, -Math.PI, recoveryLimit);
         const remainingRecovery = Math.max(0, recoveryLimit - Math.max(0, progress));
         const recoveryRate = Math.min(
-          .22 + stallSeverity * .12,
+          heavyStall * (.25 + heavyStall * .7),
           remainingRecovery / Math.max(dt, .001)
         );
         pitch += recoveryRate;
-        // Avoid automatic bank build-up while stalled. A/D still has full control.
-        if (Math.abs(manualRoll) <= .01) roll = clamp(roll, -.5, .5);
+        // Prevent an automatic roll from turning a stall into an uncontrolled spin.
+        // A/D remains fully available to the pilot.
+        if (Math.abs(manualRoll) <= .01 && heavyStall > .12) {
+          roll = clamp(roll, -.6, .6);
+        }
         this.stallRecoveryPitch = clamp(progress + pitch * dt, -Math.PI, recoveryLimit);
       }
       const dq = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * dt, yaw * dt, roll * dt, 'XYZ'));
@@ -673,12 +677,12 @@ export class Unit {
       // A climb spends kinetic energy; available engine thrust offsets that loss.
       const climbLoad = Math.max(0, nf.y);
       sp = clamp(sp - GRAV * climbLoad * dt * .18 * Math.max(.25, 1 - this.thr), stall * .15, vmax);
-      // Preserve the calculated airspeed while the aircraft's direction catches up,
-      // so straightening or gently turning does not create artificial speed loss.
-      this.vel.lerp(nf.multiplyScalar(sp), Math.min(1, dt * 3));
+      // In a deep stall the airflow can no longer force the velocity to follow
+      // the nose. Reduce that alignment and let gravity build a visible descent.
+      const airflowAuthority = 1 - heavyStall * .72;
+      this.vel.lerp(nf.multiplyScalar(sp), Math.min(1, dt * 3 * airflowAuthority));
+      if (this.stalling) this.vel.y -= GRAV * dt * heavyStall * .72;
       if (!this.stalling && this.vel.lengthSq() > 1e-6) this.vel.setLength(sp);
-      // Do not inject extra downward velocity during a stall. Gravity and the
-      // aircraft attitude already determine the descent, leaving recovery possible.
       // Stay in the play area: gently steer back
       if (Math.abs(this.x) > AIR * .9 || Math.abs(this.z) > AIR * .9) { this.outT = (this.outT || 0) + dt; } else this.outT = 0;
       // The simulation position is now the CG; terrain/runway contact is measured
