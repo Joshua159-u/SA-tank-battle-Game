@@ -747,13 +747,22 @@ $('battleTypeMenu').onclick = (event) => {
 addEventListener('pointerdown', (e) => {
   if (!e.target.closest('#battleWrap') && !e.target.closest('#battleTypeWrap')) closeBattleModeMenu();
 });
-function armorStr(a) { return a.slice(0, 3).join(' / ') + ' mm'; }
+function armorStr(a) {
+  const values = Array.isArray(a) ? a.slice(0, 3) : [];
+  return values.length ? values.join(' / ') + ' mm' : '—';
+}
 function renderInfo() {
   if (!sel) { $('info').innerHTML = ''; return; }
   const V = VEH[sel], st = S.status(sel), G = V.gun, nat = NATIONS.find((x) => x.id === V.nat);
-  const shells = G.ammo.reduce((a, b) => a + b.c, 0);
-  const best = Math.max(...G.ammo.map((a) => a.pen), V.sec ? V.sec.pen : 0);
-  const primaryMGOnly = !!(V.mg && V.mg.mount === 'main' && G.ammo.length === 0);
+  const engine = V.engine || {};
+  const ammo = Array.isArray(G.ammo) ? G.ammo : [];
+  const shells = ammo.reduce((a, b) => a + (Number(b.c) || 0), 0);
+  const best = Math.max(0, ...ammo.map((a) => Number(a.pen) || 0), V.sec ? Number(V.sec.pen) || 0 : 0, V.mg ? Number(V.mg.pen) || 0 : 0);
+  const primaryMGOnly = !!(V.mg && V.mg.mount === 'main' && ammo.length === 0);
+  const isAirVehicle = !!(V.plane || V.heli);
+  const engineOutput = engine.thrust
+    ? fmt(engine.thrust) + ' kN thrust'
+    : engine.hp ? fmt(engine.hp) + ' hp' : '—';
   let h = '<div class="ih"><button type="button" data-info-collapse title="Hide vehicle information" aria-label="Hide vehicle information">◀</button><span>' + nationFlagImage(nat, 'nation-flag info-flag') + ' ' + sel + '</span></div><div class="sub"><span>Rank: <b>' + RANKS[V.rank] + '</b></span><span>Battle rating: <b>' + brStr(V.br) + '</b></span></div>';
   const R = (k, v) => '<div class="r"><span>' + k + ':</span><span>' + v + '</span></div>';
   h += '<div class="grp"><div class="w">Guns</div>' +
@@ -761,22 +770,39 @@ function renderInfo() {
       ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div><div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration · Main weapon (LMB)</div>'
       : '<div class="w">' + G.name + ' (Ammo: ' + shells + ')</div>' +
         (V.sec ? '<div class="w">' + V.sec.name + ' (Ammo: ' + V.sec.c + ')</div>' : '') +
-        '<div style="color:#9fb0c0">' + G.ammo.map((a) => a.n + ' · ' + a.pen + ' mm').join('<br>') + '</div>' +
+        '<div style="color:#9fb0c0">' + ammo.map((a) => a.n + ' · ' + a.pen + ' mm').join('<br>') + '</div>' +
         (V.mg ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div>' +
           '<div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration</div>' : '')) +
     '</div>';
-  if (V.plane || V.heli) {
-    h += '<div class="grp">' + R('Max speed', V.vmax + ' km/h') + (V.plane ? R('Stall speed', V.vstall + ' km/h') : '') + R('Power unit', V.engine.name) + R('Fuel', V.fuel + ' L') + '</div>';
+  if (isAirVehicle) {
+    const airDetails = [
+      R('Max speed', V.vmax + ' km/h'),
+      V.plane ? R('Stall speed', V.vstall + ' km/h') : '',
+      R('Power unit', engine.name || '—'),
+      R('Engine output', engineOutput),
+      R('Fuel', (V.fuel || 0) + ' L'),
+      V.plane && V.m && V.m.wing ? R('Wingspan', Number(V.m.wing.span).toFixed(1) + ' m') : '',
+      V.plane && V.m ? R('Length', Number(V.m.len).toFixed(1) + ' m') : '',
+      V.heli && V.m && V.m.rotor ? R('Main rotor diameter', Number(V.m.rotor.r * 2).toFixed(1) + ' m') : '',
+      V.armor && V.armor.h ? R(V.heli ? 'Cabin protection' : 'Fuselage protection', armorStr(V.armor.h)) : '',
+      R('Max penetration', best + ' mm')
+    ].join('');
+    h += '<div class="grp">' + airDetails + '</div>';
   } else {
     h += '<div class="grp">' + R('Turret rotation speed', V.trav + ' °/s') + R('Vertical guidance', G.dep[0] + ' / ' + G.dep[1] + '°') + R('Reloading rate', (G.mag ? G.reload + ' s (belt of ' + G.mag + ')' : G.reload + ' s')) + '</div>';
     h += '<div class="grp">' +
-      R('Hull armor', armorStr(V.armor.h)) +
-      R('Turret armor', armorStr(V.armor.t)) +
+      R('Hull armor', armorStr(V.armor && V.armor.h)) +
+      R('Turret armor', armorStr(V.armor && V.armor.t)) +
       R('Max penetration', best + ' mm') +
       '</div>';
   }
-  if (V.origin) h += '<div class="grp">' + R('Origin', V.origin) + '</div>';
-  h += '<div class="grp">' + R('Crew', V.crew.length + ' (' + V.crew.join(', ') + ')') + R('Mass', V.mass + ' t') + ((V.plane || V.heli) ? '' : R('Engine power', fmt(V.engine.hp) + ' hp' + (V.engine.rpm ? ' at ' + fmt(V.engine.rpm) + ' rpm' : ''))) + ((V.plane || V.heli) ? '' : R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h')) + R('Type', V.type + ' · ' + V.year) + '</div>';
+  h += '<div class="grp">' +
+    R('Crew', (V.crew || []).length + ' (' + (V.crew || []).join(', ') + ')') +
+    R('Mass', V.mass + ' t') +
+    (isAirVehicle ? '' : R('Engine power', engineOutput)) +
+    (isAirVehicle ? '' : R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h')) +
+    R('Type', V.type + ' · ' + V.year) +
+    '</div>';
   h += '<div class="desc">' + V.desc + '</div>';
   h += '<div class="foot"><div class="views"><button data-view="off">◻ Off</button><button data-view="armor">⬢ Armor</button><button data-view="xray">◎ X-Ray</button></div>';
   const req = S.requirement(sel);
