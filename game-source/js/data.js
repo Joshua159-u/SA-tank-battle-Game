@@ -1305,6 +1305,173 @@ for (const line of ZA_HELI_LINES) {
 VEH['Oryx'].parent = 'Moholoholo Mk.II';
 
 
+// ─────────────────────────────────────────────────────────────
+// ZA · FICTIONAL TANK LINE ADDITIONS
+// These original concept tanks are game-only designs, not real prototypes.
+// ─────────────────────────────────────────────────────────────
+const ZA_TANK_CONCEPTS = [
+  {
+    name: 'Rooibok Mk.I', template: 'T-26', col: 2, rank: 1, br: 2.1,
+    type: 'Fictional light tank concept', rp: 1900, sl: 3400, mass: 14.2, fuel: 270, power: 260,
+    vmax: 48, vrev: 9, trav: 24, impact: 82,
+    armor: { h: [30, 18, 14, 10, 8], t: [36, 22, 16, 12] },
+    desc: 'Original fictional light-tank concept. Compact tracked profile with a low turret and simple arcade handling.',
+    m: { L: 4.8, W: 2.56, H: 1.08, clr: .37, rw: 6, wr: .34, tw: .43,
+      tur: { shape: 't26', z: .08, w: 1.54, l: 1.96, h: .66 },
+      gun: { len: 2.55, r: .052, brake: 0, mant: 'flat' }, style: 't26' }
+  },
+  {
+    name: 'Gemsbok Mk.I', template: 'M24 Chaffee', col: 2, rank: 1, br: 2.6,
+    type: 'Fictional light tank concept', rp: 2300, sl: 4100, mass: 18.7, fuel: 390, power: 310,
+    vmax: 56, vrev: 12, trav: 27, impact: 92,
+    armor: { h: [32, 20, 16, 12, 10], t: [42, 28, 20, 14] },
+    desc: 'Original fictional reconnaissance-tank concept with a compact hull and rounded turret. All figures are arcade balance values.',
+    m: { L: 5.15, W: 2.82, H: 1.12, clr: .42, rw: 5, wr: .33, tw: .47,
+      tur: { shape: 'sherman', z: .04, w: 1.85, l: 2.12, h: .68 },
+      gun: { len: 2.9, r: .05, brake: 0, mant: 'flat' }, style: 'm24' }
+  },
+  {
+    name: 'Protea Mk.I', template: 'Semel', col: 2, rank: 1, br: 3.0,
+    type: 'Fictional medium tank concept', rp: 2600, sl: 4700, mass: 26.5, fuel: 440, power: 430,
+    vmax: 47, vrev: 12, trav: 20, impact: 105,
+    armor: { h: [42, 28, 20, 14, 10], t: [58, 34, 24, 16] },
+    desc: 'Original fictional medium-tank design with a longer tracked hull and rounded central turret. The numbers are game-only.',
+    m: { L: 6.2, W: 2.92, H: 1.16, clr: .42, rw: 6, wr: .34, tw: .5,
+      tur: { shape: 'comet', z: .22, w: 1.96, l: 2.7, h: .75 },
+      gun: { len: 3.35, r: .056, brake: 0, mant: 'flat' }, style: 'comet' }
+  },
+  {
+    name: 'Lynx Mk.I', template: 'T-26', col: 2, rank: 1, br: 2.4,
+    type: 'Fictional light tank concept', rp: 2100, sl: 3800, mass: 16.8, fuel: 300, power: 295,
+    vmax: 52, vrev: 11, trav: 26, impact: 88,
+    armor: { h: [34, 22, 16, 12, 9], t: [40, 24, 18, 12] },
+    desc: 'Original fictional light-tank design with an angular compact turret. Its shape and performance values are made for the game.',
+    m: { L: 5.0, W: 2.62, H: 1.1, clr: .38, rw: 6, wr: .35, tw: .45,
+      tur: { shape: 'amx13', z: -.12, w: 1.72, l: 2.1, h: .7 },
+      gun: { len: 2.75, r: .05, brake: 1, mant: 'none' }, style: 't26' }
+  },
+  {
+    name: 'Kestrel Tank Mk.II', template: 'Semel', col: 2, rank: 2, parent: 'Kokerboom Mk.I', br: 5.8,
+    type: 'Fictional medium tank concept', rp: 11500, sl: 20500, mass: 34, fuel: 610, power: 570,
+    vmax: 54, vrev: 13, trav: 23, impact: 152,
+    armor: { h: [62, 38, 26, 18, 14], t: [88, 50, 32, 22] },
+    desc: 'Original fictional Rank II medium tank with a balanced tracked profile. All performance values are arcade-only.',
+    m: { L: 6.55, W: 3.02, H: 1.12, clr: .44, rw: 6, wr: .35, tw: .52,
+      tur: { shape: 'centurion', z: .35, w: 2.25, l: 2.9, h: .83 },
+      gun: { len: 3.9, r: .061, brake: 0, fume: .5, mant: 'box' }, style: 'centurion' }
+  },
+  {
+    name: 'Bushbuck Mk.II', template: 'T-34-85', col: 2, rank: 2, parent: 'Rooibok Mk.I', br: 5.5,
+    type: 'Fictional medium tank concept', rp: 10800, sl: 19200, mass: 32, fuel: 590, power: 520,
+    vmax: 53, vrev: 12, trav: 22, impact: 145,
+    armor: { h: [58, 36, 25, 17, 13], t: [82, 46, 30, 20] },
+    desc: 'Original fictional medium-tank concept with sloped hull surfaces and a rounded turret. Game-only stats.',
+    m: { L: 6.3, W: 3.0, H: 1.08, clr: .41, rw: 5, wr: .39, tw: .5,
+      tur: { shape: 't34', z: .4, w: 2.1, l: 2.52, h: .76 },
+      gun: { len: 3.9, r: .06, brake: 0, mant: 'round' }, style: 't34' }
+  },
+  {
+    name: 'Maroela Mk.II', template: 'M26 Pershing', col: 2, rank: 2, parent: 'Gemsbok Mk.I', br: 6.1,
+    type: 'Fictional heavy tank concept', rp: 13200, sl: 23800, mass: 40, fuel: 680, power: 550,
+    vmax: 45, vrev: 11, trav: 20, impact: 168,
+    armor: { h: [76, 48, 32, 20, 15], t: [98, 62, 42, 25] },
+    desc: 'Original fictional early heavy-tank design with a broad turret and thicker arcade protection values.',
+    m: { L: 6.55, W: 3.28, H: 1.2, clr: .44, rw: 6, wr: .35, tw: .55,
+      tur: { shape: 'is2', z: .32, w: 2.3, l: 2.95, h: .84 },
+      gun: { len: 4.25, r: .064, brake: 1, mant: 'flat' }, style: 'm26' }
+  },
+  {
+    name: 'Sundew Mk.II', template: 'Semel', col: 2, rank: 2, parent: 'Protea Mk.I', br: 6.0,
+    type: 'Fictional medium tank concept', rp: 12800, sl: 22600, mass: 37, fuel: 650, power: 590,
+    vmax: 50, vrev: 12, trav: 23, impact: 160,
+    armor: { h: [70, 42, 28, 19, 14], t: [92, 55, 35, 22] },
+    desc: 'Original fictional medium-tank concept with a wide turret ring and reinforced game hull.',
+    m: { L: 6.7, W: 3.12, H: 1.14, clr: .45, rw: 6, wr: .36, tw: .54,
+      tur: { shape: 'comet', z: .28, w: 2.25, l: 3.0, h: .84 },
+      gun: { len: 4.05, r: .062, brake: 0, mant: 'flat' }, style: 'comet' }
+  },
+  {
+    name: 'Veldtiger Mk.III', template: 'Olifant Mk1A', col: 2, rank: 3, parent: 'Kestrel Tank Mk.II', br: 8.0,
+    type: 'Fictional main battle tank concept', rp: 46500, sl: 128000, mass: 48, fuel: 890, power: 760,
+    vmax: 58, vrev: 15, trav: 24, impact: 220,
+    armor: { h: [102, 58, 36, 25, 20], t: [165, 88, 58, 35] },
+    desc: 'Original fictional Rank III main battle tank with a long low hull and compact turret. Arcade-only characteristics.',
+    m: { L: 7.25, W: 3.25, H: 1.08, clr: .47, rw: 6, wr: .35, tw: .55,
+      tur: { shape: 'centurion', z: .42, w: 2.5, l: 3.2, h: .9 },
+      gun: { len: 4.65, r: .068, brake: 0, sleeve: 1, mant: 'box' }, style: 'centurion' }
+  },
+  {
+    name: 'Highveld Mk.III', template: 'M60A1', col: 2, rank: 3, parent: 'Bushbuck Mk.II', br: 8.2,
+    type: 'Fictional main battle tank concept', rp: 48500, sl: 134000, mass: 50, fuel: 920, power: 800,
+    vmax: 59, vrev: 16, trav: 25, impact: 228,
+    armor: { h: [108, 62, 38, 26, 20], t: [176, 94, 62, 36] },
+    desc: 'Original fictional Rank III main battle tank with a rounded cast-style turret silhouette. Values are designed for arcade balance.',
+    m: { L: 7.05, W: 3.42, H: 1.1, clr: .47, rw: 6, wr: .36, tw: .56,
+      tur: { shape: 'dome', z: .28, w: 2.55, l: 3.25, h: .92 },
+      gun: { len: 4.7, r: .069, brake: 0, fume: .5, mant: 'box' }, style: 'm60' }
+  },
+  {
+    name: 'Thornveld Mk.III', template: 'T-54', col: 2, rank: 3, parent: 'Maroela Mk.II', br: 8.1,
+    type: 'Fictional medium tank concept', rp: 47200, sl: 131000, mass: 43, fuel: 860, power: 730,
+    vmax: 57, vrev: 14, trav: 22, impact: 224,
+    armor: { h: [100, 58, 36, 24, 18], t: [168, 88, 56, 33] },
+    desc: 'Original fictional medium-tank concept with a low dome turret and compact rear powerpack.',
+    m: { L: 6.85, W: 3.25, H: 1.08, clr: .45, rw: 5, wr: .36, tw: .54,
+      tur: { shape: 'dome', z: .6, w: 2.5, l: 2.72, h: .84 },
+      gun: { len: 4.55, r: .067, brake: 0, fume: .75, mant: 'none' }, style: 't54' }
+  },
+  {
+    name: 'Dassie Heavy Mk.III', template: 'IS-2', col: 2, rank: 3, parent: 'Sundew Mk.II', br: 8.4,
+    type: 'Fictional heavy tank concept', rp: 52000, sl: 145000, mass: 49, fuel: 900, power: 740,
+    vmax: 46, vrev: 10, trav: 18, impact: 248,
+    armor: { h: [126, 76, 45, 28, 23], t: [150, 92, 60, 38] },
+    desc: 'Original fictional heavy-tank concept with a broad turret and deliberately slow arcade handling.',
+    m: { L: 7.0, W: 3.25, H: 1.2, clr: .46, rw: 6, wr: .36, tw: .56,
+      tur: { shape: 'is2', z: .28, w: 2.42, l: 3.2, h: .92 },
+      gun: { len: 4.85, r: .074, brake: 2, mant: 'round' }, style: 'is2' }
+  },
+  {
+    name: 'Umkhombe Mk.IV', template: 'TTD', col: 2, rank: 4, parent: 'Veldtiger Mk.III', br: 9.9,
+    type: 'Fictional main battle tank concept', rp: 118000, sl: 315000, mass: 58, fuel: 1260, power: 1060,
+    vmax: 65, vrev: 19, trav: 30, impact: 315,
+    armor: { h: [164, 78, 46, 34, 42], t: [302, 135, 92, 56] },
+    desc: 'Original fictional Rank IV main battle tank with a low, angular turret and wide track stance. Game-only ratings.',
+    m: { L: 7.95, W: 3.58, H: 1.12, clr: .5, rw: 6, wr: .38, tw: .61,
+      tur: { shape: 'ttd', z: .28, w: 2.92, l: 3.98, h: .82 },
+      gun: { len: 5.2, r: .076, brake: 0, sleeve: 1, mant: 'none' }, style: 'ttd' }
+  },
+  {
+    name: 'Black Rhino Mk.V', template: 'TTD', col: 2, rank: 5, parent: 'Umkhombe Mk.IV', br: 10.8,
+    type: 'Fictional heavy main battle tank concept', rp: 208000, sl: 555000, mass: 66, fuel: 1450, power: 1270,
+    vmax: 66, vrev: 20, trav: 32, impact: 385,
+    armor: { h: [195, 92, 54, 42, 50], t: [345, 155, 108, 64] },
+    desc: 'Original fictional Rank V heavy tank design. Wide tracked hull, faceted turret and arcade-only performance numbers.',
+    m: { L: 8.3, W: 3.74, H: 1.2, clr: .52, rw: 6, wr: .4, tw: .65,
+      tur: { shape: 'ttd', z: .24, w: 3.12, l: 4.15, h: .9 },
+      gun: { len: 5.5, r: .082, brake: 0, sleeve: 1, mant: 'none' }, style: 'ttd' }
+  },
+  {
+    name: 'Kudu Prime Mk.V', template: 'Olifant Mk2', col: 2, rank: 5, parent: 'Kalahari MBT Mk.IV', br: 10.6,
+    type: 'Fictional main battle tank concept', rp: 202000, sl: 540000, mass: 63, fuel: 1400, power: 1210,
+    vmax: 68, vrev: 21, trav: 32, impact: 372,
+    armor: { h: [184, 86, 52, 40, 48], t: [328, 148, 100, 62] },
+    desc: 'Original fictional Rank V main battle tank with a compact angular turret and a mobile arcade profile.',
+    m: { L: 8.05, W: 3.64, H: 1.14, clr: .51, rw: 6, wr: .39, tw: .63,
+      tur: { shape: 'olifant2', z: .38, w: 2.95, l: 3.9, h: .92 },
+      gun: { len: 5.35, r: .078, brake: 0, sleeve: 1, mant: 'box' }, style: 'olifant2' }
+  }
+];
+for (const spec of ZA_TANK_CONCEPTS) {
+  const { name, template, ...fields } = spec;
+  makeZAArcadeVehicle(name, template, {
+    ...fields, cat: 'army',
+    crew: ['Commander', 'Gunner', 'Driver', 'Loader'],
+    engine: { name: 'Fictional arcade powerpack', hp: fields.power, rpm: 0 },
+    trans: { name: 'Fictional game transmission', gears: 'Arcade simulation' }
+  });
+}
+
+
 // Guard the newly expanded South African research trees against accidental
 // under-filled ranks or broken direct-parent links during future edits.
 for (const category of ['army', 'air', 'heli']) {
@@ -1314,6 +1481,13 @@ for (const category of ['army', 'air', 'heli']) {
     ).length;
     if (count < 5) throw new Error('South African ' + category + ' Rank ' + rank + ' has fewer than five vehicles.');
   }
+}
+for (let rank = 1; rank <= 5; rank++) {
+  const count = Object.values(VEH).filter((vehicle) =>
+    vehicle.nat === 'ZA' && vehicle.cat === 'army' && vehicle.rank === rank &&
+    String(vehicle.type || '').toLowerCase().includes('tank')
+  ).length;
+  if (count < 5) throw new Error('South African Tank Rank ' + rank + ' has fewer than five tanks.');
 }
 for (const [name, vehicle] of Object.entries(VEH)) {
   if (vehicle.nat === 'ZA' && vehicle.parent && !VEH[vehicle.parent]) {
