@@ -1058,6 +1058,38 @@ function hullDeco(c, hull, st, topY, lowerTop, mm) {
         grilleZ - grilleLength * .38 + i * grilleLength * .19);
     }
 
+    // Distinct, non-functional fender and side-panel dressing for the fictional designs.
+    // These pieces are display-only and are not registered as armour or collision surfaces.
+    if (tracked) {
+      const panelCount = rank >= 4 ? 4 : rank >= 2 ? 3 : 2;
+      const panelLength = Math.min(.62, L * .17);
+      const panelHeight = Math.min(.34, H * .32);
+      const firstPanelZ = -L * .30;
+      const lastPanelZ = L * .28;
+      [-1, 1].forEach((side) => {
+        for (let i = 0; i < panelCount; i++) {
+          const z = panelCount === 1 ? 0 : firstPanelZ + (lastPanelZ - firstPanelZ) * i / (panelCount - 1);
+          const x = side * (W / 2 + .055);
+          const y = lowerTop + panelHeight * .50;
+          add(box(.065, panelHeight, panelLength), c.acc, x, y, z);
+          add(box(.018, .025, panelLength * .86), DARK, side * (W / 2 + .092),
+            y + panelHeight * .40, z);
+          [-1, 1].forEach((end) => {
+            add(box(.02, .045, .035), STEEL,
+              side * (W / 2 + .095), y - panelHeight * .34, z + end * panelLength * .36);
+          });
+        }
+      });
+    }
+
+    // Low-profile inspection covers and paired lifting eyes on the rear deck.
+    [-1, 1].forEach((side) => {
+      add(box(W * .12, .025, Math.min(.38, L * .11)), c.acc,
+        side * W * .22, topY + .025, -L * .34);
+      add(new THREE.TorusGeometry(.045, .012, 5, 10), STEEL,
+        side * W * .36, topY + .065, -L * .43, Math.PI / 2);
+    });
+
     // Small exterior service lockers and tie-down rails, kept separate from
     // the model's armour and damage geometry.
     const lockerY = lowerTop + (topY - lowerTop) * .38;
@@ -1434,11 +1466,39 @@ function turretDeco(c, tu, st, w, l, h, mm) {
         side * w * .25, h * .34, -l * .55);
     });
 
-    // A small roof access panel, placed to the right-rear of the commander cupola.
-    add(box(w * .17, .035, l * .16), c.acc,
-      w * .31, h + .018, -l * .30);
-    add(box(w * .10, .025, .035), DARK,
-      w * .31, h + .04, -l * .30);
+    // Additional external trim gives each concept a more finished, hand-built silhouette.
+    // All pieces are cosmetic props; they do not alter turret protection or functionality.
+    [-1, 1].forEach((side) => {
+      const sideX = side * (w * .50 + .025);
+      add(box(.045, h * .26, l * .34), c.acc,
+        sideX, h * .40, -l * .08);
+      add(box(.018, .025, l * .27), DARK,
+        side * (w * .50 + .052), h * .53, -l * .08);
+      for (let i = 0; i < 3; i++) {
+        add(box(.022, .035, .035), STEEL,
+          side * (w * .50 + .055), h * (.30 + i * .075), -l * .18 + i * .10);
+      }
+      // Small grab handles along the turret shoulder.
+      for (let i = 0; i < 2; i++) {
+        add(box(.035, .035, .14), DARK,
+          side * (w * .43), h * .24, l * (.12 - i * .28));
+      }
+    });
+
+    // A segmented rear storage frame on later-rank designs.
+    if (rank >= 3) {
+      const rackZ = -l * .54;
+      add(box(w * .48, .045, .045), DARK, 0, h * .48, rackZ);
+      add(box(w * .42, .035, .045), STEEL, 0, h * .23, rackZ);
+      [-1, 1].forEach((side) => {
+        add(box(.035, h * .27, .045), STEEL,
+          side * w * .22, h * .35, rackZ);
+      });
+      if (rank >= 5) {
+        add(box(w * .32, h * .12, .18), c.acc,
+          0, h * .36, -l * .56);
+      }
+    }
 
     // Later-rank designs receive extra external grab rails and storage latches.
     if (rank >= 3) {
