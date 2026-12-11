@@ -2316,11 +2316,15 @@ function plane(c) {
 function snapSmallCosmeticMeshes(c) {
   const parents = [c.hull, c.tu].filter(Boolean);
   const raycaster = new THREE.Raycaster();
-  const axes = [
-    new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
-    new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
-    new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
-  ];
+  const axes = [];
+  for (const x of [-1, 0, 1]) {
+    for (const y of [-1, 0, 1]) {
+      for (const z of [-1, 0, 1]) {
+        if (x === 0 && y === 0 && z === 0) continue;
+        axes.push(new THREE.Vector3(x, y, z).normalize());
+      }
+    }
+  }
   const surfaceName = /hull|fuselage|wing|fin|tail|turret|canopy|engine nacelle/i;
 
   for (const parent of parents) {
@@ -2365,7 +2369,7 @@ function snapSmallCosmeticMeshes(c) {
         const direction = axis.clone().transformDirection(parent.matrixWorld).normalize();
         raycaster.set(origin, direction);
         raycaster.near = .001;
-        raycaster.far = .40;
+        raycaster.far = .85;
         const hits = raycaster.intersectObjects(targets, false);
         if (!hits.length) continue;
         const hit = hits[0];
@@ -2374,7 +2378,7 @@ function snapSmallCosmeticMeshes(c) {
           extent = Math.max(extent, corner.clone().sub(origin).dot(direction));
         }
         const gap = hit.distance - extent;
-        if (gap > .012 && gap <= .36 && (!best || gap < best.gap)) {
+        if (gap > .012 && gap <= .80 && (!best || gap < best.gap)) {
           best = { direction, gap };
         }
       }
