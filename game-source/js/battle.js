@@ -3133,7 +3133,8 @@ export class Battle {
     this.RN.setScissorTest(false); this.RN.setViewport(0, 0, vw, vh);
     const showPlayerModel = !sniper && !p.exploded && (p.alive || !!this.kc) && !this.awaitingSpawn;
     p.g.visible = showPlayerModel;
-    this.RN.render(this.scene, this.cam);
+    const deploymentCamera = this.networkMode && this.deploySelectionOpen && this.deployCamera;
+    this.RN.render(this.scene, deploymentCamera || this.cam);
     p.g.visible = !p.exploded && (p.alive || !!this.kc) && !this.awaitingSpawn;
     if (!this.kc && $('hitcam').style.display !== 'none' && this.hc.rep) {
       const r = $('hcview').getBoundingClientRect(), cr = this.RN.domElement.getBoundingClientRect();

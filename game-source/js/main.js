@@ -246,6 +246,7 @@ const multiplayer = initMultiplayer({
   onCancelJoining: returnToHangarAfterJoinCancel
 });
 const deployCam = new THREE.PerspectiveCamera(52, 1, .5, 24000);
+battle.deployCamera = deployCam;
 let deployOrbit = -Math.PI / 4;
 let deployCameraView = { centerX: 0, centerZ: 0, span: 340 };
 let deployCameraWide = false;
@@ -1163,6 +1164,58 @@ $('toBattle').onclick = async () => {
 };
 let dSel = null;
 let mapIntroTimer = null;
+let multiplayerMapIntroTimer = null;
+let multiplayerMapIntroToken = 0;
+
+function hideMultiplayerMapIntro() {
+  multiplayerMapIntroToken++;
+  if (multiplayerMapIntroTimer) clearTimeout(multiplayerMapIntroTimer);
+  multiplayerMapIntroTimer = null;
+  $('mapIntro').style.display = 'none';
+}
+
+function beginMultiplayerMapIntro({ domain, mapId, vehicleName, battleModeId }) {
+  hideMultiplayerMapIntro();
+  const token = multiplayerMapIntroToken;
+  const aircraft = !!VEH[vehicleName]?.plane;
+  const selectedMap = MAP_LIST().find((item) => item.id === mapId);
+  const modeLabel = domain === 'air' ? 'AIR' : 'GROUND';
+  const rulesLabel = String(battleModeId || '').endsWith('realistic') ? 'REALISTIC' : 'ARCADE';
+
+  $('infoRestore').style.display = 'none';
+  $('mapIntro').style.display = 'flex';
+  $('mapIntroName').textContent = selectedMap ? selectedMap.name : 'Preparing battlefield…';
+  $('mapIntroVehicle').textContent = vehicleName;
+  $('mapIntroMode').textContent = 'ONLINE ' + modeLabel + ' · 1 VS 1 · ' + rulesLabel;
+  $('mapIntroDesc').textContent = 'Your team connection is confirmed. The battlefield is readying the deployment area and synchronizing both players.';
+  $('mapIntroStatus').textContent = 'TEAM CONNECTED · PREPARING SPAWN SELECTION';
+  $('mapIntroFill').style.animation = 'mapIntroSweep 1.25s ease-in-out infinite';
+
+  // Reuse the same map overview and moving 3D deployment camera used by Single Player.
+  try {
+    const preview = cachedDeployMapPreview(mapId, 320, aircraft);
+    deployCameraWide = aircraft;
+    deployCameraView = preview._mapView || { centerX: 0, centerZ: 0, span: MAP_SPAN };
+    const canvas = $('mapIntroMap');
+    const context = canvas.getContext('2d');
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(preview, 0, 0, canvas.width, canvas.height);
+  } catch (error) {
+    console.warn('Could not prepare the multiplayer map preview:', error);
+  }
+
+  // Hold the same briefing screen briefly after the online connection is ready.
+  multiplayerMapIntroTimer = setTimeout(() => {
+    if (token !== multiplayerMapIntroToken) return;
+    multiplayerMapIntroTimer = null;
+    if (mode !== 'battle' || !battle.networkMode || !battle.deploySelectionOpen) {
+      $('mapIntro').style.display = 'none';
+      return;
+    }
+    $('mapIntro').style.display = 'none';
+    openDeploy();
+  }, 7000);
+}
 
 function beginMapIntro() {
   engineOff();
@@ -1739,6 +1792,7 @@ function enterMultiplayerFreePlay(payload = {}) {
 
 function enterMultiplayerBattle(payload = {}) {
   if (mode === 'battle' && battle.networkMode) return;
+  hideMultiplayerMapIntro();
   activateModeSession('multiplayerBattle');
   const role = payload.role === 'guest' ? 'guest' : 'host';
   const domain = payload.domain === 'air' ? 'air' : 'ground';
@@ -1827,8 +1881,9 @@ function enterMultiplayerBattle(payload = {}) {
     $('over').style.display = 'none';
     $('deploy').style.display = 'none';
     $('fullmap').style.display = 'none';
-    openDeploy();
+    beginMultiplayerMapIntro({ domain, mapId, vehicleName: localVehicle, battleModeId });
   } catch (error) {
+    hideMultiplayerMapIntro();
     console.error('Could not start multiplayer Battle:', error);
     try { battle.stop(); battle.clear(); } catch (cleanupError) { console.warn('Battle cleanup failed:', cleanupError); }
     match = null;
@@ -1841,6 +1896,7 @@ function enterMultiplayerBattle(payload = {}) {
 }
 function returnToHangarAfterJoinCancel() {
   if (mode !== 'battle' && mode !== 'deploy') return;
+  hideMultiplayerMapIntro();
   // Cancel only aborts the current launch attempt. It does not leave the team,
   // notify a player-left event, or bank a partial battle result.
   battle.stop();
@@ -1861,6 +1917,7 @@ function returnToHangarAfterJoinCancel() {
 let leavingMultiplayerBattle = false;
 async function leaveMultiplayerBattle() {
   if (!battle.networkMode || (mode !== 'battle' && mode !== 'deploy') || leavingMultiplayerBattle) return;
+  hideMultiplayerMapIntro();
   leavingMultiplayerBattle = true;
   const completedBattle = !!(match && match.started);
   bank();
@@ -2075,7 +2132,10 @@ function loop(t) {
   }
   const dt = Math.min(.05, (t - last) / 1000); last = t;
   try {
-    if (mode === 'battle') battle.frame(dt, VW, VH);
+    if (mode === 'battle') {
+      if (battle.networkMode && battle.deploySelectionOpen) updateDeployCamera(dt);
+      battle.frame(dt, VW, VH);
+    }
     else if (mode === 'mp-freeplay') updateMultiplayerFreePlay(dt, t);
     else if (mode === 'deploy') {
       updateDeployCamera(dt);
