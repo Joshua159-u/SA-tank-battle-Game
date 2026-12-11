@@ -109,27 +109,41 @@ function closestCrewHitboxPoint(crew, point) {
   return { centre, nearest, distance: nearest.distanceTo(point) };
 }
 
-function pressureProbeDirections(incoming, count) {
+function pressureProbeDirections(incoming, count, impactPoint, shooter) {
   const axis = incoming.clone().normalize();
   const seed = Math.abs(axis.y) < .92
     ? new THREE.Vector3(0, 1, 0)
     : new THREE.Vector3(1, 0, 0);
   const right = new THREE.Vector3().crossVectors(axis, seed).normalize();
   const up = new THREE.Vector3().crossVectors(right, axis).normalize();
-  const directions = [axis.clone()];
+  const shooterPosition = shooter?.v?.root
+    ? shooter.v.root.getWorldPosition(new THREE.Vector3())
+    : shooter && Number.isFinite(Number(shooter.x)) &&
+      Number.isFinite(Number(shooter.y)) && Number.isFinite(Number(shooter.z))
+      ? new THREE.Vector3(Number(shooter.x), Number(shooter.y), Number(shooter.z))
+      : null;
+  const toShooter = shooterPosition && impactPoint
+    ? shooterPosition.sub(impactPoint).normalize()
+    : axis.clone().negate();
+  const keepAwayFromShooter = (candidate) => {
+    if (candidate.dot(toShooter) <= .001) return candidate;
+    // Turn a probe exactly 90 degrees around the incoming shot axis if it
+    // would otherwise point back towards the firing vehicle.
+    const left = candidate.clone().applyAxisAngle(axis, Math.PI / 2).normalize();
+    const rightTurn = candidate.clone().applyAxisAngle(axis, -Math.PI / 2).normalize();
+    return left.dot(toShooter) <= rightTurn.dot(toShooter) ? left : rightTurn;
+  };
+  const directions = [keepAwayFromShooter(axis.clone())];
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < count; i++) {
-    // Only the forward hemisphere is sampled: no probe can point back
-    // towards the firing vehicle.
     const along = .08 + .91 * ((i + .5) / count);
     const radial = Math.sqrt(Math.max(0, 1 - along * along));
     const angle = i * goldenAngle;
-    directions.push(
-      axis.clone().multiplyScalar(along)
-        .addScaledVector(right, Math.cos(angle) * radial)
-        .addScaledVector(up, Math.sin(angle) * radial)
-        .normalize()
-    );
+    const candidate = axis.clone().multiplyScalar(along)
+      .addScaledVector(right, Math.cos(angle) * radial)
+      .addScaledVector(up, Math.sin(angle) * radial)
+      .normalize();
+    directions.push(keepAwayFromShooter(candidate));
   }
   return directions;
 }
@@ -144,7 +158,7 @@ function pressureArmorResistance(plate) {
   return Math.sqrt(Math.max(1, Number(plate.mm) || 1)) * 10 * zoneFactor;
 }
 
-function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = null) {
+function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = null, shooter = null) {
   if (!profile || !point || !incoming) return false;
   unit.v.root.updateMatrixWorld(true);
   const crewModules = unit.v.modules.filter(
@@ -154,7 +168,7 @@ function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = 
 
   const crewBoxes = crewModules.map((crew) => crew.hb);
   const byCrew = new Map();
-  const directions = pressureProbeDirections(incoming, profile.probeCount || 48);
+  const directions = pressureProbeDirections(incoming, profile.probeCount || 48, point, shooter);
   const probeLength = profile.probeLength || 8;
   const pressureRating = Number(profile.pressureRating) || 1;
 
@@ -344,7 +358,7 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
       // A sufficiently powerful HE/HEAT hit can knock out nearby crew through
       // thin armour even when the plate itself is not penetrated.
       if (pressureProfile &&
-          applyCrewOverpressure(unit, x.point, dir, pressureProfile, R, x.object)) {
+          applyCrewOverpressure(unit, x.point, dir, pressureProfile, R, x.object, shooter)) {
         R.kind = 'nopen';
         unit.afterHit(R);
         return R;
@@ -357,7 +371,7 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
     if (outer) {
       if (!T.kin) pen -= 60;
       if (pen <= 0 && pressureProfile &&
-          applyCrewOverpressure(unit, x.point, dir, pressureProfile, R, x.object)) {
+          applyCrewOverpressure(unit, x.point, dir, pressureProfile, R, x.object, shooter)) {
         R.kind = 'nopen'; R.zone = P.nm; unit.afterHit(R); return R;
       }
       if (T.splash) {
