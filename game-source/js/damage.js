@@ -161,7 +161,7 @@ function pressureArmorResistance(plate) {
   return Math.sqrt(Math.max(1, Number(plate.mm) || 1)) * 10 * zoneFactor;
 }
 
-function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = null, shooter = null) {
+function applyCrewOverpressure(unit, point, incoming, profile, R, shooter = null) {
   if (!profile || !point || !incoming) return false;
   unit.v.root.updateMatrixWorld(true);
 
@@ -370,7 +370,7 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
       // A sufficiently powerful HE/HEAT hit can knock out nearby crew through
       // thin armour even when the plate itself is not penetrated.
       if (pressureProfile &&
-          applyCrewOverpressure(unit, x.point, dir, pressureProfile, R, x.object, shooter)) {
+          applyCrewOverpressure(unit, x.point, dir, pressureProfile, R, shooter)) {
         R.kind = 'nopen';
         unit.afterHit(R);
         return R;
@@ -383,7 +383,7 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
     if (outer) {
       if (!T.kin) pen -= 60;
       if (pen <= 0 && pressureProfile &&
-          applyCrewOverpressure(unit, x.point, dir, pressureProfile, R, x.object, shooter)) {
+          applyCrewOverpressure(unit, x.point, dir, pressureProfile, R, shooter)) {
         R.kind = 'nopen'; R.zone = P.nm; unit.afterHit(R); return R;
       }
       if (T.splash) {
@@ -405,7 +405,7 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
   const impactInside = inside.clone();
   // Only a direct hit that penetrates the structural plate can receive the 97% knockout floor.
   if (pressureProfile && directHitCanPen) {
-    applyCrewOverpressure(unit, impactInside, dir, pressureProfile, R, insideObject, shooter);
+    applyCrewOverpressure(unit, impactInside, dir, pressureProfile, R, shooter);
   }
   const start = inside.addScaledVector(dir, .03);
   R.entry = toLocal(unit, start);
