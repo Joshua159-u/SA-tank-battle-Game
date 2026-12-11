@@ -183,6 +183,9 @@ export class Battle {
     this.networkProjectileSendGeneration = 0;
     this.networkProjectileSendBusy = false;
     this.pendingNetworkProjectilePacket = null;
+    this.pendingNetworkShots = [];
+    this.networkShotsFlushTimer = 0;
+    this.smallGunSoundTimers = new Map();
     this.localPlayerOut = false;
     this.networkOpponentOut = false;
     this.networkOpponentLeft = false;
@@ -1748,23 +1751,42 @@ export class Battle {
         ammo:{t:s.a.t,n:String(s.a.n||s.a.t).slice(0,60),pen:clamp(Number(s.a.pen)||0,0,5000)},
         pos:s.pos.toArray(),dir:s.dir.toArray(),speed:Number(s.v)||T.v});
     }
-    const m = new THREE.Mesh(T.guided || T.rocket ? misGeo : geoT, projectileMat);
-    if (T.rocket) {
-      // Larger arcade-only visual tracer so rockets remain readable in shared battles.
-      m.scale.set(1.55, 1.55, 2.35);
+    // P-51D MG rounds are simulated normally, but their individual flight meshes
+    // are omitted. This keeps six-gun strafing light; impacts still register normally.
+    const impactOnlyTracer = T.small && s.a.t === 'MG' && s.from && s.from.name === 'P-51D';
+    const m = impactOnlyTracer
+      ? { position: s.pos.clone(), lookAt() {} }
+      : new THREE.Mesh(T.guided || T.rocket ? misGeo : geoT, projectileMat);
+    if (!impactOnlyTracer) {
+      if (T.rocket) {
+        // Larger arcade-only visual tracer so rockets remain readable in shared battles.
+        m.scale.set(1.55, 1.55, 2.35);
+      }
+      if (T.small) {
+        // The Impala Mk I's in-game 7.62 mm MG round is deliberately easier to see than its fine tracer streak.
+        const impalaGunRound = s.a.t === 'MG' && s.from && s.from.name === 'Impala Mk I';
+        const size = impalaGunRound ? .9 : .6;
+        m.scale.set(size, size, impalaGunRound ? .88 : .7);
+      }
+      m.position.copy(s.pos);
+      this.scene.add(m);
     }
-    if (T.small) {
-      // The Impala Mk I's in-game 7.62 mm MG round is deliberately easier to see than its fine tracer streak.
-      const impalaGunRound = s.a.t === 'MG' && s.from && s.from.name === 'Impala Mk I';
-      const size = impalaGunRound ? .9 : .6;
-      m.scale.set(size, size, impalaGunRound ? .88 : .7);
-    }
-    m.position.copy(s.pos); this.scene.add(m);
-    const shell = { ...s, m, vel: s.dir.clone().multiplyScalar(s.v), life: T.guided ? 9 : s.flak ? 3.5 : T.small ? 5 : 4.5, dist: 0 };
+    const shell = { ...s, m, impactOnlyTracer, vel: s.dir.clone().multiplyScalar(s.v), life: T.guided ? 9 : s.flak ? 3.5 : T.small ? 5 : 4.5, dist: 0 };
     this.shells.push(shell);
     if (!s.networkSilent) {
       if (!T.small) { this.fx.burst(s.pos, 0xffc34d, 6, 5, .25); this.fx.puff(s.pos, 0xd8d2c4, 2, 1.2, 1); }
-      sGun(
+      let playGunSound = true;
+      if (T.small) {
+        // High-rate machine guns share one sound event per vehicle every 85 ms.
+        // All rounds still fire and deal their normal damage.
+        const owner = s.from === this.pl ? 'local-player'
+          : String(s.from && (s.from.networkAIId || s.from.networkId || s.from.name) || 'vehicle');
+        const now = performance.now();
+        const nextSoundAt = this.smallGunSoundTimers.get(owner) || 0;
+        playGunSound = now >= nextSoundAt;
+        if (playGunSound) this.smallGunSoundTimers.set(owner, now + 85);
+      }
+      if (playGunSound) sGun(
         T.guided ? 'missile' : T.rocket ? 'rocket' : s.a.t === 'MG' ? 'mg' : T.small ? 'ac' : 'gun',
         this.dl(s.pos),
         s.from === this.pl,
@@ -1787,8 +1809,10 @@ export class Battle {
     const projectileUpdates = [];
     for (const s of this.shells) {
       const T = SHELL[s.a.t];
-      const stepLength = T.small ? 9 : 3;
-      const n = Math.max(1, Math.ceil(s.vel.length() * dt / stepLength)), h = dt / n;
+      // Small-calibre rounds use one swept segment per frame. traceArmor checks the
+      // full segment, so extra substeps only repeat expensive work without improving hits.
+      const n = T.small ? 1 : Math.max(1, Math.ceil(s.vel.length() * dt / 3));
+      const h = dt / n;
       for (let i = 0; i < n && s.life > 0; i++) {
         // Smoke trails are visual only; emit them at a controlled interval
         // instead of allocating a new mesh on every physics substep.
@@ -1825,10 +1849,18 @@ export class Battle {
         if (!s.networkVisualOnly) {
           for (const u of this.units) {
             const networkAIFire = !!(s.from && s.from.networkAIId);
-            if (u === s.from || (u.networkPlayer && s.from !== this.pl && !networkAIFire) || (u.team || 0) === ((s.from && s.from.team) || 0)) continue;
-            const c = new THREE.Vector3(u.x, u.y + 1.2, u.z), rad = u.air ? 11 : u.spec.m.L * .75 + 1;
-            const t = clamp(c.clone().sub(from).dot(dir), 0, len); if (from.clone().addScaledVector(dir, t).distanceTo(c) > rad) continue;
-            const hh = traceArmor(u, from, dir, len); if (hh && (!best || hh.distance < best.h.distance)) best = { u, h: hh };
+            if (u === s.from || (u.networkPlayer && s.from !== this.pl && !networkAIFire) ||
+                (u.team || 0) === ((s.from && s.from.team) || 0)) continue;
+            // Machine-gun rounds pass through wrecks. They only trigger hit feedback
+            // and damage calculations against vehicles that are still alive.
+            if (T.small && s.a.t === 'MG' && !u.alive) continue;
+            const rad = u.air ? 11 : u.spec.m.L * .75 + 1;
+            const dx = u.x - from.x, dy = u.y + 1.2 - from.y, dz = u.z - from.z;
+            const along = clamp(dx * dir.x + dy * dir.y + dz * dir.z, 0, len);
+            const offX = dx - dir.x * along, offY = dy - dir.y * along, offZ = dz - dir.z * along;
+            if (offX * offX + offY * offY + offZ * offZ > rad * rad) continue;
+            const hh = traceArmor(u, from, dir, len);
+            if (hh && (!best || hh.distance < best.h.distance)) best = { u, h: hh };
           }
         }
         const to = from.clone().add(step);
@@ -2214,10 +2246,21 @@ export class Battle {
       };
     }).filter(Boolean);
     if (!encoded.length) return;
+    this.pendingNetworkShots = this.pendingNetworkShots || [];
+    this.pendingNetworkShots.push(...encoded);
+    // Flush a full batch immediately; otherwise frame() sends at a fixed interval.
+    if (this.pendingNetworkShots.length >= 32 || encoded.some((shot) => shot.projectileId)) {
+      this.flushNetworkPlayerShots();
+    }
+  }
+  flushNetworkPlayerShots() {
+    if (!this.networkMode || !this.pl || !this.pendingNetworkShots?.length) return;
+    const batch = this.pendingNetworkShots.splice(0, 32);
     void this.sendNetworkPacket({
       type: 'battle-player-shots', role: this.networkRole,
-      spawnId: this.networkSpawnId, shots: encoded
+      spawnId: this.networkSpawnId, shots: batch
     });
+    if (this.pendingNetworkShots.length >= 32) this.flushNetworkPlayerShots();
   }
   sendNetworkProjectileStates(projectiles) {
     if (!this.networkMode || !this.pl || !Array.isArray(projectiles) || !projectiles.length) return;
@@ -3011,6 +3054,11 @@ export class Battle {
       this.networkDamageFlushTimer = .12;
       this.flushNetworkPlayerDamage();
       this.flushNetworkAIDamage();
+    }
+    this.networkShotsFlushTimer = Math.max(0, (Number(this.networkShotsFlushTimer) || 0) - dt);
+    if (this.networkShotsFlushTimer <= 0) {
+      this.networkShotsFlushTimer = .06;
+      this.flushNetworkPlayerShots();
     }
     this.sendLocalNetworkState(dt);
     this.sendNetworkAIState(dt);
