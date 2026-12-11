@@ -307,13 +307,14 @@ function addZAConceptTankFinish(c, hull, turret, topY, lowerTop, turretH, turret
   if (S.nat !== 'ZA' || S.gameOnlyStats !== true || !ZA_CONCEPT_TANK_FINISH[c.name]) return;
 
   const L = M.L, W = M.W, H = M.H;
+  const rank = Math.max(1, Number(S.rank) || 1);
   const finish = ZA_CONCEPT_TANK_FINISH[c.name];
   const hullAdd = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) =>
     c.mesh(hull, geo, mat, x, y, z, rx, ry, rz);
   const turretAdd = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) =>
     c.mesh(turret, geo, mat, x, y, z, rx, ry, rz);
 
-  // Rear-deck ventilation grilles.
+  // Low-profile rear deck grilles, each model with a slightly different layout.
   const ventCount = finish === 'heavy' ? 6 : finish === 'compact' ? 3 : 4;
   const ventW = Math.min(W * (finish === 'heavy' ? .42 : .34), 1.15);
   const ventL = Math.min(L * .19, finish === 'low' ? .48 : .72);
@@ -324,7 +325,7 @@ function addZAConceptTankFinish(c, hull, turret, topY, lowerTop, turretH, turret
     hullAdd(box(ventW * .88, .018, .025), STEEL, 0, topY + .033, z);
   }
 
-  // Fitted side panels, seams and fasteners.
+  // Side service panels, hinge strips and visible fasteners along both fenders.
   const panelCount = finish === 'heavy' ? 5 : finish === 'compact' ? 3 : 4;
   const panelH = Math.min(.30, H * .28);
   const panelW = Math.min(L * .115, .72);
@@ -340,13 +341,15 @@ function addZAConceptTankFinish(c, hull, turret, topY, lowerTop, turretH, turret
           side * (W / 2 + .075), y + panelH * .23, z + edge * panelW * .34);
       }
     }
+
+    // External grab rail and a small rear marker lamp.
     hullAdd(box(.035, .035, L * .24), STEEL,
       side * (W / 2 + .07), lowerTop + panelH + .08, -L * .12);
     hullAdd(box(.12, .10, .045), DARK, side * W * .34, lowerTop + .12, -L / 2 - .018);
     hullAdd(box(.075, .06, .025), GLASS, side * W * .34, lowerTop + .12, -L / 2 - .045);
   });
 
-  // Bow tow rings and marker-light housings.
+  // Paired towing eyes at the front edge and distinct bow light housings.
   [-1, 1].forEach((side) => {
     hullAdd(new THREE.TorusGeometry(.07, .016, 6, 12), STEEL,
       side * W * .30, lowerTop + .10, L / 2 + .035, Math.PI / 2);
@@ -355,7 +358,7 @@ function addZAConceptTankFinish(c, hull, turret, topY, lowerTop, turretH, turret
     hullAdd(box(.095, .06, .022), GLASS, lampX, lowerTop + H * .60, L / 2 - .045);
   });
 
-  // Turret roof access covers and side-mounted visual stowage packs.
+  // Turret roof fittings and side stowage are deliberately non-functional.
   const sideX = turretW / 2 + .035;
   const packH = Math.max(.12, turretH * (finish === 'heavy' ? .28 : .20));
   [-1, 1].forEach((side) => {
@@ -368,6 +371,8 @@ function addZAConceptTankFinish(c, hull, turret, topY, lowerTop, turretH, turret
         side * (sideX + .052), turretH * (.27 + i * .09), -turretL * .24 + i * .12);
     }
   });
+
+  // Two roof access covers and a shallow rear storage block.
   [-1, 1].forEach((side) => {
     const x = side * turretW * .22;
     turretAdd(box(turretW * .20, .025, turretL * .18), DARK, x, turretH + .014, -turretL * .20);
@@ -378,6 +383,7 @@ function addZAConceptTankFinish(c, hull, turret, topY, lowerTop, turretH, turret
   turretAdd(box(turretW * .48, .035, .045), STEEL,
     0, turretH * .38, -turretL * .54);
 
+  // A different upper-surface character for each broad visual family.
   if (finish === 'angular' || finish === 'faceted' || finish === 'modern') {
     [-1, 1].forEach((side) => {
       turretAdd(box(turretW * .34, turretH * .32, .10), c.acc,
