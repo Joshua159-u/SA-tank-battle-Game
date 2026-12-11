@@ -216,10 +216,9 @@ function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = 
     weakestReturnedPlate = Math.min(weakestReturnedPlate, plate.mm);
   }
 
-  // A direct hit that penetrated its own impact plate does not need a second
-  // weak-zone probe. The 97% chance is tied to that exact direct impact only.
-  // Non-penetrating pressure still needs at least one valid outward probe.
-  if (!successfulReturns && !directShotCanPen) return false;
+  // Overpressure requires at least one probe to hit a thin enough armour
+  // panel as its first collision. A direct penetration alone cannot bypass it.
+  if (!successfulReturns) return false;
   const affected = crewTargets.map((target) => ({
     ...target,
     falloff: clamp(1 - target.distance / Math.max(.01, profile.radius), 0, 1),
@@ -228,7 +227,8 @@ function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = 
   }));
   R.pressureProbeCount = successfulReturns;
   return finishCrewOverpressure(
-    unit, R, affected, profile, point, profile.radius, directShotCanPen
+    unit, R, affected, profile, point, profile.radius,
+    directShotCanPen && successfulReturns > 0
   );
 }
 
@@ -242,20 +242,23 @@ function applyBlastCrewOverpressure(unit, point, profile, R) {
     const ray = target.nearest.clone().sub(point);
     const distance = ray.length();
     if (distance >= profile.blastRadius) continue;
-    let armorMm = profile.maxArmor;
-    if (distance > .02) {
-      ray.divideScalar(distance);
-      RC.set(point.clone().addScaledVector(ray, .015), ray);
-      RC.near = 0;
-      RC.far = Math.max(.02, distance - .03);
-      const armourHit = RC.intersectObjects(unit.v.armor, false)[0];
-      if (!armourHit) continue;
-      const plate = plateInfo(unit, armourHit, ray);
-      if (plate.mm > profile.maxArmor) continue;
-      armorMm = plate.mm;
-    }
+    // Blast overpressure also needs a direct ray-to-panel check. The ray
+    // stops at its first collision; intervening modules or thick armour block it.
+    if (distance <= .02 || distance > 10) continue;
+    ray.divideScalar(distance);
+    const blockerBoxes = unit.v.modules.map((module) => module.hb);
+    const probeTargets = [...unit.v.armor, ...blockerBoxes];
+    RC.set(point.clone().addScaledVector(ray, .015), ray);
+    RC.near = 0;
+    RC.far = Math.min(10, Math.max(.01, distance - .03));
+    const firstHit = RC.intersectObjects(probeTargets, false)[0];
+    if (!firstHit || !unit.v.armor.includes(firstHit.object) ||
+        !firstHit.object.userData.armor) continue;
+    const plate = plateInfo(unit, firstHit, ray);
+    if (plate.mm >= profile.maxPen) continue;
+
     const falloff = 1 - distance / profile.blastRadius;
-    affected.push({ crew, centre: target.centre, distance, falloff, armorMm });
+    affected.push({ crew, centre: target.centre, distance, falloff, armorMm: plate.mm, probes: 1 });
   }
   return finishCrewOverpressure(unit, R, affected, profile, point, profile.blastRadius);
 }
