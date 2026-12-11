@@ -68,23 +68,61 @@ async function activateUser(signedInUser, requestedName = '') {
   };
 }
 
+const ACCOUNT_SESSION_TIMEOUT_MS = 12000;
+const ACCOUNT_PROFILE_TIMEOUT_MS = 18000;
+
+function withAccountTimeout(task, timeoutMs, message) {
+  let timer = null;
+  return Promise.race([
+    Promise.resolve(task),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    })
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function isTemporaryAccountConnectionError(error) {
+  const message = String(error?.message || error || '').toLowerCase();
+  return /timed?\s*out|timeout|network|fetch|connection|load failed|temporarily unavailable|failed to send a request/.test(message);
+}
+
 export async function openAccountSession() {
+  let session = null;
   try {
-    const { data, error } = await supabase.auth.getSession();
+    const { data, error } = await withAccountTimeout(
+      supabase.auth.getSession(),
+      ACCOUNT_SESSION_TIMEOUT_MS,
+      'Checking the saved account took too long. Check your internet connection and try again.'
+    );
     if (error) throw error;
-    if (data.session?.user) {
-      try {
-        return await activateUser(data.session.user);
-      } catch (accountError) {
-        console.error('Could not open the saved player account:', accountError);
-        await supabase.auth.signOut();
-        return accountGate(accountError.message || 'Could not open this player account.');
-      }
-    }
+    session = data.session || null;
   } catch (error) {
     console.error('Could not restore the Supabase session:', error);
-    return accountGate('Could not connect to your saved account. Check your internet connection and try again.');
+    return accountGate(error.message || 'Could not connect to your saved account. Check your internet connection and try again.');
   }
+
+  if (session?.user) {
+    try {
+      return await withAccountTimeout(
+        activateUser(session.user),
+        ACCOUNT_PROFILE_TIMEOUT_MS,
+        'Loading the saved player profile took too long. Check your internet connection, then log in again.'
+      );
+    } catch (accountError) {
+      console.error('Could not open the saved player account:', accountError);
+      // Keep the existing session on temporary network failures. Signing out here
+      // could lock the player out even though their saved account is still valid.
+      if (!isTemporaryAccountConnectionError(accountError)) {
+        try { await supabase.auth.signOut(); } catch (signOutError) {
+          console.warn('Could not clear the invalid account session:', signOutError);
+        }
+      }
+      return accountGate(accountError.message || 'Could not open this player account.');
+    }
+  }
+
   return accountGate();
 }
 
