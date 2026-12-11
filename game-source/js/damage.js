@@ -22,7 +22,7 @@ function crewPressureProfile(ammo, T) {
       maxPen: Math.max(1, Number(ammo?.pen) || 1),
       probeLength: 10,
       probeCount: 48,
-      radius: Math.max(.95, Math.min(1.9, .85 + blastRadius * .13)),
+      radius: 10, // Game-only crew assessment range matches the 10 m probe limit.
       probeRange: Math.max(2.8, Math.min(4.2, 1.6 + blastRadius * .12)),
       blastRadius: Math.max(1.2, Math.min(3.0, 1.1 + blastRadius * .22)),
       damage: 18 + Math.min(5, power * .02),
@@ -37,7 +37,7 @@ function crewPressureProfile(ammo, T) {
       maxPen: Math.max(1, Number(ammo?.pen) || 1),
       probeLength: 10,
       probeCount: 48,
-      radius: 1.2,
+      radius: 10, // Game-only crew assessment range matches the 10 m probe limit.
       probeRange: 2.8,
       blastRadius: 0,
       damage: 20,
