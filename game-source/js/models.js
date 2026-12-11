@@ -1715,9 +1715,6 @@ export function buildVehicle(name, camo = 0) {
       mgMuzzle = new THREE.Object3D(); mgMuzzle.position.set(0, 0, length); mount.add(mgMuzzle);
     }
   }
-  c.armor.forEach((mesh, index) => {
-    if (mesh.userData?.armor) mesh.userData.armorKey = index;
-  });
   const v = {
     name, spec: c.spec, kind: k, root: c.root, hull: c.hull, tu: c.tu, gp: c.gp, muzzle: c.muzzle, mgMuzzle,
     armor: c.armor, modules: c.modules, ext: c.ext, wheels: c.wheels, tracks: c.tracks, rotor: c.rotor, tailRotor: c.tailRotor, prop: c.prop, outline: c.outline, rotorR: c.rotorR, rotorZ: c.rotorZ, gear: c.gear,
@@ -1874,10 +1871,6 @@ const moduleCrewReassignedOutlineMat = new THREE.LineBasicMaterial({
 const moduleDamageOutlineMat = new THREE.LineBasicMaterial({
   color: 0xffa51f, transparent: false, opacity: 1, depthWrite: false
 });
-const armorDamageOutlineMat = new THREE.LineBasicMaterial({
-  color: 0xff3038, transparent: false, opacity: 1,
-  depthTest: false, depthWrite: false, toneMapped: false
-});
 // Dark wheel contour is easier to read against the translucent X-ray hull.
 const wheelOutlineMat = new THREE.LineBasicMaterial({
   color: 0x050607,
@@ -1953,8 +1946,7 @@ function armorOverlayGeometry(v, m) {
 
 // Hangar keeps its earlier module palette. The in-game replay uses its separate
 // black/yellow/orange/red condition display.
-export function paintDamage(v, hits, now = performance.now(), switchTime = null, armorHits = null) {
-  if (Array.isArray(armorHits)) v.damageArmorHits = armorHits;
+export function paintDamage(v, hits, now = performance.now(), switchTime = null) {
   const xray = v.view === 'xray' || v.view === 'pen';
   const pen = v.view === 'pen';
   const hangarStyle = v.xrayStyle === 'hangar';
@@ -2054,23 +2046,4 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null,
     }
   }
 
-  // Mark the armour surfaces touched by the shell and the confirmed pressure path.
-  const showArmorDamage = xray || v.view === 'armor';
-  const armorHitKeys = new Set((Array.isArray(v.damageArmorHits) ? v.damageArmorHits : [])
-    .map((item) => Number(item?.armorKey))
-    .filter((key) => Number.isInteger(key) && key >= 0));
-  for (const mesh of v.armor || []) {
-    const key = Number(mesh.userData?.armorKey);
-    const show = showArmorDamage && Number.isInteger(key) && armorHitKeys.has(key);
-    let outline = mesh.userData.pressureArmorOutline;
-    if (show && !outline && mesh.geometry) {
-      outline = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 18), armorDamageOutlineMat);
-      outline.raycast = () => {};
-      outline.renderOrder = 24;
-      outline.frustumCulled = false;
-      mesh.add(outline);
-      mesh.userData.pressureArmorOutline = outline;
-    }
-    if (outline) outline.visible = show;
-  }
 }
