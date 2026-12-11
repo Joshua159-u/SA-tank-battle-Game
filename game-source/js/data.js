@@ -1171,22 +1171,44 @@ const makeZAPlane = (name, template, spec) => {
   const prop = baseM.nose === 'prop' || baseM.nose === 'radial';
   const palette = spec.palette || [0x65765b, 0x424f3b];
   const scale = spec.scale || 1;
+  const spanBias = 0.92 + (spec.seed % 5) * 0.045;
+  const sweepBias = 0.90 + (spec.seed % 3) * 0.12;
+  const finBias = 0.94 + (spec.col % 4) * 0.035;
+  const tailBias = 0.94 + (spec.rank % 3) * 0.035;
   const m = {
     len: baseM.len * scale,
     r: baseM.r * (0.94 + (spec.seed % 4) * .035),
-    hs: baseM.hs,
+    hs: baseM.hs * (0.96 + (spec.col % 3) * .025),
     nose: prop ? 'prop' : (spec.rank >= 4 ? 'cone' : baseM.nose),
-    noseL: baseM.noseL,
-    tailR: baseM.tailR * scale,
+    noseL: baseM.noseL * (0.94 + (spec.rank % 3) * .04),
+    tailR: baseM.tailR * scale * tailBias,
     canopy: baseM.canopy.map((v, i) => v * (i < 2 ? scale : 1)),
     seats: baseM.seats.slice(),
     wing: {
       ...baseM.wing,
-      span: baseM.wing.span * (0.92 + (spec.seed % 5) * .045),
-      sweep: baseM.wing.sweep * (0.9 + (spec.seed % 3) * .12),
+      span: baseM.wing.span * spanBias,
+      sweep: baseM.wing.sweep * sweepBias,
       cr: baseM.wing.cr * scale,
-      ct: baseM.wing.ct * (0.94 + (spec.seed % 3) * .05)
+      ct: baseM.wing.ct * (0.94 + (spec.col % 3) * .04),
+      th: baseM.wing.th * (0.96 + (spec.rank % 3) * .035),
+      dih: (baseM.wing.dih || 0) + (spec.col - 2) * .35
     },
+    fin: baseM.fin ? {
+      ...baseM.fin,
+      z: baseM.fin.z * scale,
+      cr: baseM.fin.cr * finBias,
+      ct: baseM.fin.ct * finBias,
+      h: baseM.fin.h * (0.95 + (spec.rank % 3) * .045),
+      sweep: baseM.fin.sweep * sweepBias
+    } : baseM.fin,
+    stab: baseM.stab ? {
+      ...baseM.stab,
+      z: baseM.stab.z * scale,
+      span: baseM.stab.span * tailBias,
+      cr: baseM.stab.cr * finBias,
+      ct: baseM.stab.ct * finBias,
+      y: baseM.stab.y * (0.96 + (spec.rank % 2) * .04)
+    } : baseM.stab,
     livery: {
       a: palette[0], b: palette[1], pat: 1, under: 0x9daeb5,
       roundel: 'saaf', code: spec.code
@@ -1207,7 +1229,7 @@ const makeZAPlane = (name, template, spec) => {
     vstall: spec.vstall || 155,
     fuel: spec.fuel || 1800
   });
-};
+}
 const ZA_AIR_LINES = [
   { col: 0, entries: [
     ['Karoo Trainer Mk.I', 1, null, 'Spitfire LF Mk IXe', 'Fictional prop trainer'],
@@ -1282,16 +1304,65 @@ const makeZAHeli = (name, template, spec) => {
   const b = VEH[template];
   const baseM = b.m;
   const scale = spec.scale || 1;
+  const widthScale = 0.94 + (spec.col % 4) * .025 + (spec.rank % 2) * .012;
+  const heightScale = 0.94 + (spec.rank % 3) * .03;
+  const profileLengthScale = scale * (0.97 + (spec.col % 3) * .025);
   const m = {
     ...baseM,
-    sx: baseM.sx * scale,
-    sy: baseM.sy * (0.94 + (spec.seed % 4) * .035),
-    hy: baseM.hy * (0.96 + (spec.seed % 3) * .04),
-    rotor: { ...baseM.rotor, r: baseM.rotor.r * scale, n: spec.seed % 2 ? 4 : 5 },
-    tail: { ...baseM.tail, z: baseM.tail.z * scale, r: baseM.tail.r * (0.9 + (spec.seed % 3) * .08) },
+    sx: baseM.sx * scale * widthScale,
+    sy: baseM.sy * heightScale,
+    hy: baseM.hy * heightScale,
+    prof: baseM.prof.map(([radius, z]) => [radius, z * profileLengthScale]),
+    cockpits: baseM.cockpits.map(([z, y, len, width, height]) => [
+      z * profileLengthScale, y * heightScale,
+      len * profileLengthScale, width * widthScale, height * heightScale
+    ]),
+    boom: baseM.boom ? [
+      baseM.boom[0] * profileLengthScale,
+      baseM.boom[1] * profileLengthScale,
+      baseM.boom[2] * heightScale,
+      baseM.boom[3] * widthScale,
+      baseM.boom[4] * widthScale
+    ] : baseM.boom,
+    nacelles: (baseM.nacelles || []).map(([x, y, z, len, radius]) => [
+      x * scale * widthScale, y * heightScale, z * profileLengthScale,
+      len * profileLengthScale, radius * widthScale
+    ]),
+    engineTop: baseM.engineTop ? [
+      baseM.engineTop[0] * profileLengthScale,
+      baseM.engineTop[1] * heightScale,
+      baseM.engineTop[2] * profileLengthScale,
+      baseM.engineTop[3] * widthScale
+    ] : baseM.engineTop,
+    rotor: {
+      ...baseM.rotor,
+      y: baseM.rotor.y * heightScale,
+      z: baseM.rotor.z * profileLengthScale,
+      r: baseM.rotor.r * scale,
+      n: spec.seed % 2 ? 4 : 5
+    },
+    tail: {
+      ...baseM.tail,
+      z: baseM.tail.z * profileLengthScale,
+      y: baseM.tail.y * heightScale,
+      r: baseM.tail.r * widthScale,
+      n: baseM.tail.n
+    },
+    fin: baseM.fin ? [
+      baseM.fin[0] * profileLengthScale, baseM.fin[1] * profileLengthScale,
+      baseM.fin[2] * profileLengthScale, baseM.fin[3] * profileLengthScale,
+      baseM.fin[4] * heightScale, baseM.fin[5] * heightScale
+    ] : baseM.fin,
+    stab: baseM.stab ? [
+      baseM.stab[0] * scale * widthScale,
+      baseM.stab[1] * profileLengthScale,
+      baseM.stab[2] * profileLengthScale,
+      baseM.stab[3] * heightScale,
+      baseM.stab[4]
+    ] : baseM.stab,
     wings: null,
     livery: 'olive',
-    gun: { ...baseM.gun, len: Math.max(.9, baseM.gun.len * (0.9 + (spec.seed % 3) * .08)) }
+    gun: { ...baseM.gun, len: Math.max(.9, baseM.gun.len * profileLengthScale) }
   };
   makeZAArcadeVehicle(name, template, {
     ...spec, cat: 'heli', m,
@@ -1302,7 +1373,7 @@ const makeZAHeli = (name, template, spec) => {
     armor: { h: [10, 7, 6, 5, 6], t: [7, 6, 6, 5] },
     vrev: 0
   });
-};
+}
 const ZA_HELI_LINES = [
   { col: 0, entries: [
     ['Kameelperd Mk.I', 1, null, 'Alouette III', 'Fictional light utility helicopter'],
