@@ -945,20 +945,38 @@ const makeZAArcadeVehicle = (name, template, spec) => {
       model[key] = { ...base.m[key], ...spec.m[key] };
     }
   }
-  const isAirUnit = spec.cat === 'air' || spec.cat === 'heli';
   const tankGameGun = ZA_TANK_GAME_GUNS[name] || null;
+  const systemName = tankGameGun
+    ? (base.gun && base.gun.name ? base.gun.name : 'Primary cannon')
+    : spec.cat === 'air' ? 'Aircraft cannon system'
+      : spec.cat === 'heli' ? 'Helicopter cannon system'
+        : (base.gun && base.gun.name ? base.gun.name : 'Primary weapon system');
+  const ammoName = tankGameGun ? tankGameGun.ammo
+    : spec.cat === 'air' ? 'Aircraft cannon rounds'
+      : spec.cat === 'heli' ? 'Helicopter cannon rounds'
+        : 'Primary weapon rounds';
   const gameGun = {
-    name: tankGameGun ? (base.gun && base.gun.name ? base.gun.name : 'Original template cannon') : 'Arcade primary system',
+    name: systemName,
     reload: spec.cat === 'air' ? 0 : (spec.reload || 3.8),
     rof: spec.cat === 'air' ? (spec.rof || 14) : undefined,
     dep: spec.cat === 'air' ? [-90, 90] : (spec.cat === 'heli' ? [-45, 30] : [-8, 24]),
     ammo: [{
       t: spec.cat === 'air' || spec.cat === 'heli' ? 'AC_AP' : 'AP',
-      n: tankGameGun ? tankGameGun.ammo : 'Fictional arcade impact unit',
+      n: ammoName,
       pen: spec.impact || 100,
       c: spec.cat === 'air' ? 150 : spec.cat === 'heli' ? 100 : 36
     }]
   };
+  const cleanType = String(spec.type || base.type || 'Vehicle')
+    .replace(/^Fictional\\s+/i, '')
+    .replace(/\\s+concept$/i, '');
+  const cleanDesc = String(spec.desc || 'South African vehicle design created for SA Tank Battle.')
+    .replace(/\\bFictional\\b\\s*/gi, '')
+    .replace(/All (?:figures|performance values) are arcade balance values\\.?/gi, '')
+    .replace(/The in-game system uses abstract arcade ratings\\.?/gi, '')
+    .replace(/\\barcade-only\\b/gi, '')
+    .replace(/\\s{2,}/g, ' ')
+    .trim();
   VEH[name] = G({
     ...base,
     nat: 'ZA',
@@ -967,17 +985,20 @@ const makeZAArcadeVehicle = (name, template, spec) => {
     rank: spec.rank,
     parent: spec.parent || null,
     br: spec.br,
-    type: spec.type,
-    year: 'Game concept',
-    origin: 'Fictional game design',
-    gameOnlyStats: true,
+    type: cleanType,
+    year: spec.year || 2026,
     rp: spec.rp,
     sl: spec.sl,
-    desc: spec.desc || 'Original fictional South African vehicle concept created exclusively for SA Tank Battle. All performance values are arcade-only.',
+    desc: cleanDesc,
     crew: spec.crew || base.crew,
     mass: spec.mass,
-    engine: spec.engine,
-    trans: spec.trans || { name: 'Fictional game drive system', gears: 'Arcade simulation' },
+    engine: spec.engine || {
+      name: spec.engineName || 'South African diesel power unit',
+      hp: spec.power || 0,
+      rpm: spec.rpm || 2200,
+      thrust: 0
+    },
+    trans: spec.trans || { name: 'Mechanical transmission', gears: 'Vehicle drivetrain' },
     fuel: spec.fuel,
     vmax: spec.vmax,
     vrev: spec.vrev || 0,
@@ -988,6 +1009,7 @@ const makeZAArcadeVehicle = (name, template, spec) => {
     mg: null,
     sec: null,
     m: model,
+    gameOnlyStats: true,
     ...(spec.flags || {})
   });
 };
