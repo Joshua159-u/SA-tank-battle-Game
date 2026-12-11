@@ -58,7 +58,7 @@ function finishCrewOverpressure(unit, R, affected, profile, point, range) {
       1 - resistance / Math.max(1, Number(profile.pressureRating) || 1),
       0, 1
     );
-    const chance = .08 + probeCoverage * .62 + proximity * .25 + resistanceFactor * .05;
+    const chance = .12 + probeCoverage * .74 + proximity * .10 + resistanceFactor * .04;
     knockoutChance = Math.max(knockoutChance, chance);
   }
   knockoutChance = clamp(knockoutChance, .08, .98);
