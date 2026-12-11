@@ -648,7 +648,7 @@ export class Unit {
         // Positive local pitch rotates the nose down. Add a bounded recovery input,
         // rather than overriding the pilot's controls. The assist eases out before
         // the aircraft reaches 180 degrees nose-down, but the pilot can still pull up.
-        const currentPitch = new THREE.Euler().setFromQuaternion(this.q, 'YXZ').x;
+        const currentPitch = new THREE.Euler().setFromQuaternion(this.q, 'XYZ').x;
         const recoveryLimit = Math.PI - .025;
         const noseDownAngle = Math.max(0, currentPitch);
         const remainingRecovery = Math.max(0, recoveryLimit - noseDownAngle);
