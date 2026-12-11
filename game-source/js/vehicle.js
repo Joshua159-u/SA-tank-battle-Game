@@ -647,7 +647,7 @@ export class Unit {
         pitch = -clamp(Math.atan2(t.y, t.z) * 2.2, -1, 1) * Math.min(1, sp / (stall * 1.4));
         yaw = clamp(Math.atan2(t.x, t.z) * 1.2, -.35, .35) + (inp.yaw || 0) * .4;
       } else { roll = 1.6; pitch = .4; }
-      const heavyStall = this.stalling ? clamp((stallSeverity - .18) / .82, 0, 1) : 0;
+      const heavyStall = this.stalling ? clamp((stallSeverity - .08) / .92, 0, 1) : 0;
       if (this.stalling) {
         // A shallow stall remains controllable. As airspeed falls farther below
         // the loaded stall speed, lift fades, the aircraft starts descending,
@@ -656,7 +656,9 @@ export class Unit {
         if (!Number.isFinite(this.stallRecoveryPitch)) {
           this.stallRecoveryPitch = Math.max(0, currentPitch);
         }
-        const recoveryLimit = 1.35;
+        // The flight model's positive local-X pitch is nose-down. Let a deep
+        // stall try to rotate all the way through the requested 180° recovery arc.
+        const recoveryLimit = Math.PI - .025;
         const progress = clamp(this.stallRecoveryPitch, -Math.PI, recoveryLimit);
         const remainingRecovery = Math.max(0, recoveryLimit - Math.max(0, progress));
         const recoveryRate = Math.min(
