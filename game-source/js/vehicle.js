@@ -608,7 +608,11 @@ export class Unit {
       this.thr = clamp(this.thr + (inp.thr || 0) * dt * .6, 0, 1);
       if (this.landed) return this.taxi(dt, inp, vmax, stall, gnd, ok);
       let sp = this.vel.length();
-      const aMax = vmax * .24, drag = aMax / (vmax * vmax) * .82;
+      const aMax = vmax * .24;
+      // Reduce excessive energy bleed during a steady, powered level flight.
+      const levelFlight = 1 - clamp(Math.abs(fwd.y) / .3, 0, 1);
+      const dragFactor = .82 - .28 * levelFlight * this.thr;
+      const drag = aMax / (vmax * vmax) * dragFactor;
       const thrust = ok ? this.thr * aMax : 0;
       sp += (thrust - drag * sp * sp - GRAV * fwd.y * .82) * dt;
       sp = clamp(sp, stall * .15, vmax);
@@ -641,8 +645,9 @@ export class Unit {
         yaw = clamp(Math.atan2(t.x, t.z) * 1.2, -.35, .35) + (inp.yaw || 0) * .4;
       } else { roll = 1.6; pitch = .4; }
       if (this.stalling) {
-        // The warning is an automatic instructor: it actively lowers the nose, even in the early warning band.
-        pitch = Math.max(pitch, .45 + stallSeverity * .72);
+        // Positive local pitch rotates the nose down. Override the aiming instructor
+        // with a firm recovery command while the aircraft is below its loaded stall speed.
+        pitch = Math.max(pitch, 1.05 + stallSeverity * .9);
       }
       const dq = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * dt, yaw * dt, roll * dt, 'XYZ'));
       this.q.multiply(dq).normalize();
@@ -650,7 +655,10 @@ export class Unit {
       // A climb spends kinetic energy; available engine thrust offsets that loss.
       const climbLoad = Math.max(0, nf.y);
       sp = clamp(sp - GRAV * climbLoad * dt * .18 * Math.max(.25, 1 - this.thr), stall * .15, vmax);
+      // Preserve the calculated airspeed while the aircraft's direction catches up,
+      // so straightening or gently turning does not create artificial speed loss.
       this.vel.lerp(nf.multiplyScalar(sp), Math.min(1, dt * 3));
+      if (!this.stalling && this.vel.lengthSq() > 1e-6) this.vel.setLength(sp);
       if (this.stalling) this.vel.y -= GRAV * dt * (1.05 + stallSeverity * 1.45);
       // Stay in the play area: gently steer back
       if (Math.abs(this.x) > AIR * .9 || Math.abs(this.z) > AIR * .9) { this.outT = (this.outT || 0) + dt; } else this.outT = 0;
