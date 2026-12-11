@@ -20,6 +20,7 @@ function crewPressureProfile(ammo, T) {
       // penetration or explosive-pressure calculation.
       pressureRating: clamp(44 + Math.sqrt(Math.max(1, power)) * 6.2, 58, 110),
       maxPen: Math.max(1, Number(ammo?.pen) || 1),
+      flat: !!T.flat,
       probeLength: 10,
       probeCount: 48,
       radius: 10, // Game-only crew assessment range matches the 10 m probe limit.
@@ -35,6 +36,7 @@ function crewPressureProfile(ammo, T) {
       maxArmor: 42,
       pressureRating: clamp(44 + Math.sqrt(power) * 6.2, 58, 110),
       maxPen: Math.max(1, Number(ammo?.pen) || 1),
+      flat: !!T.flat,
       probeLength: 10,
       probeCount: 48,
       radius: 10, // Game-only crew assessment range matches the 10 m probe limit.
@@ -159,7 +161,7 @@ function pressureArmorResistance(plate) {
   return Math.sqrt(Math.max(1, Number(plate.mm) || 1)) * 10 * zoneFactor;
 }
 
-function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = null, shooter = null, directShotCanPen = false) {
+function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = null, shooter = null) {
   if (!profile || !point || !incoming) return false;
   unit.v.root.updateMatrixWorld(true);
 
@@ -196,8 +198,9 @@ function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = 
 
     let firstHit = null;
     for (const hit of collisions) {
-      const along = hit.point.clone().sub(point).dot(direction);
-      if (along <= .08 || along > probeLength) continue;
+      // Ignore only a numerical self-hit at the ray origin. The very first
+      // real surface counts, including a thin entry plate; never skip ahead.
+      if (hit.distance <= .005 || hit.distance > probeLength - .035) continue;
       // The surface the shot just entered is the only surface exempted at
       // the ray origin; every later collision blocks this direction.
       if (entryObject && hit.object === entryObject && along < .35) continue;
@@ -211,7 +214,10 @@ function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = 
     if (!isArmour) continue;
 
     const plate = plateInfo(unit, firstHit, direction);
-    if (plate.mm >= maxPen) continue;
+    const effectiveArmor = profile.flat
+      ? plate.mm
+      : plate.mm / Math.max(.1, Math.cos(plate.angle * Math.PI / 180));
+    if (effectiveArmor >= maxPen) continue;
     successfulReturns++;
     weakestReturnedPlate = Math.min(weakestReturnedPlate, plate.mm);
   }
@@ -226,9 +232,10 @@ function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = 
     probes: successfulReturns
   }));
   R.pressureProbeCount = successfulReturns;
+  // A ray that penetrates its first armour collision confirms overpressure.
+  // This confirmed case uses the near-certain 97% knockout chance.
   return finishCrewOverpressure(
-    unit, R, affected, profile, point, profile.radius,
-    directShotCanPen && successfulReturns > 0
+    unit, R, affected, profile, point, profile.radius, successfulReturns > 0
   );
 }
 
@@ -255,7 +262,10 @@ function applyBlastCrewOverpressure(unit, point, profile, R) {
     if (!firstHit || !unit.v.armor.includes(firstHit.object) ||
         !firstHit.object.userData.armor) continue;
     const plate = plateInfo(unit, firstHit, ray);
-    if (plate.mm >= profile.maxPen) continue;
+    const effectiveArmor = profile.flat
+      ? plate.mm
+      : plate.mm / Math.max(.1, Math.cos(plate.angle * Math.PI / 180));
+    if (effectiveArmor >= profile.maxPen) continue;
 
     const falloff = 1 - distance / profile.blastRadius;
     affected.push({ crew, centre: target.centre, distance, falloff, armorMm: plate.mm, probes: 1 });
@@ -395,7 +405,7 @@ export function resolveHit(unit, h, dir, ammo, dist, shooter = null) {
   const impactInside = inside.clone();
   // Only a direct hit that penetrates the structural plate can receive the 97% knockout floor.
   if (pressureProfile && directHitCanPen) {
-    applyCrewOverpressure(unit, impactInside, dir, pressureProfile, R, insideObject, shooter, true);
+    applyCrewOverpressure(unit, impactInside, dir, pressureProfile, R, insideObject, shooter);
   }
   const start = inside.addScaledVector(dir, .03);
   R.entry = toLocal(unit, start);
