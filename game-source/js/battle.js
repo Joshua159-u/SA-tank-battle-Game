@@ -2127,7 +2127,7 @@ export class Battle {
         this.hcLast = now;
       }
       if (wasAlive && !u.alive) this.awardPlayerKill(u, s.a);
-      else if (R.kind !== 'blast' && (!small || R.kind === 'pen' || quiet || this.msgT <= 0)) this.say(txt + (ev ? ' – ' + ev : ''), 1.8);
+      else if (R.kind !== 'blast' && (!small || R.kind === 'pen' || this.msgT <= 0)) this.say(txt + (ev ? ' – ' + ev : ''), 1.8);
     } else if (onMe) {
       this.flash = R.hits; this.flashT = 2.2;
       if (R.kind !== 'blast' || R.hits.size) this.feed((R.kind === 'pen' ? '⚠ You were penetrated' : R.kind === 'ricochet' ? 'Enemy shell ricocheted' : R.kind === 'nopen' ? 'Armor held' : 'You were hit') + (ev ? ': ' + ev : '') + ' (' + (R.zone || '') + ')', R.kind === 'pen' ? '#fca5a5' : '#e5e7eb');
