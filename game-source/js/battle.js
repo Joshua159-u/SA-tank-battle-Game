@@ -1753,7 +1753,7 @@ export class Battle {
     }
     // P-51D MG rounds are simulated normally, but their individual flight meshes
     // are omitted. This keeps six-gun strafing light; impacts still register normally.
-    const impactOnlyTracer = T.small && s.a.t === 'MG' && s.from && s.from.name === 'P-51D';
+    const impactOnlyTracer = T.small && s.a.t === 'MG' && s.from && String(s.from.name || '').startsWith('P-51D');
     const m = impactOnlyTracer
       ? { position: s.pos.clone(), lookAt() {} }
       : new THREE.Mesh(T.guided || T.rocket ? misGeo : geoT, projectileMat);
