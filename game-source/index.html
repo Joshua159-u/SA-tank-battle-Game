@@ -43,6 +43,41 @@
     loadingScreen.style.backgroundRepeat = 'no-repeat';
   }
   document.documentElement.dataset.bootScene = String(scene);
+
+  // A failed module import or an unfinished startup must never leave the
+  // decorative loading screen covering the game forever.
+  const showBootProblem = (reason) => {
+    const overlay = document.getElementById('bootLoading');
+    if (!overlay || overlay.dataset.bootFailed === '1' ||
+        document.getElementById('accountGate')) return;
+    const card = overlay.querySelector('.boot-card');
+    if (!card) return;
+    overlay.dataset.bootFailed = '1';
+    overlay.classList.remove('is-hidden');
+    card.innerHTML =
+      '<div class="boot-mark"><span>SA</span><b>TANK BATTLE</b></div>' +
+      '<h1>STARTUP DID NOT FINISH</h1>' +
+      '<p>The game could not complete loading. Check your connection and reload.</p>' +
+      '<p id="bootProblemDetail" style="max-width:520px;overflow-wrap:anywhere;color:#e0b6a8;font-size:12px"></p>' +
+      '<button id="bootRetry" type="button" style="margin-top:18px;padding:12px 24px;border:1px solid #c7b27c;border-radius:7px;background:#b79a63;color:#111;font-weight:800;cursor:pointer">RELOAD GAME</button>';
+    const detail = document.getElementById('bootProblemDetail');
+    if (detail) detail.textContent = String(reason || 'Unknown startup error').slice(0, 260);
+    document.getElementById('bootRetry')?.addEventListener('click', () => location.reload());
+  };
+
+  window.addEventListener('error', (event) => {
+    showBootProblem(event.message || 'A game script failed to load.');
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    showBootProblem(event.reason?.message || event.reason || 'A startup request failed.');
+  });
+  window.setTimeout(() => {
+    const overlay = document.getElementById('bootLoading');
+    if (overlay && !overlay.classList.contains('is-hidden') &&
+        !document.getElementById('accountGate')) {
+      showBootProblem('The game is taking too long to start. Reload and check your connection.');
+    }
+  }, 25000);
 })();
 </script>
 <canvas id="gl"></canvas>
