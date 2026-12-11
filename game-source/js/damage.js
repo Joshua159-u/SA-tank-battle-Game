@@ -18,41 +18,55 @@ function crewPressureProfile(ammo, T) {
       maxArmor: Math.max(55, Math.min(92, 34 + power * .39)),
       radius: Math.max(.95, Math.min(1.9, .85 + blastRadius * .13)),
       blastRadius: Math.max(1.2, Math.min(3.0, 1.1 + blastRadius * .22)),
-      damage: 56 + Math.min(14, power * .06),
-      peak: 10
+      damage: 18 + Math.min(5, power * .02),
+      peak: 12
     };
   }
   if (type === 'HEAT') {
-    return { maxArmor: 42, radius: 1.2, blastRadius: 0, damage: 60, peak: 8 };
+    return { maxArmor: 42, radius: 1.2, blastRadius: 0, damage: 20, peak: 12 };
   }
   return null;
 }
 
-function finishCrewOverpressure(unit, R, affected, profile, point, range, armorMm) {
+function finishCrewOverpressure(unit, R, affected, profile, point, range) {
   if (!affected.length) return false;
-  const nearestDistance = Math.min(...affected.map((position) => position.distanceTo(point)));
-  const proximity = clamp(1 - nearestDistance / Math.max(.01, range), 0, 1);
-  const armourFactor = clamp(1 - (Number(armorMm) || profile.maxArmor) / Math.max(1, profile.maxArmor), 0, 1);
-  // A close hit on a vulnerable crew compartment gives roughly a 95–98%
-  // first-shot crew knockout chance. Edge hits are deliberately less reliable.
-  const knockoutChance = clamp(.87 + proximity * .09 + armourFactor * .05, .87, .98);
+  // The best exposed crew position determines the chance. A hit near the edge
+  // of the pressure radius is much less likely to cause a catastrophic knockout
+  // than a hit directly beside a crew station behind thin armour.
+  let knockoutChance = 0;
+  for (const target of affected) {
+    const proximity = clamp(1 - target.distance / Math.max(.01, range), 0, 1);
+    const armourFactor = clamp(
+      1 - target.armorMm / Math.max(1, profile.maxArmor),
+      0, 1
+    );
+    const chance = .015 + Math.pow(proximity, .8) * .92 + armourFactor * .06;
+    knockoutChance = Math.max(knockoutChance, chance);
+  }
+  knockoutChance = clamp(knockoutChance, .015, .98);
   R.overpressure = true;
-  R.overpressureChance = Math.round(knockoutChance * 100);
   if (Math.random() < knockoutChance) {
+    // Catastrophic overpressure: the crew is knocked out, even if the shell
+    // itself did not penetrate the armour.
     for (const crew of unit.v.modules) {
       if (crew.kind !== 'crew' || crew.hp <= 0) continue;
-      const centre = crew.hb.getWorldPosition(new THREE.Vector3());
       unit.damageModule(crew, crew.hp, R);
-      affected.push(centre);
     }
     R.pressureKnockout = true;
+  } else {
+    // A failed knockout roll still causes local pressure injury, but must not
+    // automatically destroy the nearest crew member before the roll is made.
+    for (const target of affected) {
+      unit.damageModule(target.crew, profile.damage + target.falloff * profile.peak, R);
+    }
   }
-  const focusWorld = affected.reduce((sum, position) => sum.add(position), new THREE.Vector3())
-    .multiplyScalar(1 / affected.length);
+  const focusWorld = affected.reduce(
+    (sum, target) => sum.add(target.centre),
+    new THREE.Vector3()
+  ).multiplyScalar(1 / affected.length);
   R.pressureCrewCount = affected.length;
   if (!R.events.includes('OVERPRESSURE')) R.events.push('OVERPRESSURE');
-  // The X-ray focuses on crew affected by pressure. No spall paths are added
-  // for a non-penetrating hit, so pressure is never shown as penetration.
+  // No spall paths are added for a non-penetrating pressure hit.
   R.focus = toLocal(unit, focusWorld);
   R.at = R.focus.clone();
   return true;
@@ -68,17 +82,15 @@ function applyCrewOverpressure(unit, point, profile, R, armorMm = profile?.maxAr
     const distance = centre.distanceTo(point);
     if (distance >= profile.radius) continue;
     const falloff = 1 - distance / profile.radius;
-    unit.damageModule(crew, profile.damage + falloff * profile.peak, R);
-    affected.push(centre);
+    affected.push({ crew, centre, distance, falloff, armorMm });
   }
-  return finishCrewOverpressure(unit, R, affected, profile, point, profile.radius, armorMm);
+  return finishCrewOverpressure(unit, R, affected, profile, point, profile.radius);
 }
 
 function applyBlastCrewOverpressure(unit, point, profile, R) {
   if (!profile || !(profile.blastRadius > 0)) return false;
   unit.v.root.updateMatrixWorld(true);
   const affected = [];
-  let thinnestArmor = profile.maxArmor;
   for (const crew of unit.v.modules) {
     if (crew.kind !== 'crew' || crew.hp <= 0) continue;
     const centre = crew.hb.getWorldPosition(new THREE.Vector3());
@@ -93,12 +105,10 @@ function applyBlastCrewOverpressure(unit, point, profile, R) {
     if (!armourHit) continue;
     const plate = plateInfo(unit, armourHit, ray);
     if (plate.mm > profile.maxArmor) continue;
-    thinnestArmor = Math.min(thinnestArmor, plate.mm);
     const falloff = 1 - distance / profile.blastRadius;
-    unit.damageModule(crew, profile.damage + falloff * profile.peak, R);
-    affected.push(centre);
+    affected.push({ crew, centre, distance, falloff, armorMm: plate.mm });
   }
-  return finishCrewOverpressure(unit, R, affected, profile, point, profile.blastRadius, thinnestArmor);
+  return finishCrewOverpressure(unit, R, affected, profile, point, profile.blastRadius);
 }
 
 // Per-round blast tuning is game balance only; armour penetration remains ammo.pen.
