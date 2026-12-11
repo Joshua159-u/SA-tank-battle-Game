@@ -1760,7 +1760,7 @@ export class Battle {
       m.scale.set(size, size, impalaGunRound ? .88 : .7);
     }
     m.position.copy(s.pos); this.scene.add(m);
-    const shell = { ...s, m, vel: s.dir.clone().multiplyScalar(s.v), life: T.guided ? 9 : s.flak ? 3.5 : 4.5, dist: 0 };
+    const shell = { ...s, m, vel: s.dir.clone().multiplyScalar(s.v), life: T.guided ? 9 : s.flak ? 3.5 : T.small ? 5 : 4.5, dist: 0 };
     this.shells.push(shell);
     if (!s.networkSilent) {
       if (!T.small) { this.fx.burst(s.pos, 0xffc34d, 6, 5, .25); this.fx.puff(s.pos, 0xd8d2c4, 2, 1.2, 1); }
@@ -1787,7 +1787,8 @@ export class Battle {
     const projectileUpdates = [];
     for (const s of this.shells) {
       const T = SHELL[s.a.t];
-      const n = Math.max(1, Math.ceil(s.vel.length() * dt / 3)), h = dt / n;
+      const stepLength = T.small ? 9 : 3;
+      const n = Math.max(1, Math.ceil(s.vel.length() * dt / stepLength)), h = dt / n;
       for (let i = 0; i < n && s.life > 0; i++) {
         // Smoke trails are visual only; emit them at a controlled interval
         // instead of allocating a new mesh on every physics substep.
@@ -1936,7 +1937,7 @@ export class Battle {
       const wasAlive = u.alive, R = blast(u, p, s.a);
       if (R) {
         this.noteUnitDamage(u, s, !!(R.hits && R.hits.size));
-        if (u.networkAI) this.sendNetworkAIDamage(u, R);
+        if (u.networkAI) this.sendNetworkAIDamage(u, R, s.a);
         this.report(s, u, R, wasAlive);
       }
     }
@@ -2033,8 +2034,8 @@ export class Battle {
     const airHealthDamaged = airHealthBefore !== null && Number.isFinite(u.shp) && u.shp < airHealthBefore;
     this.noteUnitDamage(u, s, !!(R.hits && R.hits.size) || airHealthDamaged);
     if (networkTarget) this.sendNetworkPlayerDamage(u, s.a, R);
-    if (u.networkAI) this.sendNetworkAIDamage(u, R);
-    this.fx.burst(h.point, R.kind === 'ricochet' ? 0xfff2a0 : R.kind === 'pen' ? 0xffa030 : 0xcfcfcf, R.kind === 'pen' ? 12 : 7, 7, .45);
+    if (u.networkAI) this.sendNetworkAIDamage(u, R, s.a);
+    this.fx.burst(h.point, R.kind === 'ricochet' ? 0xfff2a0 : R.kind === 'pen' ? 0xffa030 : 0xcfcfcf, T.small ? 2 : R.kind === 'pen' ? 12 : 7, T.small ? 2.5 : 7, .45);
     if (T.splash && !T.small) this.fx.puff(h.point, 0x3a342e, 3, 1.4, 1.5);
     if (R.kind === 'ricochet' && R.refl) { const rd = R.refl.clone().transformDirection(u.g.matrixWorld); this.fx.burst(h.point.clone().addScaledVector(rd, 1.5), 0xfde047, 3, 3, .3); }
     this.report(s, u, R, wasAlive);
@@ -2051,7 +2052,8 @@ export class Battle {
       const same = this.hc.rep && this.hc.u === u && this.hc.t < this.hc.end - .5;
       const blastDamage = R.kind === 'blast' && R.hits && R.hits.size > 0;
       const showDamageXray = R.kind !== 'blast' || blastDamage;
-      if (showDamageXray && (blastDamage || !small || R.kind === 'pen' || R.killed || quiet || same)) {
+      const smallHitcamReady = !small || now - (Number(this.hcLast) || 0) > 650;
+      if (showDamageXray && (blastDamage || !small || (smallHitcamReady && (R.kind === 'pen' || R.killed || quiet || same)))) {
         const label = blastDamage
           ? 'Blast damage · ' + R.hits.size + ' parts'
           : small ? 'Burst on ' + (R.zone || 'target') : txt + (ev ? ': ' + ev : '');
@@ -2775,8 +2777,18 @@ export class Battle {
     const ammo = { ...SHELL[type], t: type, n: String(packet.ammo.n || type).slice(0,60), pen: clamp(Number(packet.ammo.pen)||0,0,5000) };
     this.addShell({ pos, dir, v: clamp(packet.speed,1,3000), a: ammo, from: unit, flak: !!packet.flak });
   }
-  sendNetworkAIDamage(unit, result) {
+  sendNetworkAIDamage(unit, result, ammo, force = false) {
     if (!this.networkMode || this.networkOnlyPlayers || this.networkRole !== 'guest' || !unit?.networkAI || !unit.networkAIId || !result) return;
+    if (SHELL[ammo?.t]?.small && !force) {
+      this.pendingNetworkAIDamage = this.pendingNetworkAIDamage || new Map();
+      const pending = this.pendingNetworkAIDamage.get(unit.networkAIId);
+      if (pending) {
+        for (const id of result.hits || []) pending.hits.add(id);
+        pending.events.push(...(result.events || [])); pending.result = result;
+      } else this.pendingNetworkAIDamage.set(unit.networkAIId, { unit, result, hits: new Set(result.hits || []), events: [...(result.events || [])] });
+      if (!unit.alive) this.flushNetworkAIDamage();
+      return;
+    }
     this.networkAIDamageSequence = (this.networkAIDamageSequence || 0) + 1;
     this.sendNetworkPacket({ type:'battle-ai-damage', role:this.networkRole, aiId:unit.networkAIId,
       sequence:this.networkAIDamageSequence,
@@ -2918,8 +2930,21 @@ export class Battle {
     }
     u.animateAirVisuals(dt);
   }
-  sendNetworkPlayerDamage(target, ammo, result) {
+  sendNetworkPlayerDamage(target, ammo, result, force = false) {
     if (!this.networkMode || target !== this.remotePlayer || !target?.networkPlayer || !result) return;
+    if (SHELL[ammo?.t]?.small && !force) {
+      const pending = this.pendingNetworkPlayerDamage;
+      if (pending && pending.target === target && pending.spawnId === Number(target.networkSpawnId || 0)) {
+        for (const id of result.hits || []) pending.hits.add(id);
+        pending.events.push(...(result.events || []));
+        pending.result = result; pending.ammo = ammo;
+      } else {
+        if (pending) this.flushNetworkPlayerDamage();
+        this.pendingNetworkPlayerDamage = { target, spawnId: Number(target.networkSpawnId || 0), ammo, result, hits: new Set(result.hits || []), events: [...(result.events || [])] };
+      }
+      if (!target.alive) this.flushNetworkPlayerDamage();
+      return;
+    }
     const safeAmmo = SHELL[ammo?.t] ? { t: ammo.t, n: String(ammo.n || ammo.t).slice(0, 60), pen: clamp(Number(ammo.pen) || 0, 0, 5000) } : null;
     if (!safeAmmo) return;
     const modules = target.v.modules.filter((module) => result.hits?.has(module.id)).map((module) => ({ id: module.id, hp: module.hp }));
@@ -2944,6 +2969,22 @@ export class Battle {
       paths: (result.paths || []).slice(0, 40).map((path) => ({ a: packVec(path.a), b: packVec(path.b), main: !!path.main }))
     });
   }
+  flushNetworkPlayerDamage() {
+    const pending = this.pendingNetworkPlayerDamage;
+    if (!pending) return;
+    this.pendingNetworkPlayerDamage = null;
+    const result = { ...pending.result, hits: pending.hits, events: [...new Set(pending.events)].slice(0, 30) };
+    this.sendNetworkPlayerDamage(pending.target, pending.ammo, result, true);
+  }
+  flushNetworkAIDamage() {
+    const pending = this.pendingNetworkAIDamage;
+    if (!pending || !pending.size) return;
+    this.pendingNetworkAIDamage = new Map();
+    for (const entry of pending.values()) {
+      const result = { ...entry.result, hits: entry.hits, events: [...new Set(entry.events)].slice(0, 30) };
+      this.sendNetworkAIDamage(entry.unit, result, null, true);
+    }
+  }
   // ───────────── main update ─────────────
   frame(dt, vw, vh) {
     // Kill cam: the battle keeps running in slow motion while the camera shows what destroyed you.
@@ -2952,6 +2993,12 @@ export class Battle {
     const p = this.pl, K = this.K;
     this.updateRemoteNetworkPlayer(dt);
     this.updateRemoteNetworkAI(dt);
+    this.networkDamageFlushTimer = Math.max(0, (Number(this.networkDamageFlushTimer) || 0) - dt);
+    if (this.networkDamageFlushTimer <= 0) {
+      this.networkDamageFlushTimer = .12;
+      this.flushNetworkPlayerDamage();
+      this.flushNetworkAIDamage();
+    }
     this.sendLocalNetworkState(dt);
     this.sendNetworkAIState(dt);
     this.fallTrees(dt);
@@ -3078,8 +3125,8 @@ export class Battle {
     // enemy planes also get the visible fireball and smoke (player planes use startKillcam).
     for (const u of this.units) {
       if (u.sAlive && !u.alive) {
-        // Keep local destroyed vehicles as battlefield wrecks briefly, then remove them.
-        u.wreckDespawnAt = performance.now() + 15000;
+        // Aircraft and their visible debris are cleared quickly; ground wrecks remain longer.
+        u.wreckDespawnAt = performance.now() + (u.air ? 5000 : 15000);
         const at = new THREE.Vector3(u.x, u.y + 1.2, u.z);
         if (this.rules === 'realistic' && this.mode === 'ground' && u !== p && !u.lossCounted) {
           u.lossCounted = true;
@@ -3120,8 +3167,11 @@ export class Battle {
     // remain owned by their existing multiplayer synchronization lifecycle.
     const wreckNow = performance.now();
     this.units = this.units.filter((u) => {
-      if (u.alive || u.networkPlayer || u.networkAI ||
-          !Number.isFinite(u.wreckDespawnAt) || wreckNow < u.wreckDespawnAt) return true;
+      if (u.alive || !Number.isFinite(u.wreckDespawnAt) || wreckNow < u.wreckDespawnAt) return true;
+      if (u.networkPlayer || u.networkAI) {
+        if (u.air) { u.g.visible = false; u.v.armor.length = 0; }
+        return true;
+      }
       this.scene.remove(u.g);
       return false;
     });
@@ -3565,7 +3615,7 @@ export class Battle {
       if (!p.canDrive() && p.alive) st.push(p.locked ? '<span class="bad">ENGINE OUT – press F to repair</span>' : '<span class="bad">ENGINE OUT – coasting, press S to brake</span>');
       if (!p.canFire() && p.alive) st.push('<span class="bad">GUN INOPERABLE</span>');
 
-      if (p.mg && p.air === 'plane') st.push('<span class="mg-status"><b>LMB</b> · AIRCRAFT GUNS · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
+      if (p.mg && p.air === 'plane' && Number.parseFloat(p.mg.calibre) >= 20) st.push('<span class="mg-status"><b>LMB</b> · AIRCRAFT GUNS · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
       else if (p.mg && p.spec.mg?.mount !== 'main') st.push('<span class="mg-status"><b>SPACE</b> · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
       else if (p.mg && p.spec.mg?.mount === 'main') st.push('<span class="mg-status"><b>LMB</b> · MAIN WEAPON · ' + p.mg.name + ' · ' + fmtInt(p.mg.c) + ' rounds</span>');
       if (this.protT > 0 && p.alive) st.push('<span class="ok">🛡 Spawn protection ' + this.protT.toFixed(1) + ' s</span>');

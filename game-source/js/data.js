@@ -418,7 +418,7 @@ export const VEH = {
 
   // ───────────────────────── South Africa · helicopters ─────────────────────────
   'Alouette III': G({
-    nat: 'FR', cat: 'heli', col: 0, rank: 2, br: 6.0, type: 'Utility helicopter', year: 1962, rp: 15000, sl: 22000, heli: 1,
+    nat: 'FR', cat: 'heli', col: 0, rank: 2, br: 6.0, type: 'Utility helicopter', year: 1962, rp: 0, sl: 22000, heli: 1,
     desc: 'Sud Aviation Alouette III "gunship" with a 20 mm cannon firing from the side door. Light, nimble and very thinly protected.',
     crew: ['Pilot', 'Gunner'], mass: 2.2,
     engine: { name: 'Turbomeca Artouste IIIB turboshaft', hp: 570, rpm: 0 }, trans: { name: 'Main rotor gearbox', gears: '—' }, fuel: 573,
@@ -429,7 +429,7 @@ export const VEH = {
       fin: [-6.0, -6.8, -6.5, -7.1, .2, 1.1], stab: [1.2, .35, -5.6, .3], wings: null, gear: 'wheels', gun: { type: 'door', z: .4, y: -.15, x: .8, len: 1.4 }, livery: 'olive' },
   }),
   'Oryx': G({
-    nat: 'ZA', cat: 'heli', col: 0, rank: 3, br: 7.7, type: 'Transport helicopter', year: 1988, rp: 42000, sl: 95000, heli: 1,
+    nat: 'ZA', cat: 'heli', col: 0, rank: 3, br: 7.7, type: 'Transport helicopter', year: 1988, rp: 0, sl: 95000, heli: 1,
     desc: 'Atlas Oryx, the South African rebuild of the Puma with Makila engines. Fast and tough, with 7.62 mm door guns and 68 mm rocket pods.',
     crew: ['Pilot', 'Co-pilot', 'Gunner'], mass: 7.4,
     engine: { name: '2× Turbomeca Makila 1A1 turboshaft', hp: 3760, rpm: 0 }, trans: { name: 'Main rotor gearbox', gears: '—' }, fuel: 1550,
@@ -598,7 +598,7 @@ export const VEH = {
 
   // ───────────────────────── USSR · helicopters ─────────────────────────
   'Mi-8TV': G({
-    nat: 'USSR', cat: 'heli', col: 0, rank: 3, br: 8.0, type: 'Armed transport helicopter', year: 1974, rp: 40000, sl: 90000, heli: 1,
+    nat: 'USSR', cat: 'heli', col: 0, rank: 3, br: 8.0, type: 'Armed transport helicopter', year: 1974, rp: 0, sl: 90000, heli: 1,
     desc: 'The armed "Hip": a nose 12.7 mm machine gun and up to 128 S-5 rockets from six pods.',
     crew: ['Pilot', 'Co-pilot', 'Gunner'], mass: 12,
     engine: { name: '2× Isotov TV2-117 turboshaft', hp: 3000, rpm: 0 }, trans: { name: 'VR-8 main gearbox', gears: '—' }, fuel: 2600,

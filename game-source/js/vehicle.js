@@ -612,8 +612,16 @@ export class Unit {
       const thrust = ok ? this.thr * aMax : 0;
       sp += (thrust - drag * sp * sp - GRAV * fwd.y * .82) * dt;
       sp = clamp(sp, stall * .15, vmax);
-      const stallMargin = stall * 1.08;
-      const stallSeverity = clamp((stallMargin - sp) / Math.max(.01, stallMargin - stall), 0, 1);
+      const flightForward = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q);
+      const flightUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q);
+      const flightRight = new THREE.Vector3(-1, 0, 0).applyQuaternion(this.q);
+      const pitchLoad = 1 / Math.max(.55, Math.cos(Math.asin(clamp(flightForward.y, -.95, .95))));
+      const bankAngle = Math.atan2(-flightRight.y, flightUp.y);
+      const bankLoad = 1 / Math.max(.42, Math.cos(bankAngle));
+      const loadFactor = clamp(Math.max(pitchLoad, bankLoad), 1, 2.7);
+      const effectiveStall = stall * Math.sqrt(loadFactor);
+      const stallMargin = effectiveStall * 1.08;
+      const stallSeverity = clamp((stallMargin - sp) / Math.max(.01, stallMargin - effectiveStall), 0, 1);
       this.stalling = this.alive && !this.landed && sp < stallMargin;
       // mouse-aim instructor: bank and pull toward the aim direction
       const inv = this.q.clone().invert(), t = inp.aimDir ? inp.aimDir.clone().applyQuaternion(inv) : new THREE.Vector3(0, 0, 1);
@@ -639,6 +647,9 @@ export class Unit {
       const dq = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * dt, yaw * dt, roll * dt, 'XYZ'));
       this.q.multiply(dq).normalize();
       const nf = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q);
+      // A climb spends kinetic energy; available engine thrust offsets that loss.
+      const climbLoad = Math.max(0, nf.y);
+      sp = clamp(sp - GRAV * climbLoad * dt * .18 * Math.max(.25, 1 - this.thr), stall * .15, vmax);
       this.vel.lerp(nf.multiplyScalar(sp), Math.min(1, dt * 3));
       if (this.stalling) this.vel.y -= GRAV * dt * (1.05 + stallSeverity * 1.45);
       // Stay in the play area: gently steer back
