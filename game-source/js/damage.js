@@ -19,6 +19,7 @@ function crewPressureProfile(ammo, T) {
       // Separate arcade pressure score; deliberately not a real-world
       // penetration or explosive-pressure calculation.
       pressureRating: clamp(44 + Math.sqrt(Math.max(1, power)) * 6.2, 58, 110),
+      maxPen: Math.max(1, Number(ammo?.pen) || 1),
       probeLength: 8,
       probeCount: 48,
       radius: Math.max(.95, Math.min(1.9, .85 + blastRadius * .13)),
@@ -33,6 +34,7 @@ function crewPressureProfile(ammo, T) {
     return {
       maxArmor: 42,
       pressureRating: clamp(44 + Math.sqrt(power) * 6.2, 58, 110),
+      maxPen: Math.max(1, Number(ammo?.pen) || 1),
       probeLength: 8,
       probeCount: 48,
       radius: 1.2,
@@ -111,38 +113,26 @@ function closestCrewHitboxPoint(crew, point) {
 
 // Check every generated probe against the firing tank; turn any inward-facing probe 90 degrees away.
 function pressureProbeDirections(incoming, count, impactPoint, shooter) {
-  const axis = incoming.clone().normalize();
-  const seed = Math.abs(axis.y) < .92
-    ? new THREE.Vector3(0, 1, 0)
-    : new THREE.Vector3(1, 0, 0);
-  const right = new THREE.Vector3().crossVectors(axis, seed).normalize();
-  const up = new THREE.Vector3().crossVectors(right, axis).normalize();
   const shooterPosition = shooter?.v?.root
     ? shooter.v.root.getWorldPosition(new THREE.Vector3())
     : shooter && Number.isFinite(Number(shooter.x)) &&
       Number.isFinite(Number(shooter.y)) && Number.isFinite(Number(shooter.z))
       ? new THREE.Vector3(Number(shooter.x), Number(shooter.y), Number(shooter.z))
       : null;
+  // Generate the fan around the direction from the firing tank to the impact.
+  // All probes start at least 90 degrees away from the direction back to the shooter.
+  const axis = shooterPosition && impactPoint
+    ? impactPoint.clone().sub(shooterPosition).normalize()
+    : incoming.clone().normalize();
+  const seed = Math.abs(axis.y) < .92
+    ? new THREE.Vector3(0, 1, 0)
+    : new THREE.Vector3(1, 0, 0);
+  const right = new THREE.Vector3().crossVectors(axis, seed).normalize();
+  const up = new THREE.Vector3().crossVectors(right, axis).normalize();
   const toShooter = shooterPosition && impactPoint
-    ? shooterPosition.sub(impactPoint).normalize()
+    ? shooterPosition.clone().sub(impactPoint).normalize()
     : axis.clone().negate();
-  const keepAwayFromShooter = (candidate) => {
-    if (candidate.dot(toShooter) <= .001) return candidate;
-    // Rotate exactly 90 degrees in the plane between this probe and the
-    // firing-tank direction, choosing the side that points away from it.
-    let turnAxis = new THREE.Vector3().crossVectors(candidate, toShooter);
-    if (turnAxis.lengthSq() < 1e-8) {
-      const fallback = Math.abs(candidate.y) < .92
-        ? new THREE.Vector3(0, 1, 0)
-        : new THREE.Vector3(1, 0, 0);
-      turnAxis.crossVectors(candidate, fallback);
-    }
-    turnAxis.normalize();
-    const left = candidate.clone().applyAxisAngle(turnAxis, Math.PI / 2).normalize();
-    const rightTurn = candidate.clone().applyAxisAngle(turnAxis, -Math.PI / 2).normalize();
-    return left.dot(toShooter) <= rightTurn.dot(toShooter) ? left : rightTurn;
-  };
-  const directions = [keepAwayFromShooter(axis.clone())];
+  const directions = [axis.clone()];
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < count; i++) {
     const along = .08 + .91 * ((i + .5) / count);
@@ -152,7 +142,8 @@ function pressureProbeDirections(incoming, count, impactPoint, shooter) {
       .addScaledVector(right, Math.cos(angle) * radial)
       .addScaledVector(up, Math.sin(angle) * radial)
       .normalize();
-    directions.push(keepAwayFromShooter(candidate));
+    // Unsafe directions are skipped, never visibly drawn or rotated afterwards.
+    if (candidate.dot(toShooter) <= 1e-6) directions.push(candidate);
   }
   return directions;
 }
@@ -170,77 +161,78 @@ function pressureArmorResistance(plate) {
 function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = null, shooter = null) {
   if (!profile || !point || !incoming) return false;
   unit.v.root.updateMatrixWorld(true);
+
   const crewModules = unit.v.modules.filter(
     (crew) => crew.kind === 'crew' && crew.hp > 0
   );
   if (!crewModules.length) return false;
 
-  const crewBoxes = crewModules.map((crew) => crew.hb);
-  const byCrew = new Map();
-  const directions = pressureProbeDirections(incoming, profile.probeCount || 48, point, shooter);
+  const crewTargets = crewModules.map((crew) => ({
+    crew,
+    ...closestCrewHitboxPoint(crew, point)
+  })).filter((target) => target.distance < profile.radius);
+  if (!crewTargets.length) return false;
+
+  // Probes are invisible Raycaster checks only. Every probe stops at its
+  // first internal collision; it never continues through another component.
+  const blockerBoxes = unit.v.modules.map((module) => module.hb);
+  const directions = pressureProbeDirections(
+    incoming, profile.probeCount || 48, point, shooter
+  );
   const probeLength = profile.probeLength || 8;
-  const pressureRating = Number(profile.pressureRating) || 1;
+  const maxPen = Math.max(1, Number(profile.maxPen) || 1);
+  let successfulReturns = 0;
+  let weakestReturnedPlate = Infinity;
 
   for (const direction of directions) {
     const insideOrigin = point.clone().addScaledVector(direction, .035);
     const farPoint = point.clone().addScaledVector(direction, probeLength);
 
-    // Cast from outside back towards the impact point so the model's outward
-    // facing armour surface is detected reliably by Three.js.
+    // Reverse-cast to read outward-facing armour, then pick only the first
+    // armour surface reached from the original impact point.
     RC.set(farPoint, direction.clone().negate());
     RC.near = 0;
     RC.far = probeLength;
-    const exitHit = RC.intersectObjects(unit.v.armor, false)[0];
-    if (!exitHit || !exitHit.object.userData.armor) continue;
-    const exitDistance = exitHit.point.clone().sub(point).dot(direction);
-    if (exitDistance < .08 || exitDistance > probeLength) continue;
+    const armourHits = RC.intersectObjects(unit.v.armor, false);
+    let exitHit = null;
+    let exitDistance = Infinity;
+    for (const hit of armourHits) {
+      if (!hit.object.userData.armor) continue;
+      const along = hit.point.clone().sub(point).dot(direction);
+      if (along > .08 && along < exitDistance && along <= probeLength) {
+        exitHit = hit;
+        exitDistance = along;
+      }
+    }
+    if (!exitHit) continue;
     if (entryObject && exitHit.object === entryObject && exitDistance < .35) continue;
 
-    const plate = plateInfo(unit, exitHit, direction);
-    const resistance = pressureArmorResistance(plate);
-    if (resistance > pressureRating) continue;
-
-    // A probe only counts when it reaches a crew hitbox before leaving the
-    // vehicle through that sampled weak-zone.
+    // Any internal module hit before the first armour surface cancels the probe.
     RC.set(insideOrigin, direction);
     RC.near = 0;
     RC.far = Math.max(.02, exitDistance - .025);
-    const crewHits = RC.intersectObjects(crewBoxes, false);
-    if (!crewHits.length) continue;
-    const seenOnRay = new Set();
-    for (const hit of crewHits) {
-      const crew = hit.object.userData.mod;
-      if (!crew || crew.kind !== 'crew' || crew.hp <= 0 || seenOnRay.has(crew.id)) continue;
-      seenOnRay.add(crew.id);
-      let target = byCrew.get(crew);
-      if (!target) {
-        const centre = crew.hb.getWorldPosition(new THREE.Vector3());
-        target = {
-          crew,
-          centre,
-          distance: hit.distance,
-          falloff: clamp(1 - hit.distance / Math.max(.01, profile.probeRange || 3), 0, 1),
-          armorMm: plate.mm,
-          pressureResistance: resistance,
-          probes: 0
-        };
-        byCrew.set(crew, target);
-      }
-      target.probes++;
-      if (hit.distance < target.distance) {
-        target.distance = hit.distance;
-        target.falloff = clamp(1 - hit.distance / Math.max(.01, profile.probeRange || 3), 0, 1);
-        target.armorMm = plate.mm;
-        target.pressureResistance = resistance;
-      }
-    }
+    const firstObjectHit = RC.intersectObjects(blockerBoxes, false)[0];
+    if (firstObjectHit && firstObjectHit.distance < exitDistance - .025) continue;
+
+    const plate = plateInfo(unit, exitHit, direction);
+    if (plate.mm >= maxPen) continue;
+
+    successfulReturns++;
+    weakestReturnedPlate = Math.min(weakestReturnedPlate, plate.mm);
   }
 
-  const affected = [...byCrew.values()];
-  if (!affected.length) return false;
-  R.pressureProbeCount = affected.reduce((sum, target) => sum + target.probes, 0);
+  // One weak-zone return permits the game effect; only crew close to the
+  // original bullet impact can be affected.
+  if (!successfulReturns) return false;
+  const affected = crewTargets.map((target) => ({
+    ...target,
+    falloff: clamp(1 - target.distance / Math.max(.01, profile.radius), 0, 1),
+    armorMm: weakestReturnedPlate,
+    probes: successfulReturns
+  }));
+  R.pressureProbeCount = successfulReturns;
   return finishCrewOverpressure(
-    unit, R, affected, profile, point, profile.probeRange || 3
+    unit, R, affected, profile, point, profile.radius
   );
 }
 
