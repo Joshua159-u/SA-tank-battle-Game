@@ -63,9 +63,8 @@ function finishCrewOverpressure(unit, R, affected, profile, point, range, confir
     const chance = .12 + probeCoverage * .74 + proximity * .10 + resistanceFactor * .04;
     knockoutChance = Math.max(knockoutChance, chance);
   }
-  // Once the game confirms a passable internal armour path, the crew knockout is deliberately very likely.
-  if (confirmedArmorPass) knockoutChance = Math.max(knockoutChance, .97);
-  knockoutChance = clamp(knockoutChance, .08, .98);
+  // A direct, penetrable structural hit gets exactly 97%; all other pressure cases stay below 97%.
+  knockoutChance = confirmedArmorPass ? .97 : clamp(knockoutChance, .08, .92);
   R.overpressure = true;
   if (Math.random() < knockoutChance) {
     for (const crew of unit.v.modules) {
