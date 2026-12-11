@@ -902,29 +902,29 @@ export const VEH = {
 };
 
 
-// Fictional cannon designations for the original South African tank concepts.
-// These names and calibres are invented for SA Tank Battle; they are not real weapons.
+// Each concept tank displays the original cannon name from the vehicle model it is based on.
+// Its penetration value remains an individual, fictional game-balance value.
 const ZA_TANK_GAME_GUNS = Object.freeze({
-  'Kokerboom Mk.I': { name: '37 mm SAK-K37 Kokerboom Mk.I cannon', ammo: 'Kokerboom AP game round' },
-  'Rooibok Mk.I': { name: '45 mm SAK-R45 Rooibok Mk.I cannon', ammo: 'Rooibok AP game round' },
-  'Gemsbok Mk.I': { name: '50 mm SAK-G50 Gemsbok Mk.I cannon', ammo: 'Gemsbok AP game round' },
-  'Protea Mk.I': { name: '57 mm SAK-P57 Protea Mk.I cannon', ammo: 'Protea AP game round' },
-  'Lynx Mk.I': { name: '45 mm SAK-L45 Lynx Mk.I cannon', ammo: 'Lynx AP game round' },
-  'Kestrel Tank Mk.II': { name: '75 mm SAK-K75 Kestrel Mk.II cannon', ammo: 'Kestrel AP game round' },
-  'Bushbuck Mk.II': { name: '75 mm SAK-B75 Bushbuck Mk.II cannon', ammo: 'Bushbuck AP game round' },
-  'Maroela Mk.II': { name: '90 mm SAK-M90 Maroela Mk.II cannon', ammo: 'Maroela AP game round' },
-  'Sundew Mk.II': { name: '75 mm SAK-S75 Sundew Mk.II cannon', ammo: 'Sundew AP game round' },
-  'Veldtiger Mk.III': { name: '90 mm SAK-V90 Veldtiger Mk.III cannon', ammo: 'Veldtiger AP game round' },
-  'Highveld Mk.III': { name: '90 mm SAK-H90 Highveld Mk.III cannon', ammo: 'Highveld AP game round' },
-  'Thornveld Mk.III': { name: '85 mm SAK-T85 Thornveld Mk.III cannon', ammo: 'Thornveld AP game round' },
-  'Dassie Heavy Mk.III': { name: '100 mm SAK-D100 Dassie Mk.III cannon', ammo: 'Dassie AP game round' },
-  'Kalahari MBT Mk.IV': { name: '105 mm SAK-K105 Kalahari Mk.IV cannon', ammo: 'Kalahari AP game round' },
-  'Aardwolf Concept Mk.IV': { name: '105 mm SAK-A105 Aardwolf Mk.IV cannon', ammo: 'Aardwolf AP game round' },
-  'Umkhombe Mk.IV': { name: '105 mm SAK-U105 Umkhombe Mk.IV cannon', ammo: 'Umkhombe AP game round' },
-  'Ndlovu MBT Mk.V': { name: '120 mm SAK-N120 Ndlovu Mk.V cannon', ammo: 'Ndlovu AP game round' },
-  'Aardwolf Heavy Mk.V': { name: '120 mm SAK-A120 Aardwolf Heavy Mk.V cannon', ammo: 'Aardwolf Heavy AP game round' },
-  'Black Rhino Mk.V': { name: '120 mm SAK-BR120 Black Rhino Mk.V cannon', ammo: 'Black Rhino AP game round' },
-  'Kudu Prime Mk.V': { name: '120 mm SAK-KP120 Kudu Prime Mk.V cannon', ammo: 'Kudu Prime AP game round' }
+  'Kokerboom Mk.I': { ammo: 'Kokerboom AP game round' },
+  'Rooibok Mk.I': { ammo: 'Rooibok AP game round' },
+  'Gemsbok Mk.I': { ammo: 'Gemsbok AP game round' },
+  'Protea Mk.I': { ammo: 'Protea AP game round' },
+  'Lynx Mk.I': { ammo: 'Lynx AP game round' },
+  'Kestrel Tank Mk.II': { ammo: 'Kestrel AP game round' },
+  'Bushbuck Mk.II': { ammo: 'Bushbuck AP game round' },
+  'Maroela Mk.II': { ammo: 'Maroela AP game round' },
+  'Sundew Mk.II': { ammo: 'Sundew AP game round' },
+  'Veldtiger Mk.III': { ammo: 'Veldtiger AP game round' },
+  'Highveld Mk.III': { ammo: 'Highveld AP game round' },
+  'Thornveld Mk.III': { ammo: 'Thornveld AP game round' },
+  'Dassie Heavy Mk.III': { ammo: 'Dassie AP game round' },
+  'Kalahari MBT Mk.IV': { ammo: 'Kalahari AP game round' },
+  'Aardwolf Concept Mk.IV': { ammo: 'Aardwolf AP game round' },
+  'Umkhombe Mk.IV': { ammo: 'Umkhombe AP game round' },
+  'Ndlovu MBT Mk.V': { ammo: 'Ndlovu AP game round' },
+  'Aardwolf Heavy Mk.V': { ammo: 'Aardwolf Heavy AP game round' },
+  'Black Rhino Mk.V': { ammo: 'Black Rhino AP game round' },
+  'Kudu Prime Mk.V': { ammo: 'Kudu Prime AP game round' }
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -948,7 +948,7 @@ const makeZAArcadeVehicle = (name, template, spec) => {
   const isAirUnit = spec.cat === 'air' || spec.cat === 'heli';
   const tankGameGun = ZA_TANK_GAME_GUNS[name] || null;
   const gameGun = {
-    name: tankGameGun ? tankGameGun.name : 'Arcade primary system',
+    name: tankGameGun ? (base.gun && base.gun.name ? base.gun.name : 'Original template cannon') : 'Arcade primary system',
     reload: spec.cat === 'air' ? 0 : (spec.reload || 3.8),
     rof: spec.cat === 'air' ? (spec.rof || 14) : undefined,
     dep: spec.cat === 'air' ? [-90, 90] : (spec.cat === 'heli' ? [-45, 30] : [-8, 24]),
