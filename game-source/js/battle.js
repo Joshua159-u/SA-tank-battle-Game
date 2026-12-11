@@ -1809,9 +1809,10 @@ export class Battle {
     const projectileUpdates = [];
     for (const s of this.shells) {
       const T = SHELL[s.a.t];
-      // Small-calibre rounds use one swept segment per frame. traceArmor checks the
-      // full segment, so extra substeps only repeat expensive work without improving hits.
-      const n = T.small ? 1 : Math.max(1, Math.ceil(s.vel.length() * dt / 3));
+      // Every machine-gun bullet gets continuous collision checks along its path.
+      // Three-metre swept segments preserve reliable hits without restoring per-frame
+      // projectile meshes for the P-51D.
+      const n = Math.max(1, Math.ceil(s.vel.length() * dt / 3));
       const h = dt / n;
       for (let i = 0; i < n && s.life > 0; i++) {
         // Smoke trails are visual only; emit them at a controlled interval
@@ -2087,9 +2088,11 @@ export class Battle {
       const smallHitcamReady = !small || now - (Number(this.hcLast) || 0) > 650;
       if (showDamageXray && (!small || wasAlive) &&
           (blastDamage || !small || (smallHitcamReady && (R.kind === 'pen' || R.killed || quiet || same)))) {
-        const label = blastDamage
-          ? 'Blast damage · ' + R.hits.size + ' parts'
-          : small ? 'Burst on ' + (R.zone || 'target') : txt + (ev ? ': ' + ev : '');
+        const label = R.overpressure
+          ? 'OVERPRESSURE · CREW · ' + (R.kind === 'pen' ? 'PENETRATION' : 'NO PENETRATION')
+          : blastDamage
+            ? 'Blast damage · ' + R.hits.size + ' parts'
+            : small ? 'Burst on ' + (R.zone || 'target') : txt + (ev ? ': ' + ev : '');
         this.showHitcam(u, R, label, false, small && !blastDamage);
         this.hcLast = now;
       }
@@ -2106,7 +2109,9 @@ export class Battle {
   // stack = add this hit to the replica already on screen (machine guns / autocannons: every round shows).
   showHitcam(u, R, label, still, stack) {
     const H = this.hc;
-    R.frags = R.kind === 'nopen' && R.refl ? Array.from({ length: 7 }, () => R.refl.clone().add(new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(1.1)).normalize()) : null;
+    R.frags = R.kind === 'nopen' && !R.overpressure && R.refl
+      ? Array.from({ length: 7 }, () => R.refl.clone().add(new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(1.1)).normalize())
+      : null;
     if (stack && H.rep && H.u === u && H.t < H.end - .5 && !H.still) {
       H.list.push({ R, t0: H.t }); if (H.list.length > 40) H.list.shift();
       syncHitcamReplica(H.rep, u.v);
@@ -2119,7 +2124,7 @@ export class Battle {
       H.baseLabel = label + ' · ' + n + ' hits' + (pens ? ' (' + pens + ' pen.)' : '');
       const switching = u.getCrewSwitchingRoles();
       $('hctxt').textContent = H.baseLabel + (switching.length ? ' · ' + switching.map((role) => role.toUpperCase() + ' SWITCHING').join(' / ') : '');
-      $('hctxt').style.color = switching.length ? '#ffb020' : pens || R.killed ? '#ff8a5a' : '#cbd5e1';
+      $('hctxt').style.color = switching.length ? '#ffb020' : pens || R.killed || R.overpressure ? '#ff8a5a' : '#cbd5e1';
       return;
     }
     H.still = !!still;
@@ -2147,7 +2152,7 @@ export class Battle {
     const switching = u.getCrewSwitchingRoles();
     $('hctxt').textContent = label + (switching.length ? ' · ' + switching.map((role) => role.toUpperCase() + ' SWITCHING').join(' / ') : '');
     $('hcname').textContent = u.name;
-    $('hctxt').style.color = switching.length ? '#ffb020' : R.kind === 'pen' || R.kind === 'blast' || R.killed ? '#ff8a5a' : R.kind === 'ricochet' ? '#fde047' : '#cbd5e1';
+    $('hctxt').style.color = switching.length ? '#ffb020' : R.kind === 'pen' || R.kind === 'blast' || R.killed || R.overpressure ? '#ff8a5a' : R.kind === 'ricochet' ? '#fde047' : '#cbd5e1';
 
     const ammoDetonated = !!(R.killed && /^ammo rack detonated$/i.test(u.deathReason || ''));
     H.orbit = ammoDetonated;
@@ -2437,6 +2442,7 @@ export class Battle {
         ? new THREE.Vector3(value[0], value[1], value[2]) : null;
       const R = {
         unit: this.pl, ammo, kind: validKinds.has(packet.kind) ? packet.kind : 'part',
+        overpressure: !!packet.overpressure,
         zone: String(packet.zone || '').slice(0, 60),
         mm: Number(packet.mm) || 0, eff: Number(packet.eff) || 0,
         angle: Number(packet.angle) || 0, pen: Number(packet.pen) || 0,
@@ -2735,7 +2741,7 @@ export class Battle {
     const sequence = Number(packet.sequence) || 0;
     if (sequence <= (this.networkAIDamageSequences[packet.aiId] || 0)) return;
     this.networkAIDamageSequences[packet.aiId] = sequence;
-    const R = { unit, hits: new Set(), events: [], kind: 'pen', killed: false };
+    const R = { unit, hits: new Set(), events: [], kind: 'pen', killed: false, overpressure: !!packet.overpressure };
     for (const entry of packet.modules.slice(0, 100)) {
       const id = Array.isArray(entry) ? entry[0] : entry && entry.id;
       const hp = Array.isArray(entry) ? entry[1] : entry && entry.hp;
@@ -2850,7 +2856,8 @@ export class Battle {
       sequence:this.networkAIDamageSequence,
       modules:unit.v.modules.filter((module) => result.hits?.has(module.id)).map((module) => [module.id,module.hp]),
       fire:Number(unit.fire)||0, airHealth:Number.isFinite(unit.shp)?unit.shp:null,
-      alive:!!unit.alive, deathReason:String(unit.deathReason||'').slice(0,100) });
+      alive:!!unit.alive, deathReason:String(unit.deathReason||'').slice(0,100),
+      overpressure:!!result.overpressure });
   }
   sendNetworkAIState(dt = 0) {
     if (!this.networkMode || this.networkOnlyPlayers || this.networkRole !== 'host' || this.over) return;
@@ -3013,7 +3020,7 @@ export class Battle {
       targetSpawnId: Number(target.networkSpawnId) || 0,
       targetVehicleName: target.name,
       playerName: String(this.networkLocalName || 'Player').slice(0, 30),
-      ammo: safeAmmo, kind: result.kind, zone: result.zone,
+      ammo: safeAmmo, kind: result.kind, overpressure: !!result.overpressure, zone: result.zone,
       angle: result.angle, mm: result.mm, eff: result.eff, pen: result.pen,
       modules, events: Array.isArray(result.events) ? result.events.slice(0, 30) : [],
       alive: !!target.alive, deathReason: String(target.deathReason || '').slice(0, 100),
