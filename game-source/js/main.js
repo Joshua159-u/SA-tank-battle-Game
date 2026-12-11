@@ -754,6 +754,7 @@ function renderInfo() {
   const shells = G.ammo.reduce((a, b) => a + b.c, 0);
   const best = Math.max(...G.ammo.map((a) => a.pen), V.sec ? V.sec.pen : 0);
   const primaryMGOnly = !!(V.mg && V.mg.mount === 'main' && G.ammo.length === 0);
+  const gameOnlyStats = !!V.gameOnlyStats;
   let h = '<div class="ih"><button type="button" data-info-collapse title="Hide vehicle information" aria-label="Hide vehicle information">◀</button><span>' + nationFlagImage(nat, 'nation-flag info-flag') + ' ' + sel + '</span></div><div class="sub"><span>Rank: <b>' + RANKS[V.rank] + '</b></span><span>Battle rating: <b>' + brStr(V.br) + '</b></span></div>';
   const R = (k, v) => '<div class="r"><span>' + k + ':</span><span>' + v + '</span></div>';
   h += '<div class="grp"><div class="w">Guns</div>' +
@@ -761,17 +762,18 @@ function renderInfo() {
       ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div><div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration · Main weapon (LMB)</div>'
       : '<div class="w">' + G.name + ' (Ammo: ' + shells + ')</div>' +
         (V.sec ? '<div class="w">' + V.sec.name + ' (Ammo: ' + V.sec.c + ')</div>' : '') +
-        '<div style="color:#9fb0c0">' + G.ammo.map((a) => a.n + ' · ' + a.pen + ' mm').join('<br>') + '</div>' +
+        '<div style="color:#9fb0c0">' + G.ammo.map((a) => a.n + ' · ' + a.pen + (gameOnlyStats ? ' arcade rating' : ' mm')).join('<br>') + '</div>' +
         (V.mg ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div>' +
           '<div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration</div>' : '')) +
     '</div>';
-  if (V.plane) {
-    h += '<div class="grp">' + R('Max speed', V.vmax + ' km/h') + R('Stall speed', V.vstall + ' km/h') + R('Engine', V.engine.name) + R('Thrust', V.engine.thrust + ' kN') + R('Fuel', V.fuel + ' L') + '</div>';
+  if (V.plane || V.heli) {
+    h += '<div class="grp">' + R('Max speed', V.vmax + ' km/h') + (V.plane ? R('Stall speed', V.vstall + ' km/h') : '') + R('Power unit', V.engine.name) + R('Fuel', V.fuel + ' L') + '</div>';
   } else {
     h += '<div class="grp">' + R('Turret rotation speed', V.trav + ' °/s') + R('Vertical guidance', G.dep[0] + ' / ' + G.dep[1] + '°') + R('Reloading rate', (G.mag ? G.reload + ' s (belt of ' + G.mag + ')' : G.reload + ' s')) + '</div>';
-    h += '<div class="grp">' + R('Hull armor', armorStr(V.armor.h)) + R('Turret armor', armorStr(V.armor.t)) + R('Armor penetration', best + ' mm') + '</div>';
+    h += '<div class="grp">' + R('Hull armor', armorStr(V.armor.h)) + R('Turret armor', armorStr(V.armor.t)) + R(gameOnlyStats ? 'Arcade impact rating' : 'Armor penetration', best + (gameOnlyStats ? ' points' : ' mm')) + '</div>';
   }
-  h += '<div class="grp">' + R('Crew', V.crew.length + ' (' + V.crew.join(', ') + ')') + R('Mass', V.mass + ' t') + (V.plane ? '' : R('Engine power', fmt(V.engine.hp) + ' hp' + (V.engine.rpm ? ' at ' + fmt(V.engine.rpm) + ' rpm' : ''))) + (V.plane ? '' : R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h')) + R('Type', V.type + ' · ' + V.year) + '</div>';
+  if (V.origin) h += '<div class="grp">' + R('Origin', V.origin) + '</div>';
+  h += '<div class="grp">' + R('Crew', V.crew.length + ' (' + V.crew.join(', ') + ')' + R('Mass', V.mass + ' t') + ((V.plane || V.heli) ? '' : R('Engine power', fmt(V.engine.hp) + ' hp' + (V.engine.rpm ? ' at ' + fmt(V.engine.rpm) + ' rpm' : ''))) + ((V.plane || V.heli) ? '' : R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h')) + R('Type', V.type + ' · ' + V.year) + '</div>';
   h += '<div class="desc">' + V.desc + '</div>';
   h += '<div class="foot"><div class="views"><button data-view="off">◻ Off</button><button data-view="armor">⬢ Armor</button><button data-view="xray">◎ X-Ray</button></div>';
   const req = S.requirement(sel);
