@@ -252,6 +252,162 @@ const THULL = {
   amx30: { lt: .45, lf: .5, lr: .3, nf: .03, nr: .05, g: 1.35, ss: .1, rs: .3, wide: 1 },
   m55: { lt: .5, lf: .72, lr: .2, nf: .04, nr: .06, g: .94, ss: .06, rs: .2, wide: 1, mid: [.38, .82, .03] },
 };
+
+// Individual non-functional hull silhouettes for the twenty new South African tank designs.
+// They reuse the same general vehicle builder, but each one gets its own hull proportions.
+const ZA_CONCEPT_TANK_HULLS = Object.freeze({
+  'Kokerboom Mk.I': { ...THULL.zaScout, lt: .54, lf: .31, lr: .25, nf: .03, nr: .055, g: .76, ss: .04, rs: .21 },
+  'Rooibok Mk.I': { ...THULL.zaScout, lt: .52, lf: .34, lr: .28, nf: .035, nr: .06, g: .73, ss: .055, rs: .23 },
+  'Gemsbok Mk.I': { ...THULL.zaLight, lt: .47, lf: .45, lr: .31, nf: .03, nr: .055, g: .91, ss: .15, rs: .29 },
+  'Protea Mk.I': { ...THULL.zaMedium, lt: .45, lf: .57, lr: .36, nf: .045, nr: .075, g: 1.04, ss: .13, rs: .32 },
+  'Lynx Mk.I': { ...THULL.zaScout, lt: .50, lf: .37, lr: .29, nf: .025, nr: .055, g: .82, ss: .08, rs: .25 },
+  'Kestrel Tank Mk.II': { ...THULL.zaMedium, lt: .47, lf: .56, lr: .35, nf: .04, nr: .07, g: 1.12, ss: .11, rs: .31 },
+  'Bushbuck Mk.II': { ...THULL.zaMedium, lt: .46, lf: .59, lr: .36, nf: .03, nr: .065, g: 1.02, ss: .14, rs: .30 },
+  'Maroela Mk.II': { ...THULL.zaHeavy, lt: .51, lf: .64, lr: .42, nf: .04, nr: .08, g: 1.16, ss: .075, rs: .36 },
+  'Sundew Mk.II': { ...THULL.zaMedium, lt: .44, lf: .58, lr: .37, nf: .035, nr: .07, g: 1.18, ss: .10, rs: .31 },
+  'Veldtiger Mk.III': { ...THULL.zaMBT, lt: .49, lf: .61, lr: .38, nf: .035, nr: .075, g: 1.24, ss: .095, rs: .30 },
+  'Highveld Mk.III': { ...THULL.zaMBT, lt: .47, lf: .56, lr: .36, nf: .04, nr: .065, g: 1.12, ss: .12, rs: .28 },
+  'Thornveld Mk.III': { ...THULL.zaMedium, lt: .45, lf: .60, lr: .35, nf: .04, nr: .065, g: 1.09, ss: .13, rs: .29 },
+  'Dassie Heavy Mk.III': { ...THULL.zaHeavy, lt: .52, lf: .66, lr: .43, nf: .035, nr: .08, g: 1.08, ss: .065, rs: .37 },
+  'Kalahari MBT Mk.IV': { ...THULL.zaModern, lt: .46, lf: .60, lr: .37, nf: .035, nr: .065, g: 1.37, ss: .12, rs: .29 },
+  'Aardwolf Concept Mk.IV': { ...THULL.zaHeavy, lt: .51, lf: .65, lr: .42, nf: .03, nr: .075, g: 1.18, ss: .07, rs: .35 },
+  'Umkhombe Mk.IV': { ...THULL.zaModern, lt: .47, lf: .57, lr: .38, nf: .03, nr: .07, g: 1.29, ss: .10, rs: .30 },
+  'Ndlovu MBT Mk.V': { ...THULL.zaModern, lt: .45, lf: .62, lr: .39, nf: .035, nr: .07, g: 1.42, ss: .115, rs: .31 },
+  'Aardwolf Heavy Mk.V': { ...THULL.zaHeavy, lt: .53, lf: .68, lr: .45, nf: .03, nr: .08, g: 1.20, ss: .055, rs: .38 },
+  'Black Rhino Mk.V': { ...THULL.zaHeavy, lt: .50, lf: .67, lr: .41, nf: .035, nr: .075, g: 1.15, ss: .08, rs: .35 },
+  'Kudu Prime Mk.V': { ...THULL.zaModern, lt: .46, lf: .59, lr: .37, nf: .03, nr: .065, g: 1.34, ss: .095, rs: .30 }
+});
+
+const ZA_CONCEPT_TANK_FINISH = Object.freeze({
+  'Kokerboom Mk.I': 'compact',
+  'Rooibok Mk.I': 'compact',
+  'Gemsbok Mk.I': 'cast',
+  'Protea Mk.I': 'rounded',
+  'Lynx Mk.I': 'angular',
+  'Kestrel Tank Mk.II': 'medium',
+  'Bushbuck Mk.II': 'sloped',
+  'Maroela Mk.II': 'heavy',
+  'Sundew Mk.II': 'low',
+  'Veldtiger Mk.III': 'angular',
+  'Highveld Mk.III': 'cast',
+  'Thornveld Mk.III': 'rounded',
+  'Dassie Heavy Mk.III': 'heavy',
+  'Kalahari MBT Mk.IV': 'modern',
+  'Aardwolf Concept Mk.IV': 'faceted',
+  'Umkhombe Mk.IV': 'modern',
+  'Ndlovu MBT Mk.V': 'modern',
+  'Aardwolf Heavy Mk.V': 'heavy',
+  'Black Rhino Mk.V': 'faceted',
+  'Kudu Prime Mk.V': 'low'
+});
+
+// Extra mesh dressing is display-only: no added hitboxes, armour plates, weapon parts or collision.
+function addZAConceptTankFinish(c, hull, turret, topY, lowerTop, turretH, turretL, turretW) {
+  const S = c.spec, M = S.m;
+  if (S.nat !== 'ZA' || S.gameOnlyStats !== true || !ZA_CONCEPT_TANK_FINISH[c.name]) return;
+
+  const L = M.L, W = M.W, H = M.H;
+  const finish = ZA_CONCEPT_TANK_FINISH[c.name];
+  const hullAdd = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) =>
+    c.mesh(hull, geo, mat, x, y, z, rx, ry, rz);
+  const turretAdd = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) =>
+    c.mesh(turret, geo, mat, x, y, z, rx, ry, rz);
+
+  // Rear-deck ventilation grilles.
+  const ventCount = finish === 'heavy' ? 6 : finish === 'compact' ? 3 : 4;
+  const ventW = Math.min(W * (finish === 'heavy' ? .42 : .34), 1.15);
+  const ventL = Math.min(L * .19, finish === 'low' ? .48 : .72);
+  const ventZ = -L * .31;
+  hullAdd(box(ventW, .025, ventL), DARK, 0, topY + .014, ventZ);
+  for (let i = 0; i < ventCount; i++) {
+    const z = ventZ - ventL * .39 + (ventL * .78) * i / Math.max(1, ventCount - 1);
+    hullAdd(box(ventW * .88, .018, .025), STEEL, 0, topY + .033, z);
+  }
+
+  // Fitted side panels, seams and fasteners.
+  const panelCount = finish === 'heavy' ? 5 : finish === 'compact' ? 3 : 4;
+  const panelH = Math.min(.30, H * .28);
+  const panelW = Math.min(L * .115, .72);
+  [-1, 1].forEach((side) => {
+    const outerX = side * (W / 2 + .045);
+    for (let i = 0; i < panelCount; i++) {
+      const z = -L * .34 + (L * .68) * i / Math.max(1, panelCount - 1);
+      const y = lowerTop + panelH * .48;
+      hullAdd(box(.045, panelH, panelW), c.acc, outerX, y, z);
+      hullAdd(box(.016, .022, panelW * .78), DARK, side * (W / 2 + .071), y + panelH * .32, z);
+      for (const edge of [-1, 1]) {
+        hullAdd(new THREE.SphereGeometry(.018, 6, 5), STEEL,
+          side * (W / 2 + .075), y + panelH * .23, z + edge * panelW * .34);
+      }
+    }
+    hullAdd(box(.035, .035, L * .24), STEEL,
+      side * (W / 2 + .07), lowerTop + panelH + .08, -L * .12);
+    hullAdd(box(.12, .10, .045), DARK, side * W * .34, lowerTop + .12, -L / 2 - .018);
+    hullAdd(box(.075, .06, .025), GLASS, side * W * .34, lowerTop + .12, -L / 2 - .045);
+  });
+
+  // Bow tow rings and marker-light housings.
+  [-1, 1].forEach((side) => {
+    hullAdd(new THREE.TorusGeometry(.07, .016, 6, 12), STEEL,
+      side * W * .30, lowerTop + .10, L / 2 + .035, Math.PI / 2);
+    const lampX = side * W * .31;
+    hullAdd(box(.15, .105, .055), DARK, lampX, lowerTop + H * .60, L / 2 - .08);
+    hullAdd(box(.095, .06, .022), GLASS, lampX, lowerTop + H * .60, L / 2 - .045);
+  });
+
+  // Turret roof access covers and side-mounted visual stowage packs.
+  const sideX = turretW / 2 + .035;
+  const packH = Math.max(.12, turretH * (finish === 'heavy' ? .28 : .20));
+  [-1, 1].forEach((side) => {
+    turretAdd(box(.07, packH, turretL * .35), c.acc,
+      side * sideX, turretH * .38, -turretL * .12);
+    turretAdd(box(.018, .025, turretL * .28), DARK,
+      side * (sideX + .042), turretH * .50, -turretL * .12);
+    for (let i = 0; i < 3; i++) {
+      turretAdd(box(.025, .035, .045), STEEL,
+        side * (sideX + .052), turretH * (.27 + i * .09), -turretL * .24 + i * .12);
+    }
+  });
+  [-1, 1].forEach((side) => {
+    const x = side * turretW * .22;
+    turretAdd(box(turretW * .20, .025, turretL * .18), DARK, x, turretH + .014, -turretL * .20);
+    turretAdd(box(turretW * .16, .018, turretL * .14), c.acc, x, turretH + .028, -turretL * .20);
+  });
+  turretAdd(box(turretW * .42, turretH * .18, .13), c.acc,
+    0, turretH * .27, -turretL * .52);
+  turretAdd(box(turretW * .48, .035, .045), STEEL,
+    0, turretH * .38, -turretL * .54);
+
+  if (finish === 'angular' || finish === 'faceted' || finish === 'modern') {
+    [-1, 1].forEach((side) => {
+      turretAdd(box(turretW * .34, turretH * .32, .10), c.acc,
+        side * turretW * .36, turretH * .58, turretL * .22, 0, 0, side * .10);
+    });
+    if (finish === 'modern' || finish === 'faceted') {
+      turretAdd(box(turretW * .48, .055, .12), DARK, 0, turretH + .035, turretL * .06);
+    }
+  } else if (finish === 'cast' || finish === 'rounded') {
+    [-1, 1].forEach((side) => {
+      turretAdd(new THREE.SphereGeometry(.10, 8, 6), STEEL,
+        side * turretW * .43, turretH * .43, turretL * .24);
+    });
+  } else if (finish === 'heavy') {
+    [-1, 1].forEach((side) => {
+      turretAdd(box(turretW * .19, turretH * .34, turretL * .42), c.acc,
+        side * (turretW * .47 + .035), turretH * .42, -turretL * .08);
+    });
+    turretAdd(box(turretW * .58, turretH * .22, .18), c.acc, 0, turretH * .32, -turretL * .50);
+  } else if (finish === 'low' || finish === 'compact') {
+    [-1, 1].forEach((side) => {
+      turretAdd(box(.055, turretH * .18, turretL * .30), DARK,
+        side * (turretW * .48 + .025), turretH * .34, -turretL * .05);
+    });
+  } else {
+    turretAdd(box(turretW * .3, .025, turretL * .12), DARK,
+      0, turretH + .02, -turretL * .18);
+  }
+}
+
 // Wheeled: bw = belly width factor, bf/br = belly setback, lt = waist height, wf/wr = waist setback,
 // cf/cr = plan-view nose and tail chamfer, tf/tr = roof setback, ss = side slope inset.
 const WHULL = {
@@ -475,13 +631,14 @@ function ground(c) {
   const S = c.spec, M = S.m, A = S.armor, L = M.L, W = M.W, H = M.H;
   const clr = Number.isFinite(M.clr) ? M.clr : 0.46;
   const tracked = M.kind === 'tracked', st = M.style;
+  const hullProfile = ZA_CONCEPT_TANK_HULLS[c.name] ? c.name : st;
   const hullMM = { f: A.h[0], s: A.h[1], r: A.h[2], t: A.h[3], b: A.h[4] }, turMM = { f: A.t[0], s: A.t[1], r: A.t[2], t: A.t[3], b: A.t[3] };
   const hull = new THREE.Group(); c.root.add(hull); c.hull = hull;
   const topY = clr + H;
   let tw = 0, lowerTop, Wi;
 
   if (tracked) {
-    const R = THULL[st] || THULL.centurion;
+    const R = THULL[hullProfile] || THULL[st] || THULL.centurion;
     tw = M.tw || Math.max(.38, Math.min(.66, W * .17)); Wi = W - 2 * tw - .04;
     lowerTop = clr + H * R.lt;
     const gear = trackGear(c, hull, M, W, tw, R.wide ? lowerTop - .02 : lowerTop + .1);
@@ -679,7 +836,7 @@ c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
     }));
   }
   c.L = L; c.W = W; c.tw = tw; c.Wi = Wi; c.lowerTop = lowerTop;
-  hullDeco(c, hull, st, topY, lowerTop, hullMM);
+  hullDeco(c, hull, st, topY, lowerTop, hullMM, hullProfile);
 
   // ── turret ──
   const T = M.tur, isBmp = st === 'bmp' || st === 'bmp2';
@@ -723,6 +880,7 @@ c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
   c.armorM(tu, loft(lv), c.body, turMM, 'Turret', 'turret');
   if (rec.bustle) { const [w, l0, l1, y0, y1] = rec.bustle; c.armorM(tu, prism(sec(tw2 / 2 * w, -tl / 2 * l0, -tl / 2 * l1, .05, .08, 2), sec(tw2 / 2 * w * .92, -tl / 2 * l0, -tl / 2 * l1 * .96, .05, .08, 2), th * y0, th * y1), c.body, turMM, 'Turret bustle', 'turret'); }
   turretDeco(c, tu, st, tw2, tl, th, turMM);
+  addZAConceptTankFinish(c, hull, tu, topY, lowerTop, th, tl, tw2);
 
   // ── gun ──
   const Gm = M.gun, gz = tl / 2 * rec.gz;
@@ -860,10 +1018,10 @@ function trackGear(c, hull, M, W, tw, topMax) {
   return { top, sy, iy, zS, zI, cy };
 }
 
-function hullDeco(c, hull, st, topY, lowerTop, mm) {
+function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
   const S = c.spec, M = S.m, L = M.L, W = M.W, H = M.H, tracked = M.kind === 'tracked';
   const clr = Number.isFinite(M.clr) ? M.clr : 0.46;
-  const R = (tracked ? THULL[st] || THULL.centurion : WHULL[st] || WHULL.ratel), front = L / 2 - (tracked ? R.g : R.tf);
+  const R = (tracked ? THULL[hullProfile] || THULL[st] || THULL.centurion : WHULL[st] || WHULL.ratel), front = L / 2 - (tracked ? R.g : R.tf);
   const add = (geo, mat, x, y, z, rx, ry, rz) => c.mesh(hull, geo, mat, x, y, z, rx, ry, rz);
   // glacis plane helper: point on the front slope at height fraction t
   const gl = (t) => { const z0 = L / 2 - (tracked ? R.nf : R.wf), y0 = lowerTop; return [y0 + (topY - y0) * t, z0 + (front - z0) * t]; };
