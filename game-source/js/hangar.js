@@ -753,15 +753,15 @@ sc.add(group);
       this.fx.burst(blastPoint, 0xff4a12, 25, 10, .85, 1.05);
       this.fx.puff(blastPoint, 0x242424, 6, 2.8, 1.25);
     }
-    if (R.kind === 'pen' || ammoDetonated) {
-      // A successful penetration switches to the separate Pen X-ray palette.
-      // The normal Hangar X-ray remains unchanged.
+    if (R.overpressure) {
+      // Show the normal internal X-ray when overpressure has affected the crew.
+      setView(u.v, 'xray');
+    } else if (R.kind === 'pen' || ammoDetonated) {
       setView(u.v, 'pen');
     } else {
       setView(u.v, 'armor');
     }
-    const armorHits = [...(R.plates || []), ...(R.pressureArmorHits || [])];
-    paintDamage(u.v, R.hits, performance.now(), null, armorHits);
+    paintDamage(u.v, R.hits);
     this.clearShotsKeep();
     const projectiles = [];
     const addProjectile = (from, to, color, radius, delay, duration) => {
