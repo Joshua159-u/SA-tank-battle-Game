@@ -1870,6 +1870,53 @@ function plane(c) {
   if (M.stab) [-1, 1].forEach((s) => c.mesh(hull, wingGeo(s, .1, M.stab.span / 2 - .1, M.stab.z, M.stab.cr, M.stab.ct, M.stab.sweep || 0, .08), skin, 0, M.stab.y, 0));
   if (M.canard) [-1, 1].forEach((s) => c.mesh(hull, wingGeo(s, R0 * .7, M.canard.span / 2 - R0 * .7, M.canard.z, M.canard.cr, M.canard.ct, M.canard.sweep || 0, .06), skin, 0, M.canard.y, 0));
   if (M.scoop) c.mesh(hull, prism(sec(.32, Wg.z - Wg.cr * .4, Wg.z - Wg.cr - 1.0, [.1, .5], .1, 2), sec(.3, Wg.z - Wg.cr * .55, Wg.z - Wg.cr - .9, [.1, .4], .1, 2), -R0 * hs - .38, -R0 * hs * .6), skin);
+  // Extra surface detailing for the new South African aircraft tree.
+  // Decorative only: flight handling, damage and weapon behaviour are unchanged.
+  if (S.nat === 'ZA' && S.gameOnlyStats === true) {
+    const wingTop = Wg.y + Wg.th * .53;
+    const navRed = std(0xb52d32, { emissive: 0x4a0808, roughness: .35 });
+    const navGreen = std(0x36a66b, { emissive: 0x073d1b, roughness: .35 });
+    const lensWhite = std(0xdce8ee, { emissive: 0x29343a, roughness: .25 });
+    [-1, 1].forEach((side) => {
+      const rootX = side * (x0 + halfSpan * .24);
+      const rootZ = Wg.z - Wg.sweep * .24 - Wg.cr * .42;
+      // Wing-root access covers and a restrained row of fasteners.
+      c.mesh(hull, box(.34, .018, Math.max(.24, Wg.cr * .34)), DARK,
+        rootX, wingTop, rootZ);
+      c.mesh(hull, box(.29, .012, Math.max(.20, Wg.cr * .28)), skin,
+        rootX, wingTop + .012, rootZ);
+      for (let bolt = 0; bolt < 4; bolt++) {
+        c.mesh(hull, new THREE.SphereGeometry(.012, 5, 4), STEEL,
+          rootX + (bolt % 2 ? .12 : -.12), wingTop + .025,
+          rootZ + (bolt < 2 ? .09 : -.09));
+      }
+      // Aileron/flap separation line and small hinge fairings.
+      const outerX = side * (x0 + halfSpan * .78);
+      const outerZ = Wg.z - Wg.sweep * .78 - Wg.ct * .72;
+      c.mesh(hull, box(.018, .014, Math.max(.28, Wg.ct * .66)), DARK,
+        outerX, wingTop, outerZ);
+      c.mesh(hull, box(.10, .035, .12), skin,
+        side * (x0 + halfSpan * .62), Wg.y - .005,
+        Wg.z - Wg.sweep * .62 - Wg.ct * .70);
+      // Navigation lamp and a small wingtip probe.
+      const tipX = side * (x0 + halfSpan * .97);
+      const tipY = Wg.y + Math.sin(dih) * halfSpan * .97 + Wg.th * .32;
+      const tipZ = Wg.ell ? Wg.z - Wg.cr * .35 : Wg.z - Wg.sweep - Wg.ct * .42;
+      c.mesh(hull, new THREE.SphereGeometry(.055, 8, 6),
+        side > 0 ? navGreen : navRed, tipX, tipY, tipZ);
+      c.mesh(hull, new THREE.SphereGeometry(.026, 7, 5), lensWhite,
+        tipX, tipY + .008, tipZ + .035);
+      c.mesh(hull, cylX(.012, .42, 6), STEEL,
+        side * (x0 + halfSpan * .90), Wg.y + .035, tipZ - .10);
+    });
+    // Slim aerial behind the cockpit and small fuselage service panels.
+    c.mesh(hull, new THREE.CylinderGeometry(.009, .014, .34, 6), STEEL,
+      0, topY + .18, cz - cl * .58);
+    [-1, 1].forEach((side) => {
+      c.mesh(hull, box(.12, .014, .28), DARK,
+        side * R0 * .52, R0 * hs * .78, cz - cl * .88);
+    });
+  }
   // markings and code
   const mk = L0 === 'falcons' ? 'castle' : L0.roundel;
   [-1, 1].forEach((s) => {
