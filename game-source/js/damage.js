@@ -20,7 +20,7 @@ function crewPressureProfile(ammo, T) {
       // penetration or explosive-pressure calculation.
       pressureRating: clamp(44 + Math.sqrt(Math.max(1, power)) * 6.2, 58, 110),
       maxPen: Math.max(1, Number(ammo?.pen) || 1),
-      probeLength: 8,
+      probeLength: 10,
       probeCount: 48,
       radius: Math.max(.95, Math.min(1.9, .85 + blastRadius * .13)),
       probeRange: Math.max(2.8, Math.min(4.2, 1.6 + blastRadius * .12)),
@@ -35,7 +35,7 @@ function crewPressureProfile(ammo, T) {
       maxArmor: 42,
       pressureRating: clamp(44 + Math.sqrt(power) * 6.2, 58, 110),
       maxPen: Math.max(1, Number(ammo?.pen) || 1),
-      probeLength: 8,
+      probeLength: 10,
       probeCount: 48,
       radius: 1.2,
       probeRange: 2.8,
@@ -174,48 +174,43 @@ function applyCrewOverpressure(unit, point, incoming, profile, R, entryObject = 
   })).filter((target) => target.distance < profile.radius);
   if (!crewTargets.length) return false;
 
-  // Probes are invisible Raycaster checks only. Every probe stops at its
-  // first internal collision; it never continues through another component.
+  // Invisible game probes have a strict 10 m limit. They test the first
+  // collision only: a module, unclassified surface, or non-penetrable plate
+  // blocks that direction instead of allowing the ray to search behind it.
   const blockerBoxes = unit.v.modules.map((module) => module.hb);
+  const probeTargets = [...unit.v.armor, ...blockerBoxes];
   const directions = pressureProbeDirections(
     incoming, profile.probeCount || 48, point, shooter
   );
-  const probeLength = profile.probeLength || 8;
+  const probeLength = Math.min(10, Math.max(.1, Number(profile.probeLength) || 10));
   const maxPen = Math.max(1, Number(profile.maxPen) || 1);
   let successfulReturns = 0;
   let weakestReturnedPlate = Infinity;
 
   for (const direction of directions) {
     const insideOrigin = point.clone().addScaledVector(direction, .035);
-    const farPoint = point.clone().addScaledVector(direction, probeLength);
-
-    // Reverse-cast to read outward-facing armour, then pick only the first
-    // armour surface reached from the original impact point.
-    RC.set(farPoint, direction.clone().negate());
-    RC.near = 0;
-    RC.far = probeLength;
-    const armourHits = RC.intersectObjects(unit.v.armor, false);
-    let exitHit = null;
-    let exitDistance = Infinity;
-    for (const hit of armourHits) {
-      if (!hit.object.userData.armor) continue;
-      const along = hit.point.clone().sub(point).dot(direction);
-      if (along > .08 && along < exitDistance && along <= probeLength) {
-        exitHit = hit;
-        exitDistance = along;
-      }
-    }
-    if (!exitHit) continue;
-    if (entryObject && exitHit.object === entryObject && exitDistance < .35) continue;
-
-    // Any internal module hit before the first armour surface cancels the probe.
     RC.set(insideOrigin, direction);
     RC.near = 0;
-    RC.far = Math.max(.02, exitDistance - .025);
-    const firstObjectHit = RC.intersectObjects(blockerBoxes, false)[0];
-    if (firstObjectHit && firstObjectHit.distance < exitDistance - .025) continue;
+    RC.far = Math.max(.01, probeLength - .035);
+    const collisions = RC.intersectObjects(probeTargets, false);
 
-    const plate = plateInfo(unit, exitHit, direction);
+    let firstHit = null;
+    for (const hit of collisions) {
+      const along = hit.point.clone().sub(point).dot(direction);
+      if (along <= .08 || along > probeLength) continue;
+      // The surface the shot just entered is the only surface exempted at
+      // the ray origin; every later collision blocks this direction.
+      if (entryObject && hit.object === entryObject && along < .35) continue;
+      firstHit = hit;
+      break;
+    }
+    if (!firstHit) continue;
+
+    const isArmour = unit.v.armor.includes(firstHit.object) &&
+      !!firstHit.object.userData.armor;
+    if (!isArmour) continue;
+
+    const plate = plateInfo(unit, firstHit, direction);
     if (plate.mm >= maxPen) continue;
     successfulReturns++;
     weakestReturnedPlate = Math.min(weakestReturnedPlate, plate.mm);
