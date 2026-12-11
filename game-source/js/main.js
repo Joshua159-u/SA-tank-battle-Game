@@ -762,7 +762,7 @@ function renderInfo() {
       ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div><div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration · Main weapon (LMB)</div>'
       : '<div class="w">' + G.name + ' (Ammo: ' + shells + ')</div>' +
         (V.sec ? '<div class="w">' + V.sec.name + ' (Ammo: ' + V.sec.c + ')</div>' : '') +
-        '<div style="color:#9fb0c0">' + G.ammo.map((a) => a.n + ' · ' + a.pen + (gameOnlyStats ? ' arcade rating' : ' mm')).join('<br>') + '</div>' +
+        '<div style="color:#9fb0c0">' + G.ammo.map((a) => a.n + ' · ' + a.pen + ' mm' + (gameOnlyStats ? ' (game value)' : '')).join('<br>') + '</div>' +
         (V.mg ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div>' +
           '<div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration</div>' : '')) +
     '</div>';
@@ -770,7 +770,11 @@ function renderInfo() {
     h += '<div class="grp">' + R('Max speed', V.vmax + ' km/h') + (V.plane ? R('Stall speed', V.vstall + ' km/h') : '') + R('Power unit', V.engine.name) + R('Fuel', V.fuel + ' L') + '</div>';
   } else {
     h += '<div class="grp">' + R('Turret rotation speed', V.trav + ' °/s') + R('Vertical guidance', G.dep[0] + ' / ' + G.dep[1] + '°') + R('Reloading rate', (G.mag ? G.reload + ' s (belt of ' + G.mag + ')' : G.reload + ' s')) + '</div>';
-    h += '<div class="grp">' + R(gameOnlyStats ? 'Hull protection rating' : 'Hull armor', gameOnlyStats ? V.armor.h.slice(0, 3).join(' / ') + ' points' : armorStr(V.armor.h)) + R(gameOnlyStats ? 'Turret protection rating' : 'Turret armor', gameOnlyStats ? V.armor.t.slice(0, 3).join(' / ') + ' points' : armorStr(V.armor.t)) + R(gameOnlyStats ? 'Game impact rating' : 'Armor penetration', best + (gameOnlyStats ? ' points' : ' mm')) + '</div>';
+    h += '<div class="grp">' +
+      R(gameOnlyStats ? 'Hull armor (game value)' : 'Hull armor', armorStr(V.armor.h) + (gameOnlyStats ? ' · game value' : '')) +
+      R(gameOnlyStats ? 'Turret armor (game value)' : 'Turret armor', armorStr(V.armor.t) + (gameOnlyStats ? ' · game value' : '')) +
+      R(gameOnlyStats ? 'Max penetration (game value)' : 'Max penetration', best + ' mm' + (gameOnlyStats ? ' · game value' : '')) +
+      '</div>';
   }
   if (V.origin) h += '<div class="grp">' + R('Origin', V.origin) + '</div>';
   h += '<div class="grp">' + R('Crew', V.crew.length + ' (' + V.crew.join(', ') + ')') + R('Mass', V.mass + ' t') + ((V.plane || V.heli) ? '' : R('Engine power', fmt(V.engine.hp) + ' hp' + (V.engine.rpm ? ' at ' + fmt(V.engine.rpm) + ' rpm' : ''))) + ((V.plane || V.heli) ? '' : R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h')) + R('Type', V.type + ' · ' + V.year) + '</div>';
