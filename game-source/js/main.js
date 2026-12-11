@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SPAWNS, ENEMY_SPAWNS, MAP_NAME, MAP_LIST, MAP_SPAN, AIR, runway, enemyRunway, mapPreview, mapPreviewAsync } from './terrain.js';
+import { SPAWNS, ENEMY_SPAWNS, MAP_NAME, MAP_LIST, MAP_SPAN, AIR, runway, enemyRunway, mapPreview, mapPreviewAsync, setTerrainQuality } from './terrain.js';
 import { Sound, engineOff, music } from './sound.js';
 import { VEH, NATIONS, CATS, PRESET_CATS, TREE, RANKS, CAMO, SHELL, MAX_SLOTS, isAir } from './data.js';
 import { S, brStr, modeName, setProfileStorageKey } from './state.js';
@@ -281,6 +281,7 @@ function updateDeployCamera(dt = 0) {
 function applyGraphicsQuality(level, persist = true) {
   const q = GRAPHICS[level] || GRAPHICS.high;
   graphicsQuality = GRAPHICS[level] ? level : 'high';
+  setTerrainQuality(graphicsQuality);
   RN.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
   RN.shadowMap.enabled = q.shadows;
   RN.shadowMap.type = q.shadowType;
@@ -845,7 +846,7 @@ function renderTree() {
   const nat = S.nat, cols = (TREE[nat] || {})[treeCat] || [];
   $('treeTabs').innerHTML = CATS.map((c) => '<button data-tc="' + c.id + '" class="' + (c.id === treeCat ? 'on' : '') + '">' + c.icon + ' ' + c.name + '</button>').join('');
   const treeNation = NATIONS.find((x) => x.id === nat);
-  $('treeInfo').innerHTML = nationFlagImage(treeNation, 'nation-flag tree-flag') + ' ' + treeNation.name + ' · each vehicle needs only the one directly above it';
+  $('treeInfo').innerHTML = nationFlagImage(treeNation, 'nation-flag tree-flag') + ' ' + treeNation.name + ' · one active vehicle in each tree (Army, Air and Helicopters)';
   const list = Object.keys(VEH).filter((n) => VEH[n].nat === nat && VEH[n].cat === treeCat);
   if (!cols.length || !list.length) { $('treeBody').innerHTML = '<div class="tempty">No ' + CATS.find((c) => c.id === treeCat).name.toLowerCase() + ' vessels or aircraft are available for this nation yet.<br><small>The preset for it is already set up and will hold them when they are added.</small></div>'; return; }
   const ranks = [1, 2, 3, 4, 5].filter((r) => r <= Math.max(4, ...list.map((n) => VEH[n].rank)));

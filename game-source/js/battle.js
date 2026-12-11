@@ -134,6 +134,15 @@ function syncHitcamReplica(rep, source) {
   if (rep.gp && source.gp) rep.gp.quaternion.copy(source.gp.quaternion);
   rep.root.updateMatrixWorld(true);
 }
+function disableRemoteVehicleShadows(unit) {
+  if (!unit || !unit.g || typeof unit.g.traverse !== 'function') return;
+  unit.g.traverse((object) => {
+    if (!object.isMesh) return;
+    object.castShadow = false;
+    object.receiveShadow = false;
+  });
+}
+
 export class Battle {
   constructor(renderer) {
     this.RN = renderer;
@@ -143,7 +152,6 @@ export class Battle {
     const sun = this.sun = new THREE.DirectionalLight(0xfff1dc, 2.4); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 }); sun.shadow.bias = -.0006;
     sc.add(sun, sun.target);
-    this.loadMap('bushveld');
     this.cam = new THREE.PerspectiveCamera(60, 1, .2, 5000);
     this.fx = new FX(sc);
     this.RC = new THREE.Raycaster();
@@ -168,6 +176,7 @@ export class Battle {
     this.networkOpponentVehicle = '';
     this.remotePlayer = null;
     this.networkStateTimer = 0;
+    this.networkModulesTimer = 0;
     this.networkSpawnId = 0;
     this.networkProjectileSequence = 0;
     this.networkProjectileSyncTimer = 0;
@@ -200,7 +209,15 @@ export class Battle {
   // Swap the battlefield. The map is chosen per match from the vehicle you deploy with (see mapFor).
   loadMap(id) {
     if (this.obs && this.mapId === id) return;
-    if (this.obs && this.obs.root) { this.scene.remove(this.obs.root); this.obs.root.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
+    if (this.obs && this.obs.root) {
+      this.scene.remove(this.obs.root);
+      const mapMaterials = new Set();
+      this.obs.root.traverse((m) => {
+        if (m.geometry) m.geometry.dispose();
+        if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((material) => mapMaterials.add(material));
+      });
+      mapMaterials.forEach((material) => material.dispose());
+    }
     setMap(id); this.mapId = MAP_ID;
     sky(this.scene, MAP_SKY[0], MAP_SKY[1]); this.scene.fog = new THREE.Fog(MAP_FOG, MAP_ID === 'drakensberg' ? 350 : 220, MAP_ID === 'drakensberg' ? 3200 : 2200);
     this.obs = buildWorld(this.scene);
@@ -230,6 +247,7 @@ export class Battle {
       ? Math.max(0, Math.floor(mp.opponentVehiclesRemaining)) : 0;
     this.playerTeam = this.networkMode && this.networkRole === 'guest' ? 1 : 0;
     this.networkStateTimer = 0;
+    this.networkModulesTimer = 0;
     this.networkSpawnId = this.networkMode ? (Number(this.networkSpawnId) || 0) + 1 : 0;
     this.networkProjectileSequence = 0;
     this.networkProjectileSyncTimer = 0;
@@ -333,6 +351,7 @@ export class Battle {
         gearDown: VEH[opponentName].plane ? false : undefined
       });
       this.remotePlayer.networkPlayer = true;
+      disableRemoteVehicleShadows(this.remotePlayer);
       this.remotePlayer.networkSpawnId = 0;
       this.remotePlayer.networkSpawnShield = 5;
       // Do not let AI target a made-up remote vehicle before that player deploys.
@@ -519,6 +538,7 @@ export class Battle {
     this.lastNetworkDamageSeq = 0;
     this.lastNetworkDamageSourceSpawnId = null;
     this.networkStateTimer = 0;
+    this.networkModulesTimer = 0;
     this.protT = 5;
     this.awaitingSpawn = false;
     this.deploySelectionOpen = false;
@@ -1969,8 +1989,13 @@ export class Battle {
     this.killStreak = streak;
     this.killCreditNotice = {
       playerName: String(this.localPlayerName || this.networkLocalName || 'Player').slice(0, 30),
-      ammoName: String(ammo && (ammo.n || ammo.t) || unit.lastDamageCredit?.ammo?.n || 'Unknown ammo').slice(0, 60),
-      targetName: String(unit.name || 'Enemy vehicle').slice(0, 60),
+      ammoName: (() => {
+        const raw = String(ammo && (ammo.n || ammo.t) || unit.lastDamageCredit?.ammo?.n || 'Unknown ammo')
+          .replace(/^\d+\s*[×x]\s*/i, '').trim();
+        const calibre = raw.match(/^\d+(?:\.\d+)?\s*mm\b/i);
+        return (calibre ? calibre[0].replace(/\s+/g, ' ') : (raw.match(/^[A-Z0-9][A-Z0-9./_-]*/i)?.[0] || raw.split(/\s+/)[0] || 'Unknown')).slice(0, 24);
+      })(),
+      targetName: String(unit.networkPlayer ? (unit.displayName || unit.name) : (unit.name || 'Enemy vehicle')).slice(0, 60),
       until: now + 7500
     };
     this.feed((crash ? '✈ ENEMY CRASHED: ' : '✖ ') + unit.name + ' (+' + sl + ' SL, +' + rp + ' RP)', '#fca5a5');
@@ -2252,6 +2277,7 @@ export class Battle {
       gearDown: VEH[name].plane ? false : undefined
     });
     unit.networkPlayer = true;
+    disableRemoteVehicleShadows(unit);
     unit.networkSpawnId = incomingSpawnId;
     unit.networkCamo = incomingCamo;
     unit.networkSpawnShield = 5;
@@ -2398,7 +2424,10 @@ export class Battle {
     if (!this.networkMode || !this.pl || this.over || this.awaitingSpawn) return;
     this.networkStateTimer -= dt;
     if (this.networkStateTimer > 0) return;
-    this.networkStateTimer = 0.11;
+    this.networkStateTimer = 0.14;
+    this.networkModulesTimer = (Number(this.networkModulesTimer) || 0) - dt;
+    const includeModules = this.networkModulesTimer <= 0;
+    if (includeModules) this.networkModulesTimer = .5;
     const p = this.pl;
     let quaternion = null;
     if (p.air && p.q) quaternion = { x: p.q.x, y: p.q.y, z: p.q.z, w: p.q.w };
@@ -2419,7 +2448,7 @@ export class Battle {
       spawnShield: Math.max(0, this.protT || 0),
       fire: clamp(Number(p.fire) || 0, 0, 60),
       airHealth: Number.isFinite(p.shp) ? p.shp : null, quaternion,
-      modules: p.v && Array.isArray(p.v.modules) ? p.v.modules.map((module) => {
+      ...(includeModules ? { modules: p.v && Array.isArray(p.v.modules) ? p.v.modules.map((module) => {
         const state = { id: module.id, hp: module.hp };
         if (module.kind === 'crew') {
           state.role = module.role;
@@ -2433,7 +2462,7 @@ export class Battle {
           state.vis = module.vis.position.toArray();
         }
         return state;
-      }) : []
+      }) : [] } : {})
     });
   }
   applyNetworkModuleState(unit, modules) {
@@ -3553,7 +3582,7 @@ export class Battle {
       else if (p.air && p.alive && (p.shp < p.shpMax * .7 || p.ammo.some((a) => a.c < a.max * .3) || (p.mg && p.mg.c < p.mg.max * .3))) st.push('<span>Land on the airfield (✈ on the map) to repair and rearm</span>');
       $('bammo').innerHTML = am;
       $('ammoWarning').style.display = p.alive && outOfAmmo ? 'block' : 'none';
-      if (p.air === 'plane' && p.alive && p.stalling) st.push('<span class="bad">⚠ CRITICAL SPEED: PUSH NOSE DOWN</span>');
+      $('criticalSpeedWarning').style.display = p.air === 'plane' && p.alive && p.stalling ? 'block' : 'none';
       $('bstate').innerHTML = st.join('');
       const banner = this.killStreak && performance.now() < this.killStreak.until ? this.killStreak : null;
       $('killBanner').style.display = banner ? 'block' : 'none';
@@ -3564,9 +3593,7 @@ export class Battle {
       const credit = this.killCreditNotice && performance.now() < this.killCreditNotice.until ? this.killCreditNotice : null;
       $('killCredit').style.display = credit ? 'block' : 'none';
       if (credit) {
-        $('killCreditPlayer').textContent = credit.playerName;
-        $('killCreditAmmo').textContent = 'Ammo: ' + credit.ammoName;
-        $('killCreditVictim').textContent = 'Destroyed: ' + credit.targetName;
+        $('killCreditLine').textContent = credit.playerName + '  ·  ' + credit.ammoName + '  ·  ' + credit.targetName;
       }
       $('bspd').innerHTML = '<b>' + Math.round(Math.abs(sp) * 3.6) + '</b> km/h' + (p.air ? ' · ALT ' + Math.round(p.y - hf(p.x, p.z)) + ' m' + (p.air === 'plane' ? ' · THR ' + Math.round(p.thr * 100) + '% · GEAR ' + (p.gearDown ? 'DOWN' : 'UP') : '') : p.spd < -.3 ? ' · R' : '') + ' · Crew ' + p.crewAlive().length + '/' + p.crewN;
       $('bcaps').innerHTML = this.caps.map((c) => {

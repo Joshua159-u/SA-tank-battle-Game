@@ -1,5 +1,14 @@
 import * as THREE from 'three';
 
+const TERRAIN_SEGMENT_SCALE = { low: .34, medium: .58, high: 1, ultra: 1.15 };
+const TERRAIN_CHUNK_COUNT = { low: 1, medium: 2, high: 3, ultra: 4 };
+let terrainSegmentScale = TERRAIN_SEGMENT_SCALE.high;
+let terrainChunkCount = TERRAIN_CHUNK_COUNT.high;
+export function setTerrainQuality(level) {
+  terrainSegmentScale = TERRAIN_SEGMENT_SCALE[level] || TERRAIN_SEGMENT_SCALE.high;
+  terrainChunkCount = TERRAIN_CHUNK_COUNT[level] || TERRAIN_CHUNK_COUNT.high;
+}
+
 // ─────────────────────────────────────────────────────────────
 //  Map: "Bushveld Farm". A dry riverbed winds north–south through the middle, a rocky koppie sits in the
 //  west and a long ridge in the north-east. A farmstead with a house, barn, windmill and stone kraal stands
@@ -120,21 +129,38 @@ function bushCol(x, z, h) {
 }
 
 function groundMesh(size, segs, drop, inner) {
-  const g = new THREE.PlaneGeometry(size, size, segs, segs);
-  g.rotateX(-Math.PI / 2);
-  const p = g.attributes.position, c = [];
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i), h = hf(x, z);
-    const inside = Math.max(Math.abs(x), Math.abs(z)) < 168;
-    p.setY(i, h - (!inner && inside ? drop : 0));
-    const [r, gg, b] = groundCol(x, z, h);
-    c.push(r, gg, b);
+  // Large outer ground is split into independent terrain tiles for camera-frustum culling.
+  const qualitySegments = Math.max(inner ? 72 : 180, Math.round(segs * terrainSegmentScale));
+  const chunks = !inner && size >= 1000 ? terrainChunkCount : 1;
+  const chunkSize = size / chunks;
+  const segmentsPerChunk = Math.max(36, Math.ceil(qualitySegments / chunks));
+  const group = chunks > 1 ? new THREE.Group() : null;
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  let singleMesh = null;
+  for (let row = 0; row < chunks; row++) {
+    for (let col = 0; col < chunks; col++) {
+      const centerX = -size / 2 + chunkSize * (col + .5);
+      const centerZ = -size / 2 + chunkSize * (row + .5);
+      const g = new THREE.PlaneGeometry(chunkSize, chunkSize, segmentsPerChunk, segmentsPerChunk);
+      g.rotateX(-Math.PI / 2);
+      const p = g.attributes.position, colors = [];
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i) + centerX, z = p.getZ(i) + centerZ, h = hf(x, z);
+        const inside = Math.max(Math.abs(x), Math.abs(z)) < 168;
+        p.setY(i, h - (!inner && inside ? drop : 0));
+        const [r, gg, b] = groundCol(x, z, h);
+        colors.push(r, gg, b);
+      }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, material);
+      mesh.position.set(centerX, 0, centerZ);
+      mesh.receiveShadow = true;
+      if (group) group.add(mesh);
+      else singleMesh = mesh;
+    }
   }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  m.receiveShadow = true;
-  return m;
+  return group || singleMesh;
 }
 
 // Seeded random so the map is the same every battle (needed for the full map view).

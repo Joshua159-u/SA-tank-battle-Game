@@ -608,12 +608,13 @@ export class Unit {
       this.thr = clamp(this.thr + (inp.thr || 0) * dt * .6, 0, 1);
       if (this.landed) return this.taxi(dt, inp, vmax, stall, gnd, ok);
       let sp = this.vel.length();
-      const aMax = vmax * .24, drag = aMax / (vmax * vmax);
+      const aMax = vmax * .24, drag = aMax / (vmax * vmax) * .82;
       const thrust = ok ? this.thr * aMax : 0;
-      sp += (thrust - drag * sp * sp - GRAV * fwd.y * .9) * dt;
-      sp = Math.max(stall * .15, sp);
-      const stallSeverity = sp < stall ? clamp((stall - sp) / Math.max(.01, stall), 0, 1) : 0;
-      this.stalling = this.alive && !this.landed && sp < stall * 1.08;
+      sp += (thrust - drag * sp * sp - GRAV * fwd.y * .82) * dt;
+      sp = clamp(sp, stall * .15, vmax);
+      const stallMargin = stall * 1.08;
+      const stallSeverity = clamp((stallMargin - sp) / Math.max(.01, stallMargin - stall), 0, 1);
+      this.stalling = this.alive && !this.landed && sp < stallMargin;
       // mouse-aim instructor: bank and pull toward the aim direction
       const inv = this.q.clone().invert(), t = inp.aimDir ? inp.aimDir.clone().applyQuaternion(inv) : new THREE.Vector3(0, 0, 1);
       const off = Math.acos(clamp(t.z, -1, 1));
@@ -631,15 +632,15 @@ export class Unit {
         pitch = -clamp(Math.atan2(t.y, t.z) * 2.2, -1, 1) * Math.min(1, sp / (stall * 1.4));
         yaw = clamp(Math.atan2(t.x, t.z) * 1.2, -.35, .35) + (inp.yaw || 0) * .4;
       } else { roll = 1.6; pitch = .4; }
-      if (stallSeverity > 0) {
-        // Loss of lift drops the nose and steepens descent until airspeed returns.
-        pitch = Math.max(pitch, .72 + stallSeverity * .62);
+      if (this.stalling) {
+        // The warning is an automatic instructor: it actively lowers the nose, even in the early warning band.
+        pitch = Math.max(pitch, .45 + stallSeverity * .72);
       }
       const dq = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * dt, yaw * dt, roll * dt, 'XYZ'));
       this.q.multiply(dq).normalize();
       const nf = new THREE.Vector3(0, 0, 1).applyQuaternion(this.q);
       this.vel.lerp(nf.multiplyScalar(sp), Math.min(1, dt * 3));
-      if (stallSeverity > 0) this.vel.y -= GRAV * dt * (1.8 + stallSeverity * 2.2);
+      if (this.stalling) this.vel.y -= GRAV * dt * (1.05 + stallSeverity * 1.45);
       // Stay in the play area: gently steer back
       if (Math.abs(this.x) > AIR * .9 || Math.abs(this.z) > AIR * .9) { this.outT = (this.outT || 0) + dt; } else this.outT = 0;
       // The simulation position is now the CG; terrain/runway contact is measured
@@ -1122,8 +1123,8 @@ export class Unit {
     // The main gun and every coaxial/secondary gun share the same crew-control
     // station: no ground vehicle can fire while its gunner is knocked out.
     if (this.air !== 'plane' && !this.canFire()) return null;
-    const aircraftBattery = this.air === 'plane' && this.mg.mount === 'paired';
-    const countMatch = aircraftBattery ? this.mg.name.match(/(\\d+)\\s*[×x]/i) : null;
+    const aircraftBattery = this.air === 'plane';
+    const countMatch = aircraftBattery ? this.mg.name.match(/(\d+)\s*[×x]/i) : null;
     const barrels = countMatch ? Math.max(1, Number(countMatch[1]) || 1) : 1;
     const count = Math.min(barrels, this.mg.c);
     this.mg.c -= count;
