@@ -1011,7 +1011,7 @@ const ZA_GROUND_CONCEPTS = [
   },
   {
     name: 'Kalahari MBT Mk.IV', template: 'Olifant Mk2',
-    col: 2, rank: 4, parent: 'Olifant Mk1B', br: 9.6, type: 'Fictional main battle tank concept',
+    col: 2, rank: 4, parent: 'Olifant Mk1A', br: 9.6, type: 'Fictional main battle tank concept',
     rp: 104000, sl: 275000, mass: 57, fuel: 1180, power: 980, vmax: 60, vrev: 15, trav: 26, impact: 285,
     armor: { h: [142, 68, 42, 32, 36], t: [260, 115, 82, 48] },
     desc: 'Fictional South African main-battle-tank concept with a compact angular turret and revised tracked hull. Arcade-only ratings.',
@@ -1303,6 +1303,23 @@ for (const line of ZA_HELI_LINES) {
   }
 }
 VEH['Oryx'].parent = 'Moholoholo Mk.II';
+
+
+// Guard the newly expanded South African research trees against accidental
+// under-filled ranks or broken direct-parent links during future edits.
+for (const category of ['army', 'air', 'heli']) {
+  for (let rank = 1; rank <= 5; rank++) {
+    const count = Object.values(VEH).filter((vehicle) =>
+      vehicle.nat === 'ZA' && vehicle.cat === category && vehicle.rank === rank
+    ).length;
+    if (count < 5) throw new Error('South African ' + category + ' Rank ' + rank + ' has fewer than five vehicles.');
+  }
+}
+for (const [name, vehicle] of Object.entries(VEH)) {
+  if (vehicle.nat === 'ZA' && vehicle.parent && !VEH[vehicle.parent]) {
+    throw new Error('South African vehicle ' + name + ' has a missing research parent: ' + vehicle.parent);
+  }
+}
 
 export const ALL = Object.keys(VEH);
 for (const n of ALL) VEH[n].n = n;
