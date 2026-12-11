@@ -1817,17 +1817,19 @@ export function setView(v, mode) {
       }
       if (m.userData.edges) m.userData.edges.visible = true;
     } else if (mode === 'pen') {
-      // Penetration analysis: dark hull silhouette with a red outline.
+      // Pen X-ray keeps the dark hull in battle without the old red outlines.
+      // The Hangar may keep its analysis outline as a separate inspection aid.
       m.material = penGhostMat;
       m.visible = true;
       m.castShadow = false;
-      if (!m.userData.edges && m.geometry && m.geometry.attributes.position.count < 4000) {
+      const showPenOutline = v.xrayStyle === 'hangar';
+      if (showPenOutline && !m.userData.edges && m.geometry && m.geometry.attributes.position.count < 4000) {
         const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), penEdgeMat);
         e.raycast = () => {}; m.add(e); m.userData.edges = e;
       }
       if (m.userData.edges) {
-        m.userData.edges.material = penEdgeMat;
-        m.userData.edges.visible = true;
+        if (showPenOutline) m.userData.edges.material = penEdgeMat;
+        m.userData.edges.visible = showPenOutline;
       }
     } else if (mode === 'armor') {
       // Keep the vehicle's original paint/material visible; show an expanded,
@@ -2005,11 +2007,14 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
 
     // Hangar Pen X-ray shows a red outline only on destroyed parts;
     // ordinary Hangar X-ray keeps its earlier neutral outlines.
+    // Battlefield X-ray uses fill colours to show damage, not red component
+    // outlines. Keep the older outline markers only in the Hangar inspection.
     const outlineVisible = hangarStyle && !pen
       ? destroyed && !switchedOutKO
-      : destroyed && !flashing && !switchedOutKO;
-    const replacementOutline = reassignedCrew;
-    const crewKoOutline = md.kind === 'crew' && !switchedOutKO && (destroyed || replacementOutline);
+      : hangarStyle && destroyed && !flashing && !switchedOutKO;
+    const replacementOutline = hangarStyle && reassignedCrew;
+    const crewKoOutline = hangarStyle && md.kind === 'crew' &&
+      !switchedOutKO && (destroyed || replacementOutline);
     setModuleOutline(md, xray && (outlineVisible || replacementOutline), false, destroyed, crewKoOutline);
 
     const switching = md.kind === 'crew' && destroyed && !md.replacedBy && switchingRoles.has(md.role);
