@@ -2119,7 +2119,7 @@ export class Battle {
           (blastDamage || !small || (hitcamR && (hitcamR.hits.size > 0 || hitcamR.killed)))) {
         const result = hitcamR || R;
         const label = result.overpressure
-          ? 'OVERPRESSURE · ' + (result.overpressureChance || 95) + '% · CREW · ' + (result.kind === 'pen' ? 'PENETRATION' : 'NO PENETRATION')
+          ? 'OVERPRESSURE · CREW · ' + (result.kind === 'pen' ? 'PENETRATION' : 'NO PENETRATION')
           : blastDamage
             ? 'Blast damage · ' + result.hits.size + ' parts'
             : small ? 'Burst on ' + (result.zone || 'target') : txt + (ev ? ': ' + ev : '');
@@ -2148,7 +2148,7 @@ export class Battle {
     pendingMap.delete(chosenUnit);
     const R = { ...chosen.latest, hits: new Set(chosen.hits), events: [...new Set(chosen.events)] };
     const label = R.overpressure
-      ? 'OVERPRESSURE · ' + (R.overpressureChance || 95) + '% · CREW · ' + (R.kind === 'pen' ? 'PENETRATION' : 'NO PENETRATION')
+      ? 'OVERPRESSURE · CREW · ' + (R.kind === 'pen' ? 'PENETRATION' : 'NO PENETRATION')
       : 'Burst on ' + (R.zone || 'target');
     this.showHitcam(chosenUnit, R, label, false, true);
     this.hcLast = now;
