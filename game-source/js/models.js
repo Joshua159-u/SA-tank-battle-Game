@@ -2138,11 +2138,16 @@ function plane(c) {
   // fuselage profile, tail (t=0) → nose (t=1)
   const tR = M.tailR, prop = M.nose === 'prop' || M.nose === 'radial', nl = M.noseL;
   const nosePt = { prop: R0 * .72, radial: R0 * .95, solid: .04, intake: R0 * .82, cone: R0 * .62 }[M.nose];
-  const P = [[0, tR * (prop ? .35 : 1)], [.04, tR * (prop ? .6 : 1.05)], [.15, R0 * .5], [.32, R0 * .74], [.5, R0 * .94], [.62, R0], [.74, R0 * .99]];
-  if (M.nose === 'solid') P.push([1 - nl * .75, R0 * .9], [1 - nl * .45, R0 * .62], [1 - nl * .15, R0 * .3], [1, nosePt]);
-  else if (M.nose === 'cone') P.push([1 - nl * .8, R0 * .92], [1 - nl * .4, R0 * .8], [1, nosePt]);
-  else if (M.nose === 'intake') P.push([1 - nl * .7, R0 * .96], [1 - nl * .3, R0 * .9], [1, nosePt]);
-  else P.push([1 - nl * .6, R0 * .96], [1 - nl * .2, R0 * .86], [1, nosePt]);
+  let P;
+  if (Array.isArray(M.bodyProfile) && M.bodyProfile.length >= 7) {
+    P = M.bodyProfile.map(([t, radiusRatio]) => [t, R0 * radiusRatio]);
+  } else {
+    P = [[0, tR * (prop ? .35 : 1)], [.04, tR * (prop ? .6 : 1.05)], [.15, R0 * .5], [.32, R0 * .74], [.5, R0 * .94], [.62, R0], [.74, R0 * .99]];
+    if (M.nose === 'solid') P.push([1 - nl * .75, R0 * .9], [1 - nl * .45, R0 * .62], [1 - nl * .15, R0 * .3], [1, nosePt]);
+    else if (M.nose === 'cone') P.push([1 - nl * .8, R0 * .92], [1 - nl * .4, R0 * .8], [1, nosePt]);
+    else if (M.nose === 'intake') P.push([1 - nl * .7, R0 * .96], [1 - nl * .3, R0 * .9], [1, nosePt]);
+    else P.push([1 - nl * .6, R0 * .96], [1 - nl * .2, R0 * .86], [1, nosePt]);
+  }
   const lp = P.map(([t, rr]) => new THREE.Vector2(rr, -Lh + t * M.len));
   if (prop) lp.unshift(new THREE.Vector2(0, -Lh - .02));
   const fus = new THREE.LatheGeometry(lp, 22); fus.rotateX(Math.PI / 2); fus.scale(1, hs, 1);
