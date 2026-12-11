@@ -208,6 +208,14 @@ function buildModuleVis(g, kind, [w, h, d], mat, vehicleName) {
 // nf/nr = setback at the track-guard line, g/rs = glacis and rear setback at the roof, ss = side slope inset,
 // wide = upper hull spans the tracks (else narrow hull with fender shelves), mid = [height fraction, front setback, side inset].
 const THULL = {
+  // Original SA Tank Battle visual profiles; deliberately broad fictional silhouettes.
+  zaScout: { lt: .55, lf: .28, lr: .24, nf: .025, nr: .05, g: .70, ss: .045, rs: .22, wide: 0 },
+  zaLight: { lt: .48, lf: .42, lr: .30, nf: .035, nr: .06, g: .88, ss: .14, rs: .28, wide: 1 },
+  zaMedium: { lt: .46, lf: .54, lr: .34, nf: .04, nr: .07, g: 1.08, ss: .12, rs: .30, wide: 1, mid: [.42, .56, .035] },
+  zaMBT: { lt: .48, lf: .58, lr: .34, nf: .04, nr: .07, g: 1.18, ss: .10, rs: .29, wide: 1, mid: [.46, .62, .035] },
+  zaHeavy: { lt: .50, lf: .62, lr: .40, nf: .035, nr: .075, g: 1.12, ss: .08, rs: .34, wide: 1, mid: [.48, .60, .025] },
+  zaModern: { lt: .48, lf: .55, lr: .36, nf: .035, nr: .06, g: 1.32, ss: .11, rs: .28, wide: 1, mid: [.52, .78, .04] },
+
   centurion: { lt: .5, lf: .7, lr: .35, nf: .06, nr: .1, g: 0.95, ss: .05, rs: .3, wide: 1, mid: [.42, .5, .02] },
   olifantB: { lt: .5, lf: .7, lr: .35, nf: .06, nr: .1, g: 1.0, ss: .05, rs: .3, wide: 1, mid: [.42, .55, .02] },
   olifant2: { lt: .5, lf: .7, lr: .35, nf: .06, nr: .1, g: 1.0, ss: .05, rs: .3, wide: 1, mid: [.42, .55, .02] },
@@ -294,6 +302,28 @@ const WHULL = {
 // Turret recipes: rows [yFrac, halfWidthFrac, frontFrac, rearFrac, frontCornerX, frontCornerZ, rearCornerX, rearCornerZ]
 // (front/rear fractions of l/2, corner fractions of the half width and of l/2). n = points per corner.
 const TUR = {
+  // Original, non-functional turret silhouettes for fictional SA Tank Battle designs.
+  zaCompactRound: { n: 6, rows: [[0, .92, .70, .88, .72, .50, .62, .42], [.28, 1, .76, .92, .78, .54, .68, .46], [.72, .94, .68, .86, .78, .52, .66, .44], [1, .72, .46, .66, .70, .40, .55, .34]], gz: .64 },
+  zaCompactRound2: { n: 6, rows: [[0, .94, .72, .90, .68, .48, .60, .42], [.34, 1, .78, .94, .74, .54, .65, .46], [.76, .90, .66, .86, .72, .48, .62, .42], [1, .68, .42, .62, .65, .36, .52, .32]], gz: .62 },
+  zaCompactAngular: { n: 4, rows: [[0, .92, .72, .88, .54, .34, .30, .25], [.38, 1, .76, .94, .58, .38, .32, .26], [.82, .88, .62, .86, .50, .32, .28, .22], [1, .72, .42, .66, .42, .26, .24, .18]], gz: .61 },
+  zaLowCast: { n: 5, rows: [[0, .94, .72, .92, .78, .52, .64, .44], [.30, 1, .76, .96, .82, .56, .68, .48], [.75, .88, .62, .86, .74, .48, .62, .42], [1, .62, .36, .60, .55, .32, .48, .30]], gz: .65 },
+  zaMediumRound: { n: 6, rows: [[0, .94, .74, .94, .72, .52, .62, .44], [.18, 1, .78, .98, .76, .56, .66, .48], [.78, .96, .72, .92, .74, .52, .64, .44], [1, .76, .48, .72, .66, .40, .56, .36]], gz: .68 },
+  zaMediumRound2: { n: 6, rows: [[0, .94, .70, .92, .68, .48, .65, .45], [.24, 1, .76, .96, .74, .52, .69, .48], [.82, .90, .62, .88, .70, .46, .64, .42], [1, .68, .40, .64, .60, .34, .52, .32]], gz: .66 },
+  zaSlopedRound: { n: 5, rows: [[0, .96, .76, .96, .64, .46, .58, .40], [.35, 1, .78, .98, .68, .48, .62, .42], [.78, .92, .66, .90, .70, .48, .64, .42], [1, .68, .38, .64, .56, .30, .48, .28]], gz: .65 },
+  zaLongRound: { n: 6, rows: [[0, .94, .78, 1, .68, .48, .68, .48], [.20, 1, .82, 1, .74, .54, .72, .52], [.84, .96, .78, .98, .72, .50, .70, .50], [1, .72, .48, .72, .62, .38, .58, .38]], gz: .70 },
+  zaHeavyRound: { n: 6, rows: [[0, .96, .76, .98, .72, .50, .66, .46], [.24, 1, .80, 1, .78, .54, .72, .50], [.78, .98, .72, .94, .76, .50, .70, .46], [1, .76, .44, .70, .65, .36, .60, .34]], gz: .67 },
+  zaHeavyRound2: { n: 6, rows: [[0, .96, .74, .98, .68, .48, .62, .44], [.30, 1, .78, 1, .74, .52, .68, .48], [.82, .92, .66, .90, .72, .46, .66, .42], [1, .70, .40, .66, .58, .32, .52, .30]], gz: .66 },
+  zaLowAngular: { n: 4, rows: [[0, .96, .72, .96, .46, .32, .24, .18], [.28, 1, .76, .98, .50, .34, .28, .20], [.76, .88, .62, .88, .46, .30, .24, .18], [1, .68, .38, .62, .36, .22, .20, .14]], gz: .63 },
+  zaCastRound: { n: 6, rows: [[0, .96, .76, .98, .80, .56, .70, .50], [.30, 1, .82, 1, .84, .60, .74, .54], [.80, .92, .68, .92, .78, .52, .70, .48], [1, .64, .42, .62, .58, .34, .50, .30]], gz: .68 },
+  zaLowDome: { n: 6, rows: [[0, .96, .78, .98, .92, .62, .82, .56], [.32, 1, .82, 1, .94, .64, .84, .58], [.82, .88, .66, .90, .82, .54, .76, .48], [1, .56, .34, .54, .48, .26, .44, .24]], gz: .70 },
+  zaAngledMedium: { n: 4, rows: [[0, .94, .72, .94, .56, .36, .28, .20], [.30, 1, .76, .98, .60, .40, .32, .22], [.82, .88, .62, .88, .50, .32, .26, .18], [1, .62, .34, .58, .40, .24, .22, .14]], gz: .63 },
+  zaHeavyFaceted: { n: 3, rows: [[0, .98, .76, .98, .42, .28, .22, .14], [.36, 1, .80, 1, .44, .30, .24, .16], [.82, .94, .70, .92, .42, .26, .22, .14], [1, .70, .42, .66, .30, .18, .16, .10]], gz: .66 },
+  zaModernAngled: { n: 3, rows: [[0, .98, .78, 1, .40, .28, .22, .14], [.28, 1, .82, 1, .42, .30, .24, .16], [.76, .92, .68, .94, .40, .26, .22, .14], [1, .68, .38, .64, .28, .16, .15, .10]], gz: .64 },
+  zaModernLow: { n: 3, rows: [[0, .98, .72, .98, .38, .26, .20, .12], [.34, 1, .78, 1, .40, .28, .22, .14], [.80, .92, .64, .92, .38, .24, .20, .12], [1, .64, .34, .60, .26, .15, .14, .09]], gz: .61 },
+  zaHeavyWide: { n: 3, rows: [[0, .98, .78, 1, .36, .24, .18, .10], [.36, 1, .82, 1, .38, .26, .20, .12], [.80, .96, .74, .98, .36, .24, .18, .10], [1, .74, .42, .70, .28, .16, .12, .08]], gz: .67 },
+  zaHeavyFacetedWide: { n: 3, rows: [[0, .98, .76, .98, .34, .22, .16, .09], [.34, 1, .80, 1, .36, .24, .18, .10], [.84, .94, .68, .92, .34, .22, .16, .09], [1, .68, .38, .64, .25, .14, .12, .07]], gz: .65 },
+  zaModernRound: { n: 6, rows: [[0, .96, .76, .98, .72, .50, .64, .45], [.28, 1, .80, 1, .76, .54, .68, .48], [.82, .94, .68, .92, .74, .50, .66, .46], [1, .70, .40, .66, .58, .32, .52, .30]], gz: .67 },
+
   centurion: { n: 4, rows: [[0, .95, .78, 1, .8, .5, .35, .25], [.45, 1, .78, 1, .8, .5, .35, .25], [.85, .94, .55, .98, .75, .4, .32, .22], [1, .84, .38, .95, .65, .3, .3, .2]], gz: .66 },
   olifantB: { n: 2, rows: [[0, .92, .7, 1, .55, .45, .14, .1], [.5, 1, .74, 1, .6, .5, .14, .1], [1, .87, .5, .97, .5, .32, .12, .1]], gz: .62 },
   olifant2: { n: 2, rows: [[0, .92, .7, 1, .55, .45, .14, .1], [.5, 1, .74, 1, .6, .5, .14, .1], [1, .87, .5, .97, .5, .32, .12, .1]], gz: .62 },
@@ -794,6 +824,21 @@ function trackGear(c, hull, M, W, tw, topMax) {
       c.mesh(wg, cylX(wr * .86, tw * .88, 18), c.acc);
       if (twin) c.mesh(wg, cylX(wr * .9, .06, 16), DARK);
       c.mesh(wg, cylX(wr * .25, tw * .96, 10), STEEL);
+      // Extra wheel-face finish for fictional ZA tracked tanks; decorative only.
+      if (c.spec.gameOnlyStats === true && c.spec.nat === 'ZA' && c.spec.cat === 'army' && /tank/i.test(c.spec.type || '')) {
+        const faceX = sd * (tw * .445);
+        c.mesh(wg, new THREE.TorusGeometry(wr * .43, .014, 5, 18),
+          STEEL, faceX, 0, 0, 0, Math.PI / 2);
+        c.mesh(wg, new THREE.TorusGeometry(wr * .25, .010, 5, 14),
+          DARK, faceX + sd * .004, 0, 0, 0, Math.PI / 2);
+        for (let bolt = 0; bolt < 8; bolt++) {
+          const angle = bolt * Math.PI / 4;
+          c.mesh(wg, new THREE.SphereGeometry(.018, 6, 5), STEEL,
+            faceX + sd * .012,
+            Math.cos(angle) * wr * .34,
+            Math.sin(angle) * wr * .34);
+        }
+      }
       if (sus === 'torsion' || sus === 'pt') for (let j = 0; j < (sus === 'pt' ? 8 : 6); j++) c.mesh(wg, box(tw * .9, wr * .6, .05), c.acc, 0, Math.cos(j * Math.PI / (sus === 'pt' ? 4 : 3)) * wr * .5, Math.sin(j * Math.PI / (sus === 'pt' ? 4 : 3)) * wr * .5, j * Math.PI / (sus === 'pt' ? 4 : 3));
       if (sus === 'christie') for (let j = 0; j < 8; j++) c.mesh(wg, box(tw * .9, .06, .06), DARK, 0, Math.cos(j * .785) * wr * .55, Math.sin(j * .785) * wr * .55);
       c.wheels.push({ g: wg, r: wr, side: sd, spin: wg, fixed: 1 });
@@ -1074,6 +1119,10 @@ function hullDeco(c, hull, st, topY, lowerTop, mm) {
           add(box(.065, panelHeight, panelLength), c.acc, x, y, z);
           add(box(.018, .025, panelLength * .86), DARK, side * (W / 2 + .092),
             y + panelHeight * .40, z);
+          [-1, 1].forEach((end) => {
+            add(new THREE.SphereGeometry(.021, 6, 5), STEEL,
+              side * (W / 2 + .105), y + panelHeight * .28, z + end * panelLength * .34);
+          });
           [-1, 1].forEach((end) => {
             add(box(.02, .045, .035), STEEL,
               side * (W / 2 + .095), y - panelHeight * .34, z + end * panelLength * .36);
@@ -1483,6 +1532,22 @@ function turretDeco(c, tu, st, w, l, h, mm) {
         add(box(.035, .035, .14), DARK,
           side * (w * .43), h * .24, l * (.12 - i * .28));
       }
+    });
+
+    // Fine surface detail for a finished model shell: seams, small fasteners,
+    // hinge tabs and inspection covers. All parts are visual-only.
+    [-1, 1].forEach((side) => {
+      const outerX = side * (w * .50 + .058);
+      for (let i = 0; i < 4; i++) {
+        const z = -l * .28 + i * l * .14;
+        add(new THREE.SphereGeometry(.018, 6, 5), STEEL, outerX, h * .37, z);
+      }
+      add(box(.018, .022, l * .18), DARK, outerX + side * .006, h * .18, l * .16);
+      add(box(.028, .055, .08), STEEL, outerX, h * .25, -l * .33);
+    });
+    add(box(w * .23, .028, l * .14), DARK, -w * .28, h + .025, -l * .28);
+    [-1, 1].forEach((side) => {
+      add(box(.08, .025, .045), STEEL, side * w * .31, h + .03, -l * .28);
     });
 
     // A segmented rear storage frame on later-rank designs.
