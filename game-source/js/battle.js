@@ -638,7 +638,7 @@ export class Battle {
     $('kctxt').textContent = k ? 'You have been killed by ' + k.name : 'You have been destroyed';
     $('kcam').style.display = 'block'; $('bmsg').textContent = ''; $('hitcam').style.display = 'none';
     const v = p.v, R = this.killR;
-    setView(v, 'xray'); paintDamage(v, R ? R.hits : new Set(), performance.now(), p.time);
+    setView(v, R && R.overpressure ? 'pen' : 'xray'); paintDamage(v, R ? R.hits : new Set(), performance.now(), p.time);
     for (const m of v.ext) { m.material = KC_GHOST; if (m.userData.edges) m.userData.edges.material = KC_EDGE; }
     this.kc.lines = new THREE.Group(); v.root.add(this.kc.lines); this.kc.R = R;
     // camera: above and behind the shell's line of flight, looking down on the hit
@@ -2186,7 +2186,7 @@ export class Battle {
     syncHitcamReplica(rep, u.v);
     H.hits = new Set(R.hits);
     rep.crewSwitchingRoles = new Set(u.getCrewSwitchingRoles());
-    setView(rep, 'xray'); paintDamage(rep, H.hits, performance.now(), u.time, H.armorHits);
+    setView(rep, R.overpressure ? 'pen' : 'xray'); paintDamage(rep, H.hits, performance.now(), u.time, H.armorHits);
     rep.lines = new THREE.Group(); rep.root.add(rep.lines);
     H.scene.add(rep.root); H.rep = rep; H.u = u; H.list = [{ R, t0: 0 }]; H.t = 0; H.end = 4.5;
     const e = R.entry || new THREE.Vector3(0, 1, 0), dL = R.dirL || new THREE.Vector3(0, 0, -1);
