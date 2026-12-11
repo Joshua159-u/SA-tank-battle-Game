@@ -626,16 +626,19 @@ export class Unit {
       const effectiveStall = stall * Math.sqrt(loadFactor);
       const stallMargin = effectiveStall * 1.08;
       const stallSeverity = clamp((stallMargin - sp) / Math.max(.01, stallMargin - effectiveStall), 0, 1);
-      this.stalling = this.alive && !this.landed && sp < stallMargin;
+      // Hysteresis keeps the stall instructor from flickering at its threshold.
+      this.stalling = this.alive && !this.landed &&
+        (this.stalling ? sp < stallMargin * 1.12 : sp < stallMargin);
+      if (!this.stalling) this.stallRecoveryPitch = null;
       // mouse-aim instructor: bank and pull toward the aim direction
       const inv = this.q.clone().invert(), t = inp.aimDir ? inp.aimDir.clone().applyQuaternion(inv) : new THREE.Vector3(0, 0, 1);
       const off = Math.acos(clamp(t.z, -1, 1));
       let roll = 0, pitch = 0, yaw = 0;
+      const manualRoll = clamp(Number(inp.roll) || 0, -1, 1);
       if (this.alive) {
         const want = off > .04 ? Math.atan2(-t.x, Math.max(.05, t.y)) * Math.min(1, off / .25) : 0;
         const lUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q), lRight = new THREE.Vector3(-1, 0, 0).applyQuaternion(this.q);
         const curBank = Math.atan2(-lRight.y, lUp.y);
-        const manualRoll = clamp(Number(inp.roll) || 0, -1, 1);
         // Manual A/D input takes full control of the roll axis, so the mouse-flight
         // instructor cannot level the wings halfway through a deliberate roll.
         roll = Math.abs(manualRoll) > .01
@@ -645,18 +648,24 @@ export class Unit {
         yaw = clamp(Math.atan2(t.x, t.z) * 1.2, -.35, .35) + (inp.yaw || 0) * .4;
       } else { roll = 1.6; pitch = .4; }
       if (this.stalling) {
-        // Positive local pitch rotates the nose down. Add a bounded recovery input,
-        // rather than overriding the pilot's controls. The assist eases out before
-        // the aircraft reaches 180 degrees nose-down, but the pilot can still pull up.
-        const currentPitch = new THREE.Euler().setFromQuaternion(this.q, 'XYZ').x;
+        // Keep stall recovery gentle and capped. Track the net pitch change so
+        // pulling up can cancel the assist, and the automatic push cannot keep
+        // rotating the aircraft past 180 degrees nose-down.
+        const currentPitch = Math.atan2(-flightForward.y, flightUp.y);
+        if (!Number.isFinite(this.stallRecoveryPitch)) {
+          this.stallRecoveryPitch = Math.max(0, currentPitch);
+        }
         const recoveryLimit = Math.PI - .025;
-        const noseDownAngle = Math.abs(currentPitch) >= recoveryLimit ? recoveryLimit : Math.max(0, currentPitch);
-        const remainingRecovery = Math.max(0, recoveryLimit - noseDownAngle);
+        const progress = clamp(this.stallRecoveryPitch, -Math.PI, recoveryLimit);
+        const remainingRecovery = Math.max(0, recoveryLimit - Math.max(0, progress));
         const recoveryRate = Math.min(
-          .72 + stallSeverity * .48,
+          .22 + stallSeverity * .12,
           remainingRecovery / Math.max(dt, .001)
         );
         pitch += recoveryRate;
+        // Avoid automatic bank build-up while stalled. A/D still has full control.
+        if (Math.abs(manualRoll) <= .01) roll = clamp(roll, -.5, .5);
+        this.stallRecoveryPitch = clamp(progress + pitch * dt, -Math.PI, recoveryLimit);
       }
       const dq = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * dt, yaw * dt, roll * dt, 'XYZ'));
       this.q.multiply(dq).normalize();
@@ -668,7 +677,8 @@ export class Unit {
       // so straightening or gently turning does not create artificial speed loss.
       this.vel.lerp(nf.multiplyScalar(sp), Math.min(1, dt * 3));
       if (!this.stalling && this.vel.lengthSq() > 1e-6) this.vel.setLength(sp);
-      if (this.stalling) this.vel.y -= GRAV * dt * (1.05 + stallSeverity * 1.45);
+      // Do not inject extra downward velocity during a stall. Gravity and the
+      // aircraft attitude already determine the descent, leaving recovery possible.
       // Stay in the play area: gently steer back
       if (Math.abs(this.x) > AIR * .9 || Math.abs(this.z) > AIR * .9) { this.outT = (this.outT || 0) + dt; } else this.outT = 0;
       // The simulation position is now the CG; terrain/runway contact is measured
