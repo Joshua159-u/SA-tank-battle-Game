@@ -901,15 +901,418 @@ export const VEH = {
   }),
 };
 
+
+// ─────────────────────────────────────────────────────────────
+// SOUTH AFRICA · FICTIONAL RANK I–V EXPANSION
+// All new designs below are original game-only concepts. Their
+// performance values are arcade balance values, not real specifications.
+// Models reuse the existing procedural builders and visual recipes.
+// ─────────────────────────────────────────────────────────────
+const makeZAArcadeVehicle = (name, template, spec) => {
+  if (VEH[name]) throw new Error('Duplicate vehicle key: ' + name);
+  const base = VEH[template];
+  if (!base) throw new Error('Missing template vehicle: ' + template);
+  const model = { ...base.m, ...(spec.m || {}) };
+  for (const key of ['tur', 'gun', 'wing', 'prop', 'rotor', 'tail', 'wings']) {
+    if (base.m[key] && spec.m && spec.m[key] &&
+        typeof base.m[key] === 'object' && typeof spec.m[key] === 'object' &&
+        !Array.isArray(base.m[key]) && !Array.isArray(spec.m[key])) {
+      model[key] = { ...base.m[key], ...spec.m[key] };
+    }
+  }
+  const isAirUnit = spec.cat === 'air' || spec.cat === 'heli';
+  const gameGun = {
+    name: 'Arcade primary system',
+    reload: spec.cat === 'air' ? 0 : (spec.reload || 3.8),
+    rof: spec.cat === 'air' ? (spec.rof || 14) : undefined,
+    dep: spec.cat === 'air' ? [-90, 90] : (spec.cat === 'heli' ? [-45, 30] : [-8, 24]),
+    ammo: [{
+      t: spec.cat === 'air' || spec.cat === 'heli' ? 'AC_AP' : 'AP',
+      n: 'Fictional arcade impact unit',
+      pen: spec.impact || 100,
+      c: spec.cat === 'air' ? 150 : spec.cat === 'heli' ? 100 : 36
+    }]
+  };
+  VEH[name] = G({
+    ...base,
+    nat: 'ZA',
+    cat: spec.cat,
+    col: spec.col,
+    rank: spec.rank,
+    parent: spec.parent || null,
+    br: spec.br,
+    type: spec.type,
+    year: 'Game concept',
+    origin: 'Fictional game design',
+    gameOnlyStats: true,
+    rp: spec.rp,
+    sl: spec.sl,
+    desc: spec.desc || 'Original fictional South African vehicle concept created exclusively for SA Tank Battle. All performance values are arcade-only.',
+    crew: spec.crew || base.crew,
+    mass: spec.mass,
+    engine: spec.engine,
+    trans: spec.trans || { name: 'Fictional game drive system', gears: 'Arcade simulation' },
+    fuel: spec.fuel,
+    vmax: spec.vmax,
+    vrev: spec.vrev || 0,
+    trav: spec.trav || 30,
+    vstall: spec.vstall,
+    armor: spec.armor,
+    gun: gameGun,
+    mg: null,
+    sec: null,
+    m: model,
+    ...(spec.flags || {})
+  });
+};
+
+// Original ground-vehicle concepts. Their exterior recipes use the
+// existing tracked / wheeled builders; the primary system is arcade-only.
+const ZA_GROUND_CONCEPTS = [
+  {
+    name: 'Kokerboom Mk.I', template: 'T-26',
+    col: 2, rank: 1, br: 2.0, type: 'Fictional light tank concept',
+    rp: 1800, sl: 3200, mass: 13.8, fuel: 260, power: 245, vmax: 46, vrev: 9, trav: 24, impact: 78,
+    armor: { h: [28, 18, 14, 10, 8], t: [34, 22, 16, 12] },
+    desc: 'Fictional early South African light-tank concept. Compact tracked hull, small rounded turret and simple arcade handling.',
+    m: { L: 4.9, W: 2.55, H: 1.08, clr: .37, rw: 6, wr: .34, tw: .42, sus: 'torsion', spr: 'rear',
+      tur: { shape: 't26', z: .04, w: 1.52, l: 1.96, h: .64 },
+      gun: { len: 2.45, r: .052, brake: 0, mant: 'flat' }, style: 't26' }
+  },
+  {
+    name: 'Kudu Scout Mk.I', template: 'Concept 1',
+    col: 0, rank: 1, br: 1.8, type: 'Fictional reconnaissance car concept',
+    rp: 1600, sl: 2900, mass: 8.6, fuel: 220, power: 165, vmax: 92, vrev: 24, trav: 28, impact: 55,
+    armor: { h: [18, 12, 10, 8, 6], t: [18, 12, 10, 8] },
+    desc: 'Fictional compact scout vehicle for the South African game tree. Lightweight wheeled silhouette and fast arcade mobility.',
+    m: { L: 5.0, W: 2.25, H: 1.18, clr: .39, axles: [-1.35, 1.35], wr: .47,
+      tur: { shape: 'eland', z: .05, w: 1.38, l: 1.55, h: .56 },
+      gun: { len: 1.65, r: .04, brake: 0, mant: 'flat' }, style: 'concept1' }
+  },
+  {
+    name: 'Bergkat AA Mk.I', template: 'Bosvark AA',
+    col: 3, rank: 1, br: 2.3, type: 'Fictional support vehicle concept',
+    rp: 2100, sl: 3600, mass: 15.5, fuel: 340, power: 310, vmax: 68, vrev: 16, trav: 65, impact: 66,
+    armor: { h: [22, 16, 12, 10, 8], t: [20, 16, 12, 10] },
+    desc: 'Fictional early support-vehicle concept with a compact high-visibility upper module. Arcade-only performance values.',
+    m: { L: 6.2, W: 2.55, H: 1.58, clr: .43, axles: [-1.8, 1.8], wr: .52,
+      tur: { shape: 'shilka', z: -.12, w: 1.72, l: 1.9, h: .72 },
+      gun: { len: 1.5, r: .026, dual: 1, brake: 0 }, style: 'concept2' }
+  },
+  {
+    name: 'Karoo AA Mk.II', template: 'ZSU-23-4 Shilka',
+    col: 3, rank: 2, parent: 'Bergkat AA Mk.I', br: 4.8, type: 'Fictional tracked support vehicle',
+    rp: 7800, sl: 14500, mass: 19.5, fuel: 480, power: 390, vmax: 58, vrev: 12, trav: 70, impact: 118,
+    armor: { h: [32, 20, 14, 10, 8], t: [28, 18, 14, 10] },
+    desc: 'Fictional second-generation tracked support design with a broad, low turret. The in-game system uses abstract arcade ratings.',
+    m: { L: 6.35, W: 3.08, H: 1.02, clr: .4, rw: 6, wr: .34, tw: .5, sus: 'torsion',
+      tur: { shape: 'shilka', z: -.18, w: 2.52, l: 2.72, h: .78 },
+      gun: { len: 1.9, r: .024, quad: 1, brake: 0 }, style: 'shilka' }
+  },
+  {
+    name: 'Kalahari MBT Mk.IV', template: 'Olifant Mk2',
+    col: 2, rank: 4, parent: 'Olifant Mk1B', br: 9.6, type: 'Fictional main battle tank concept',
+    rp: 104000, sl: 275000, mass: 57, fuel: 1180, power: 980, vmax: 60, vrev: 15, trav: 26, impact: 285,
+    armor: { h: [142, 68, 42, 32, 36], t: [260, 115, 82, 48] },
+    desc: 'Fictional South African main-battle-tank concept with a compact angular turret and revised tracked hull. Arcade-only ratings.',
+    m: { L: 7.95, W: 3.45, H: 1.12, clr: .49, rw: 6, wr: .36, tw: .58,
+      tur: { shape: 'olifant2', z: .42, w: 2.7, l: 3.55, h: .88 },
+      gun: { len: 5.0, r: .072, brake: 0, fume: .55, sleeve: 1, mant: 'box' }, style: 'olifant2' }
+  },
+  {
+    name: 'Rooiveld SPAA Mk.IV', template: 'ZSU-23-4 Shilka',
+    col: 3, rank: 4, parent: 'Bosvark AA', br: 8.8, type: 'Fictional tracked support vehicle',
+    rp: 92000, sl: 240000, mass: 25, fuel: 560, power: 610, vmax: 64, vrev: 16, trav: 72, impact: 235,
+    armor: { h: [48, 28, 18, 12, 10], t: [42, 26, 18, 12] },
+    desc: 'Fictional late-generation tracked support design with a raised sensor-like turret silhouette. All combat ratings are invented for the game.',
+    m: { L: 6.85, W: 3.22, H: 1.12, clr: .43, rw: 6, wr: .35, tw: .54,
+      tur: { shape: 'shilka', z: -.2, w: 2.78, l: 2.95, h: .9 },
+      gun: { len: 2.0, r: .025, quad: 1, brake: 0 }, style: 'shilka' }
+  },
+  {
+    name: 'Aardwolf Concept Mk.IV', template: 'TTD',
+    col: 4, rank: 4, parent: 'Concept 3', br: 9.8, type: 'Fictional heavy tank concept',
+    rp: 112000, sl: 295000, mass: 61, fuel: 1300, power: 1080, vmax: 62, vrev: 18, trav: 28, impact: 300,
+    armor: { h: [155, 76, 45, 34, 40], t: [285, 125, 88, 52] },
+    desc: 'Fictional heavy tracked concept designed exclusively for the game, with a broad hull and sharply faceted turret.',
+    m: { L: 8.0, W: 3.58, H: 1.16, clr: .5, rw: 6, wr: .38, tw: .6,
+      tur: { shape: 'ttd', z: .28, w: 2.92, l: 3.95, h: .82 },
+      gun: { len: 5.2, r: .076, brake: 0, sleeve: 1, mant: 'none' }, style: 'ttd' }
+  },
+  {
+    name: 'Ndlovu MBT Mk.V', template: 'TTD',
+    col: 2, rank: 5, parent: 'Olifant Mk2', br: 10.5, type: 'Fictional main battle tank concept',
+    rp: 190000, sl: 510000, mass: 62, fuel: 1380, power: 1180, vmax: 67, vrev: 20, trav: 34, impact: 355,
+    armor: { h: [178, 82, 48, 38, 44], t: [315, 142, 95, 58] },
+    desc: 'Fictional Rank V South African main-battle-tank design with a low angular turret and wider tracked stance. Arcade-only ratings.',
+    m: { L: 8.15, W: 3.62, H: 1.1, clr: .51, rw: 6, wr: .39, tw: .62,
+      tur: { shape: 'ttd', z: .3, w: 2.98, l: 4.05, h: .78 },
+      gun: { len: 5.35, r: .078, brake: 0, sleeve: 1, mant: 'none' }, style: 'ttd' }
+  },
+  {
+    name: 'Mamba IFV Mk.V', template: 'Badger Fire Support',
+    col: 1, rank: 5, parent: 'Badger Fire Support', br: 9.8, type: 'Fictional infantry fighting vehicle',
+    rp: 176000, sl: 470000, mass: 29, fuel: 570, power: 640, vmax: 108, vrev: 32, trav: 48, impact: 240,
+    armor: { h: [52, 28, 18, 14, 12], t: [45, 24, 16, 12] },
+    desc: 'Fictional fast wheeled infantry vehicle with a compact remote-looking turret shell. Gameplay values are deliberately invented.',
+    m: { L: 7.8, W: 2.92, H: 1.68, clr: .52, axles: [-2.55, -1.15, .85, 2.25], wr: .64,
+      tur: { shape: 'badger', z: -.38, w: 1.92, l: 2.25, h: .68 },
+      gun: { len: 2.35, r: .045, brake: 0, mant: 'box' }, style: 'badger' }
+  },
+  {
+    name: 'Korhaan SPAA Mk.V', template: 'Bosvark AA',
+    col: 3, rank: 5, parent: 'Rooiveld SPAA Mk.IV', br: 10.1, type: 'Fictional wheeled support vehicle',
+    rp: 181000, sl: 485000, mass: 27, fuel: 620, power: 690, vmax: 102, vrev: 28, trav: 78, impact: 265,
+    armor: { h: [58, 32, 20, 16, 14], t: [54, 30, 20, 14] },
+    desc: 'Fictional high-rank wheeled support vehicle. Its sensor-like upper structure and all gameplay ratings are original inventions.',
+    m: { L: 7.7, W: 2.85, H: 1.82, clr: .5, axles: [-2.35, -1.15, 1.1, 2.35], wr: .62,
+      tur: { shape: 'shilka', z: -.12, w: 1.9, l: 2.05, h: .78 },
+      gun: { len: 1.8, r: .024, quad: 1, brake: 0 }, style: 'concept3' }
+  },
+  {
+    name: 'Aardwolf Heavy Mk.V', template: 'TTD',
+    col: 4, rank: 5, parent: 'Aardwolf Concept Mk.IV', br: 10.8, type: 'Fictional heavy tank concept',
+    rp: 205000, sl: 545000, mass: 65, fuel: 1420, power: 1240, vmax: 65, vrev: 19, trav: 30, impact: 380,
+    armor: { h: [188, 88, 52, 40, 48], t: [335, 150, 102, 62] },
+    desc: 'Fictional heavy concept branch for the South African tree. Its entire profile and arcade ratings are original to SA Tank Battle.',
+    m: { L: 8.25, W: 3.7, H: 1.18, clr: .52, rw: 6, wr: .4, tw: .64,
+      tur: { shape: 'ttd', z: .25, w: 3.08, l: 4.1, h: .88 },
+      gun: { len: 5.4, r: .08, brake: 0, sleeve: 1, mant: 'none' }, style: 'ttd' }
+  }
+];
+
+for (const spec of ZA_GROUND_CONCEPTS) {
+  const { name, template, ...fields } = spec;
+  makeZAArcadeVehicle(name, template, {
+    ...fields, cat: 'army',
+    crew: ['Commander', 'Gunner', 'Driver', ...(fields.mass > 30 ? ['Loader'] : [])],
+    engine: { name: 'Fictional arcade powerpack', hp: fields.power, rpm: 0 },
+    trans: { name: 'Fictional game transmission', gears: 'Arcade simulation' }
+  });
+}
+
+// Existing concept vehicles remain available for existing saves, but are
+// clearly marked and grouped as fictional designs rather than historical prototypes.
+for (const [name, parent] of [
+  ['Concept 1', null],
+  ['Concept 2', 'Concept 1'],
+  ['Concept 3', 'Concept 2']
+]) {
+  VEH[name].col = 4;
+  VEH[name].parent = parent;
+  VEH[name].origin = 'Fictional game design';
+  VEH[name].gameOnlyStats = true;
+  VEH[name].type = 'Fictional armoured vehicle concept';
+  VEH[name].year = 'Game concept';
+  VEH[name].desc = 'Original fictional vehicle concept created for SA Tank Battle. It is not a historical prototype; all performance values are game-only.';
+}
+VEH['Semel'].parent = 'Kokerboom Mk.I';
+VEH['Bosvark AA'].parent = 'Karoo AA Mk.II';
+VEH['TTD'].parent = 'Olifant Mk2';
+
+// Aircraft design helper: visual silhouettes come from the procedural plane
+// builder; livery, wing proportions and arcade ratings are specific to each design.
+const makeZAPlane = (name, template, spec) => {
+  const baseM = VEH[template].m;
+  const prop = baseM.nose === 'prop' || baseM.nose === 'radial';
+  const palette = spec.palette || [0x65765b, 0x424f3b];
+  const scale = spec.scale || 1;
+  const m = {
+    len: baseM.len * scale,
+    r: baseM.r * (0.94 + (spec.seed % 4) * .035),
+    hs: baseM.hs,
+    nose: prop ? 'prop' : (spec.rank >= 4 ? 'cone' : baseM.nose),
+    noseL: baseM.noseL,
+    tailR: baseM.tailR * scale,
+    canopy: baseM.canopy.map((v, i) => v * (i < 2 ? scale : 1)),
+    seats: baseM.seats.slice(),
+    wing: {
+      ...baseM.wing,
+      span: baseM.wing.span * (0.92 + (spec.seed % 5) * .045),
+      sweep: baseM.wing.sweep * (0.9 + (spec.seed % 3) * .12),
+      cr: baseM.wing.cr * scale,
+      ct: baseM.wing.ct * (0.94 + (spec.seed % 3) * .05)
+    },
+    livery: {
+      a: palette[0], b: palette[1], pat: 1, under: 0x9daeb5,
+      roundel: 'saaf', code: spec.code
+    }
+  };
+  if (prop && baseM.prop) m.prop = { ...baseM.prop, r: baseM.prop.r * scale };
+  if (baseM.canard) m.canard = { ...baseM.canard, span: baseM.canard.span * scale };
+  makeZAArcadeVehicle(name, template, {
+    ...spec, cat: 'air', m,
+    crew: ['Pilot'],
+    engine: prop
+      ? { name: 'Fictional arcade piston unit', hp: spec.power, thrust: 0, rpm: 0 }
+      : { name: 'Fictional arcade turbine unit', hp: 0, thrust: spec.power, rpm: 0 },
+    trans: { name: 'Aircraft control simulation', gears: 'Arcade flight model' },
+    gun: undefined,
+    armor: { h: [8, 5, 4, 4, 4], t: [4, 4, 4, 4] },
+    vrev: 0,
+    vstall: spec.vstall || 155,
+    fuel: spec.fuel || 1800
+  });
+};
+const ZA_AIR_LINES = [
+  { col: 0, entries: [
+    ['Karoo Trainer Mk.I', 1, null, 'Spitfire LF Mk IXe', 'Fictional prop trainer'],
+    ['Kestrel Jet Mk.II', 2, 'Karoo Trainer Mk.I', 'Impala Mk I', 'Fictional jet trainer'],
+    ['Cheetah Interceptor Mk.IV', 4, 'Impala Mk II', 'Cheetah C', 'Fictional interceptor']
+  ]},
+  { col: 1, entries: [
+    ['Sarie Mk.I', 1, null, 'Spitfire LF Mk IXe', 'Fictional prop fighter'],
+    ['Valkyrie Mk.II', 2, 'Sarie Mk.I', 'Impala Mk I', 'Fictional jet trainer'],
+    ['Bateleur Mk.III', 3, 'Valkyrie Mk.II', 'Impala Mk II', 'Fictional light attack aircraft'],
+    ['Kiewiet Mk.IV', 4, 'Bateleur Mk.III', 'Cheetah C', 'Fictional multirole fighter'],
+    ['Osprey Mk.V', 5, 'Kiewiet Mk.IV', 'Cheetah C', 'Fictional advanced fighter']
+  ]},
+  { col: 2, entries: [
+    ['Dassie Mk.I', 1, null, 'Spitfire LF Mk IXe', 'Fictional prop scout aircraft'],
+    ['Mamba Jet Mk.II', 2, 'Dassie Mk.I', 'Impala Mk I', 'Fictional trainer aircraft'],
+    ['Maroela Mk.III', 3, 'Mamba Jet Mk.II', 'Impala Mk II', 'Fictional strike aircraft'],
+    ['Stormkloof Mk.IV', 4, 'Maroela Mk.III', 'Cheetah C', 'Fictional strike fighter'],
+    ['Bergwind Mk.V', 5, 'Stormkloof Mk.IV', 'Cheetah C', 'Fictional advanced strike aircraft']
+  ]},
+  { col: 3, entries: [
+    ['Pofadder Mk.I', 1, null, 'Spitfire LF Mk IXe', 'Fictional prop interceptor'],
+    ['Rooibos Mk.II', 2, 'Pofadder Mk.I', 'Impala Mk I', 'Fictional jet trainer'],
+    ['Blits Mk.III', 3, 'Rooibos Mk.II', 'Impala Mk II', 'Fictional fast attack aircraft'],
+    ['Vuurvalk Mk.IV', 4, 'Blits Mk.III', 'Cheetah C', 'Fictional fighter'],
+    ['Thunderbird Mk.V', 5, 'Vuurvalk Mk.IV', 'Cheetah C', 'Fictional advanced fighter']
+  ]},
+  { col: 4, entries: [
+    ['Thistle Mk.I', 1, null, 'Spitfire LF Mk IXe', 'Fictional prototype aircraft'],
+    ['Skua Mk.II', 2, 'Thistle Mk.I', 'Impala Mk I', 'Fictional jet prototype'],
+    ['Geelvink Mk.III', 3, 'Skua Mk.II', 'Impala Mk II', 'Fictional concept fighter'],
+    ['Kalahari Falcon Mk.IV', 4, 'Geelvink Mk.III', 'Cheetah C', 'Fictional concept interceptor'],
+    ['Highveld Phantom Mk.V', 5, 'Kalahari Falcon Mk.IV', 'Cheetah C', 'Fictional advanced concept fighter']
+  ]}
+];
+const ZA_AIR_PALETTES = [
+  [0x66765b, 0x404b39], [0x9b8b64, 0x5b6248], [0x75838a, 0x4f5c62],
+  [0x82765d, 0x4b5346], [0x6c7e70, 0x384b42], [0xa18b62, 0x62634c]
+];
+for (const line of ZA_AIR_LINES) {
+  for (const [name, rank, parent, template, type] of line.entries) {
+    const seed = line.col * 7 + rank;
+    const scale = 0.88 + line.col * .025 + rank * .012;
+    makeZAPlane(name, template, {
+      col: line.col, rank, parent, br: [0, 2.4, 4.5, 7.2, 9.3, 10.6][rank],
+      type, rp: [0, 2400, 9200, 36000, 98000, 188000][rank],
+      sl: [0, 3600, 16000, 90000, 260000, 510000][rank],
+      mass: Math.round((template === 'Spitfire LF Mk IXe' ? 3.4 : template === 'Impala Mk I' || template === 'Impala Mk II' ? 5.4 : 12.8) * scale * 10) / 10,
+      power: template === 'Spitfire LF Mk IXe' ? 1450 + seed * 9 : 24 + rank * 8 + line.col * 2,
+      vmax: [0, 560, 780, 930, 1250, 1480][rank] + line.col * 7,
+      vstall: [0, 142, 165, 178, 205, 225][rank],
+      fuel: 900 + rank * 420 + line.col * 55,
+      impact: 48 + rank * 42 + line.col * 5,
+      rof: 12 + rank * 2,
+      seed,
+      scale,
+      code: 'ZA-' + String(line.col + 1) + String(rank) + String(seed).padStart(2, '0'),
+      palette: ZA_AIR_PALETTES[(line.col + rank) % ZA_AIR_PALETTES.length]
+    });
+  }
+}
+
+// The first line is completed by the existing SA-service aircraft; connect
+// those records into the same column without changing their saved vehicle keys.
+VEH['Impala Mk I'].parent = 'Kestrel Jet Mk.II';
+VEH['Impala Mk II'].parent = 'Impala Mk I';
+VEH['Cheetah C'].parent = 'Cheetah Interceptor Mk.IV';
+
+// Helicopter concepts use the existing procedural rotorcraft builder, with
+// original body proportions, colours and entirely fictional arcade values.
+const makeZAHeli = (name, template, spec) => {
+  const b = VEH[template];
+  const baseM = b.m;
+  const scale = spec.scale || 1;
+  const m = {
+    ...baseM,
+    sx: baseM.sx * scale,
+    sy: baseM.sy * (0.94 + (spec.seed % 4) * .035),
+    hy: baseM.hy * (0.96 + (spec.seed % 3) * .04),
+    rotor: { ...baseM.rotor, r: baseM.rotor.r * scale, n: spec.seed % 2 ? 4 : 5 },
+    tail: { ...baseM.tail, z: baseM.tail.z * scale, r: baseM.tail.r * (0.9 + (spec.seed % 3) * .08) },
+    wings: null,
+    livery: 'olive',
+    gun: { ...baseM.gun, len: Math.max(.9, baseM.gun.len * (0.9 + (spec.seed % 3) * .08)) }
+  };
+  makeZAArcadeVehicle(name, template, {
+    ...spec, cat: 'heli', m,
+    crew: ['Pilot', 'Co-pilot'],
+    engine: { name: 'Fictional arcade rotor power unit', hp: spec.power, thrust: 0, rpm: 0 },
+    trans: { name: 'Fictional rotor control simulation', gears: 'Arcade flight model' },
+    fuel: spec.fuel || 850 + spec.rank * 420,
+    armor: { h: [10, 7, 6, 5, 6], t: [7, 6, 6, 5] },
+    vrev: 0
+  });
+};
+const ZA_HELI_LINES = [
+  { col: 0, entries: [
+    ['Kameelperd Mk.I', 1, null, 'Alouette III', 'Fictional light utility helicopter'],
+    ['Moholoholo Mk.II', 2, 'Kameelperd Mk.I', 'Oryx', 'Fictional utility helicopter'],
+    ['Swartrug Mk.V', 5, 'Rooivalk', 'Rooivalk', 'Fictional advanced rotorcraft']
+  ]},
+  { col: 1, entries: [
+    ['Springbok Lift Mk.I', 1, null, 'Alouette III', 'Fictional light transport helicopter'],
+    ['Springbok Lift Mk.II', 2, 'Springbok Lift Mk.I', 'Oryx', 'Fictional transport helicopter'],
+    ['Springbok Lift Mk.III', 3, 'Springbok Lift Mk.II', 'Oryx', 'Fictional heavy transport helicopter'],
+    ['Springbok Lift Mk.IV', 4, 'Springbok Lift Mk.III', 'Rooivalk', 'Fictional protected transport helicopter'],
+    ['Springbok Lift Mk.V', 5, 'Springbok Lift Mk.IV', 'Rooivalk', 'Fictional advanced transport helicopter']
+  ]},
+  { col: 2, entries: [
+    ['Klipbok Scout Mk.I', 1, null, 'Alouette III', 'Fictional scout helicopter'],
+    ['Klipbok Scout Mk.II', 2, 'Klipbok Scout Mk.I', 'Alouette III', 'Fictional reconnaissance helicopter'],
+    ['Klipbok Scout Mk.III', 3, 'Klipbok Scout Mk.II', 'Oryx', 'Fictional scout helicopter'],
+    ['Klipbok Scout Mk.IV', 4, 'Klipbok Scout Mk.III', 'Rooivalk', 'Fictional advanced scout helicopter'],
+    ['Klipbok Scout Mk.V', 5, 'Klipbok Scout Mk.IV', 'Rooivalk', 'Fictional high-rank scout helicopter']
+  ]},
+  { col: 3, entries: [
+    ['Mamba Rotor Mk.I', 1, null, 'Alouette III', 'Fictional light rotorcraft'],
+    ['Mamba Rotor Mk.II', 2, 'Mamba Rotor Mk.I', 'Oryx', 'Fictional rotorcraft'],
+    ['Mamba Rotor Mk.III', 3, 'Mamba Rotor Mk.II', 'Rooivalk', 'Fictional attack-role rotorcraft'],
+    ['Mamba Rotor Mk.IV', 4, 'Mamba Rotor Mk.III', 'Rooivalk', 'Fictional advanced rotorcraft'],
+    ['Mamba Rotor Mk.V', 5, 'Mamba Rotor Mk.IV', 'Rooivalk', 'Fictional advanced rotorcraft']
+  ]},
+  { col: 4, entries: [
+    ['Stormbird Rotor Mk.I', 1, null, 'Alouette III', 'Fictional rotorcraft concept'],
+    ['Stormbird Rotor Mk.II', 2, 'Stormbird Rotor Mk.I', 'Oryx', 'Fictional rotorcraft concept'],
+    ['Stormbird Rotor Mk.III', 3, 'Stormbird Rotor Mk.II', 'Oryx', 'Fictional rotorcraft concept'],
+    ['Stormbird Rotor Mk.IV', 4, 'Stormbird Rotor Mk.III', 'Rooivalk', 'Fictional rotorcraft concept'],
+    ['Stormbird Rotor Mk.V', 5, 'Stormbird Rotor Mk.IV', 'Rooivalk', 'Fictional advanced rotorcraft concept']
+  ]}
+];
+for (const line of ZA_HELI_LINES) {
+  for (const [name, rank, parent, template, type] of line.entries) {
+    const seed = line.col * 9 + rank + 2;
+    const scale = 0.9 + line.col * .025 + rank * .016;
+    makeZAHeli(name, template, {
+      col: line.col, rank, parent, br: [0, 2.3, 5.0, 7.8, 9.5, 10.7][rank],
+      type, rp: [0, 2300, 9800, 41000, 108000, 196000][rank],
+      sl: [0, 3400, 17000, 105000, 285000, 525000][rank],
+      mass: Math.round((template === 'Alouette III' ? 2.3 : template === 'Oryx' ? 7.2 : 8.8) * scale * 10) / 10,
+      power: 560 + rank * 680 + line.col * 95,
+      vmax: [0, 205, 245, 278, 302, 324][rank] + line.col * 3,
+      fuel: 700 + rank * 380 + line.col * 65,
+      impact: 42 + rank * 36 + line.col * 6,
+      reload: Math.max(2.4, 4.2 - rank * .3),
+      seed, scale
+    });
+  }
+}
+VEH['Oryx'].parent = 'Moholoholo Mk.II';
+
 export const ALL = Object.keys(VEH);
 for (const n of ALL) VEH[n].n = n;
 
 // Tree columns per nation and category.
 export const TREE = {
   ZA: {
-    army: ['Armoured cars', 'Ratel & IFVs', 'Tanks', 'SPAA'],
-    air: ['Jets'],
-    heli: ['Helicopters'],
+    army: ['Armoured cars & scouts', 'Ratel & IFVs', 'Tanks', 'Air defence', 'Concept designs'],
+    air: ['SAAF core', 'Propeller aircraft', 'Jet trainers', 'Fighters', 'Concept aircraft'],
+    heli: ['SAAF core', 'Utility & transport', 'Scout helicopters', 'Rotorcraft', 'Concept rotorcraft'],
   },
   USSR: { army: ['Light, IFV & SPAA', 'Medium tanks', 'Heavy tanks'], air: ['Fighters', 'Attackers'], heli: ['Helicopters'] },
   UK: { army: ['Medium & main battle tanks', 'Cruiser tanks'], air: ['Fighters'] },
