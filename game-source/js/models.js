@@ -2005,15 +2005,11 @@ export function paintDamage(v, hits, now = performance.now(), switchTime = null)
     md.mat.transparent = fade;
     md.mat.opacity = fade ? .35 : 1;
 
-    // Hangar Pen X-ray shows a red outline only on destroyed parts;
-    // ordinary Hangar X-ray keeps its earlier neutral outlines.
-    // Battlefield X-ray uses fill colours to show damage, not red component
-    // outlines. Keep the older outline markers only in the Hangar inspection.
-    const outlineVisible = hangarStyle && !pen
-      ? destroyed && !switchedOutKO
-      : hangarStyle && destroyed && !flashing && !switchedOutKO;
-    const replacementOutline = hangarStyle && reassignedCrew;
-    const crewKoOutline = hangarStyle && md.kind === 'crew' &&
+    // Keep red outlines on destroyed internal modules in the battlefield X-ray.
+    // The vehicle's outer-hull Pen X-ray edges are controlled separately by setView().
+    const outlineVisible = destroyed && !flashing && !switchedOutKO;
+    const replacementOutline = reassignedCrew;
+    const crewKoOutline = md.kind === 'crew' &&
       !switchedOutKO && (destroyed || replacementOutline);
     setModuleOutline(md, xray && (outlineVisible || replacementOutline), false, destroyed, crewKoOutline);
 
