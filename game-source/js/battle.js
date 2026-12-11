@@ -1771,7 +1771,9 @@ export class Battle {
       m.position.copy(s.pos);
       this.scene.add(m);
     }
-    const shell = { ...s, m, impactOnlyTracer, vel: s.dir.clone().multiplyScalar(s.v), life: T.guided ? 9 : s.flak ? 3.5 : T.small ? 5 : 4.5, dist: 0 };
+    const p51MachineGunLife = T.small && s.a.t === 'MG' && s.from && s.from.name === 'P-51D' ? 3.6 : null;
+    const shellLife = T.guided ? 9 : s.flak ? 3.5 : p51MachineGunLife || (T.small ? 5 : 4.5);
+    const shell = { ...s, m, impactOnlyTracer, vel: s.dir.clone().multiplyScalar(s.v), life: shellLife, dist: 0 };
     this.shells.push(shell);
     if (!s.networkSilent) {
       if (!T.small) { this.fx.burst(s.pos, 0xffc34d, 6, 5, .25); this.fx.puff(s.pos, 0xd8d2c4, 2, 1.2, 1); }
@@ -1812,7 +1814,10 @@ export class Battle {
       // Every machine-gun bullet gets continuous collision checks along its path.
       // Three-metre swept segments preserve reliable hits without restoring per-frame
       // projectile meshes for the P-51D.
-      const n = Math.max(1, Math.ceil(s.vel.length() * dt / 3));
+      // MG rounds use a longer swept ray. Armour is still tested along the
+      // complete segment, reducing repeated raycasts without skipping plates.
+      const collisionStep = T.small && s.a.t === 'MG' ? 15 : 3;
+      const n = Math.max(1, Math.ceil(s.vel.length() * dt / collisionStep));
       const h = dt / n;
       for (let i = 0; i < n && s.life > 0; i++) {
         // Smoke trails are visual only; emit them at a controlled interval
@@ -1897,7 +1902,13 @@ export class Battle {
         if (best && best.u === this.pl && this.protT > 0) { this.fx.burst(best.h.point, 0x9be7ff, 6, 4, .3); s.life = 0; break; }
         if (best) { this.impact(s, best.u, best.h, dir); s.life = 0; break; }
         if (to.y < hf(to.x, to.z)) { this.groundHit(s, to); s.life = 0; break; }
-        const ob = this.obs.find((o) => {
+        // High-flying MG rounds cannot reach ground obstacles. Skip the expensive
+        // obstacle-list scan unless the swept path is close to terrain level.
+        const machineGunRound = T.small && s.a.t === 'MG';
+        const midX = (from.x + to.x) * .5, midZ = (from.z + to.z) * .5;
+        const groundAlongPath = Math.max(hf(from.x, from.z), hf(midX, midZ), hf(to.x, to.z));
+        const needsObstacleTest = !machineGunRound || Math.min(from.y, to.y) < groundAlongPath + 18;
+        const ob = needsObstacleTest ? this.obs.find((o) => {
           if (o.hp <= 0) return false;
           // Test the full projectile step, not only its end point, so narrow tree trunks are not skipped.
           const dx = to.x - from.x, dz = to.z - from.z;
@@ -1905,7 +1916,7 @@ export class Battle {
           const along = clamp(((o.x - from.x) * dx + (o.z - from.z) * dz) / lenSq, 0, 1);
           const px = from.x + dx * along, pz = from.z + dz * along, py = from.y + (to.y - from.y) * along;
           return Math.hypot(o.x - px, o.z - pz) < o.r && py < hf(o.x, o.z) + (o.h || (o.k === 'tree' ? 5 : 2.2));
-        });
+        }) : null;
         if (ob) {
           if (ob.k === 'tree') {
             // HE-style blast shells burst against trees rather than passing through them.
@@ -2081,19 +2092,38 @@ export class Battle {
     if (mine) {
       // Machine guns and autocannons fire many rounds, so non-penetrating hits are shown too, but at most every ~1.2 s
       // (penetrations and kills always replace what is on screen).
-      const small = SHELL[s.a.t].small, now = performance.now(), quiet = !this.hcLast || now - this.hcLast > 1200;
-      const same = this.hc.rep && this.hc.u === u && this.hc.t < this.hc.end - .5;
+      const small = SHELL[s.a.t].small, now = performance.now();
       const blastDamage = R.kind === 'blast' && R.hits && R.hits.size > 0;
       const showDamageXray = R.kind !== 'blast' || blastDamage;
-      const smallHitcamReady = !small || now - (Number(this.hcLast) || 0) > 650;
+      const smallHitcamReady = !small || now - (Number(this.hcLast) || 0) >= 160;
+      let hitcamR = R;
+      if (small && R.hits && R.hits.size) {
+        this.smallHitcamPending = this.smallHitcamPending || new Map();
+        let pending = this.smallHitcamPending.get(u);
+        if (!pending) pending = { hits: new Set(), events: [], latest: R, at: now };
+        for (const id of R.hits) pending.hits.add(id);
+        pending.events.push(...(R.events || []));
+        pending.latest = R;
+        pending.at = now;
+        this.smallHitcamPending.set(u, pending);
+        if (smallHitcamReady || R.killed) {
+          hitcamR = { ...pending.latest, hits: new Set(pending.hits), events: [...new Set(pending.events)] };
+          this.smallHitcamPending.delete(u);
+        } else {
+          hitcamR = null;
+        }
+      } else if (small) {
+        hitcamR = R.killed ? R : null;
+      }
       if (showDamageXray && (!small || wasAlive) &&
-          (blastDamage || !small || (smallHitcamReady && (R.kind === 'pen' || R.killed || quiet || same)))) {
-        const label = R.overpressure
-          ? 'OVERPRESSURE · CREW · ' + (R.kind === 'pen' ? 'PENETRATION' : 'NO PENETRATION')
+          (blastDamage || !small || (hitcamR && (hitcamR.hits.size > 0 || hitcamR.killed)))) {
+        const result = hitcamR || R;
+        const label = result.overpressure
+          ? 'OVERPRESSURE · ' + (result.overpressureChance || 95) + '% · CREW · ' + (result.kind === 'pen' ? 'PENETRATION' : 'NO PENETRATION')
           : blastDamage
-            ? 'Blast damage · ' + R.hits.size + ' parts'
-            : small ? 'Burst on ' + (R.zone || 'target') : txt + (ev ? ': ' + ev : '');
-        this.showHitcam(u, R, label, false, small && !blastDamage);
+            ? 'Blast damage · ' + result.hits.size + ' parts'
+            : small ? 'Burst on ' + (result.zone || 'target') : txt + (ev ? ': ' + ev : '');
+        this.showHitcam(u, result, label, false, small && !blastDamage);
         this.hcLast = now;
       }
       if (wasAlive && !u.alive) this.awardPlayerKill(u, s.a);
@@ -2103,6 +2133,25 @@ export class Battle {
       if (R.kind !== 'blast' || R.hits.size) this.feed((R.kind === 'pen' ? '⚠ You were penetrated' : R.kind === 'ricochet' ? 'Enemy shell ricocheted' : R.kind === 'nopen' ? 'Armor held' : 'You were hit') + (ev ? ': ' + ev : '') + ' (' + (R.zone || '') + ')', R.kind === 'pen' ? '#fca5a5' : '#e5e7eb');
       if (wasAlive && !u.alive) { this.killer = s.from; this.killR = R; this.killTxt = txt + (ev ? ': ' + ev : ''); }
     }
+  }
+
+  flushSmallHitcamPending() {
+    const pendingMap = this.smallHitcamPending;
+    if (!pendingMap || !pendingMap.size) return;
+    const now = performance.now();
+    if (now - (Number(this.hcLast) || 0) < 160) return;
+    let chosenUnit = null, chosen = null;
+    for (const [unit, pending] of pendingMap) {
+      if (!chosen || pending.at > chosen.at) { chosenUnit = unit; chosen = pending; }
+    }
+    if (!chosen || !chosenUnit) return;
+    pendingMap.delete(chosenUnit);
+    const R = { ...chosen.latest, hits: new Set(chosen.hits), events: [...new Set(chosen.events)] };
+    const label = R.overpressure
+      ? 'OVERPRESSURE · ' + (R.overpressureChance || 95) + '% · CREW · ' + (R.kind === 'pen' ? 'PENETRATION' : 'NO PENETRATION')
+      : 'Burst on ' + (R.zone || 'target');
+    this.showHitcam(chosenUnit, R, label, false, true);
+    this.hcLast = now;
   }
 
   // ───────────── hit camera: a 3D X-ray replica of what your shell did ─────────────
@@ -3171,6 +3220,7 @@ export class Battle {
       if (K.ctrl) { const s = p.tryFireSec(); if (s) { this.addShell(s); this.say(s.a.n + ' away'); } }
     }
     this.stepShells(dt);
+    this.flushSmallHitcamPending();
     if (!this.over && this.mode !== 'air') this.stepCaps(dt);
     // mid-air collisions: aircraft can't fly through each other
     // In online play the host alone decides player-versus-player collision outcomes.
