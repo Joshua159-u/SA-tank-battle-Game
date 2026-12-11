@@ -770,7 +770,7 @@ function renderInfo() {
     h += '<div class="grp">' + R('Max speed', V.vmax + ' km/h') + (V.plane ? R('Stall speed', V.vstall + ' km/h') : '') + R('Power unit', V.engine.name) + R('Fuel', V.fuel + ' L') + '</div>';
   } else {
     h += '<div class="grp">' + R('Turret rotation speed', V.trav + ' °/s') + R('Vertical guidance', G.dep[0] + ' / ' + G.dep[1] + '°') + R('Reloading rate', (G.mag ? G.reload + ' s (belt of ' + G.mag + ')' : G.reload + ' s')) + '</div>';
-    h += '<div class="grp">' + R('Hull armor', armorStr(V.armor.h)) + R('Turret armor', armorStr(V.armor.t)) + R(gameOnlyStats ? 'Arcade impact rating' : 'Armor penetration', best + (gameOnlyStats ? ' points' : ' mm')) + '</div>';
+    h += '<div class="grp">' + R(gameOnlyStats ? 'Hull protection rating' : 'Hull armor', gameOnlyStats ? V.armor.h.slice(0, 3).join(' / ') + ' points' : armorStr(V.armor.h)) + R(gameOnlyStats ? 'Turret protection rating' : 'Turret armor', gameOnlyStats ? V.armor.t.slice(0, 3).join(' / ') + ' points' : armorStr(V.armor.t)) + R(gameOnlyStats ? 'Game impact rating' : 'Armor penetration', best + (gameOnlyStats ? ' points' : ' mm')) + '</div>';
   }
   if (V.origin) h += '<div class="grp">' + R('Origin', V.origin) + '</div>';
   h += '<div class="grp">' + R('Crew', V.crew.length + ' (' + V.crew.join(', ') + ')') + R('Mass', V.mass + ' t') + ((V.plane || V.heli) ? '' : R('Engine power', fmt(V.engine.hp) + ' hp' + (V.engine.rpm ? ' at ' + fmt(V.engine.rpm) + ' rpm' : ''))) + ((V.plane || V.heli) ? '' : R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h')) + R('Type', V.type + ' · ' + V.year) + '</div>';
