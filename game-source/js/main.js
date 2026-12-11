@@ -773,7 +773,7 @@ function renderInfo() {
     h += '<div class="grp">' + R('Hull armor', armorStr(V.armor.h)) + R('Turret armor', armorStr(V.armor.t)) + R(gameOnlyStats ? 'Arcade impact rating' : 'Armor penetration', best + (gameOnlyStats ? ' points' : ' mm')) + '</div>';
   }
   if (V.origin) h += '<div class="grp">' + R('Origin', V.origin) + '</div>';
-  h += '<div class="grp">' + R('Crew', V.crew.length + ' (' + V.crew.join(', ') + ')' + R('Mass', V.mass + ' t') + ((V.plane || V.heli) ? '' : R('Engine power', fmt(V.engine.hp) + ' hp' + (V.engine.rpm ? ' at ' + fmt(V.engine.rpm) + ' rpm' : ''))) + ((V.plane || V.heli) ? '' : R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h')) + R('Type', V.type + ' · ' + V.year) + '</div>';
+  h += '<div class="grp">' + R('Crew', V.crew.length + ' (' + V.crew.join(', ') + ')') + R('Mass', V.mass + ' t') + ((V.plane || V.heli) ? '' : R('Engine power', fmt(V.engine.hp) + ' hp' + (V.engine.rpm ? ' at ' + fmt(V.engine.rpm) + ' rpm' : ''))) + ((V.plane || V.heli) ? '' : R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h')) + R('Type', V.type + ' · ' + V.year) + '</div>';
   h += '<div class="desc">' + V.desc + '</div>';
   h += '<div class="foot"><div class="views"><button data-view="off">◻ Off</button><button data-view="armor">⬢ Armor</button><button data-view="xray">◎ X-Ray</button></div>';
   const req = S.requirement(sel);
