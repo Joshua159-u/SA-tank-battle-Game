@@ -755,14 +755,14 @@ function renderInfo() {
   const best = Math.max(...G.ammo.map((a) => a.pen), V.sec ? V.sec.pen : 0);
   const primaryMGOnly = !!(V.mg && V.mg.mount === 'main' && G.ammo.length === 0);
   const gameOnlyStats = !!V.gameOnlyStats;
-  let h = '<div class="ih"><button type="button" data-info-collapse title="Hide vehicle information" aria-label="Hide vehicle information">◀</button><span>' + nationFlagImage(nat, 'nation-flag info-flag') + ' ' + sel + '</span></div><div class="sub"><span>Rank: <b>' + RANKS[V.rank] + '</b></span><span>Battle rating: <b>' + brStr(V.br) + '</b></span></div>';
+  let h = '<div class="ih"><button type="button" data-info-collapse title="Hide vehicle information" aria-label="Hide vehicle information">◀</button><span>' + nationFlagImage(nat, 'nation-flag info-flag') + ' ' + sel + (gameOnlyStats ? ' <span style="display:inline-block;margin-left:6px;padding:3px 6px;border-radius:5px;background:#665022;color:#ffe5a6;font-size:9px;font-weight:800;letter-spacing:.45px;vertical-align:middle">GAME-ONLY DESIGN</span>' : '') + '</span></div><div class="sub"><span>Rank: <b>' + RANKS[V.rank] + '</b></span><span>Battle rating: <b>' + brStr(V.br) + '</b></span></div>';
   const R = (k, v) => '<div class="r"><span>' + k + ':</span><span>' + v + '</span></div>';
   h += '<div class="grp"><div class="w">Guns</div>' +
     (primaryMGOnly
       ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div><div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration · Main weapon (LMB)</div>'
       : '<div class="w">' + G.name + ' (Ammo: ' + shells + ')</div>' +
         (V.sec ? '<div class="w">' + V.sec.name + ' (Ammo: ' + V.sec.c + ')</div>' : '') +
-        '<div style="color:#9fb0c0">' + G.ammo.map((a) => a.n + ' · ' + a.pen + ' mm' + (gameOnlyStats ? ' (game value)' : '')).join('<br>') + '</div>' +
+        '<div style="color:#9fb0c0">' + G.ammo.map((a) => a.n + (gameOnlyStats ? ' · Penetration: ' + a.pen + ' mm (game value)' : ' · ' + a.pen + ' mm')).join('<br>') + '</div>' +
         (V.mg ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div>' +
           '<div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration</div>' : '')) +
     '</div>';
