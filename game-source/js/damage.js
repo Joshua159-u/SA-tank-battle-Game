@@ -109,6 +109,7 @@ function closestCrewHitboxPoint(crew, point) {
   return { centre, nearest, distance: nearest.distanceTo(point) };
 }
 
+// Check every generated probe against the firing tank; turn any inward-facing probe 90 degrees away.
 function pressureProbeDirections(incoming, count, impactPoint, shooter) {
   const axis = incoming.clone().normalize();
   const seed = Math.abs(axis.y) < .92
