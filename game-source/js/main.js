@@ -1069,21 +1069,16 @@ hangar.onShotEnd = () => {
 };
 hangar.onResult = (R) => {
   const penetrated = R.kind === 'pen';
-  body.classList.toggle('mode-pen', penetrated);
-  if (penetrated) $('inspHelp').textContent = 'PENETRATION X-RAY: the test shell penetrated the armor · showing the temporary internal result';
+  body.classList.toggle('mode-pen', penetrated && !R.overpressure);
+  if (R.overpressure) $('inspHelp').textContent = 'OVERPRESSURE X-RAY: showing the crew and internal modules affected by the hit';
+  else if (penetrated) $('inspHelp').textContent = 'PENETRATION X-RAY: the test shell penetrated the armor · showing the temporary internal result';
   else updateInspViewUI(hangar.mode);
   const t = R.overpressure
-    ? '<b style="color:#ff8a5a">OVERPRESSURE · CREW · NO SHELL PENETRATION</b>'
-    : R.kind === 'pen' ? '<b style="color:#ff8a5a">Penetration</b>' : R.kind === 'ricochet' ? '<b style="color:#fde047">Ricochet</b>' : R.kind === 'part' ? '<b>Hit on ' + R.zone + '</b>' : '<b style="color:#cbd5e1">No penetration</b>';
+    ? '<b style="color:#ff8a5a">OVERPRESSURE · CREW · ' + (penetrated ? 'PENETRATION' : 'NO PENETRATION') + '</b>'
+    : penetrated ? '<b style="color:#ff8a5a">Penetration</b>' : R.kind === 'ricochet' ? '<b style="color:#fde047">Ricochet</b>' : R.kind === 'part' ? '<b>Hit on ' + R.zone + '</b>' : '<b style="color:#cbd5e1">No penetration</b>';
   const ev = [...new Set(R.events)];
-  const pressurePlates = Array.from(new Map((R.pressureArmorHits || [])
-    .filter((plate) => Number.isInteger(plate?.armorKey))
-    .map((plate) => [`${plate.armorKey}:${plate.nm}`, plate])).values());
-  const pressureInfo = pressurePlates.length
-    ? '<div style="color:#ffb56a;margin:4px 0">Pressure path through: ' + pressurePlates.map((plate) => plate.nm + ' · ' + plate.mm + ' mm').join(' → ') + '</div>'
-    : '';
-  const heading = penetrated ? 'PENETRATION X-RAY' : R.overpressure ? 'OVERPRESSURE RESULT' : 'SHOT RESULT';
-  $('shotRes').innerHTML = '<div style="color:#67d5ff;font-weight:800;letter-spacing:.08em">' + heading + '</div>' + t + '<div style="color:#9fb0c0;margin:4px 0">' + R.ammo.n + ' (' + R.ammo.pen + ' mm) vs ' + (R.plates || []).map((p) => p.nm + ' ' + p.mm + ' mm @ ' + p.angle + '° = ' + p.eff + ' mm').join(' → ') + '</div>' + pressureInfo + (ev.length ? ev.map((x) => '<div>• ' + x + '</div>').join('') : '<div style="color:#9fb0c0">No internal damage</div>');
+  const heading = R.overpressure ? 'OVERPRESSURE X-RAY' : penetrated ? 'PENETRATION X-RAY' : 'SHOT RESULT';
+  $('shotRes').innerHTML = '<div style="color:#67d5ff;font-weight:800;letter-spacing:.08em">' + heading + '</div>' + t + '<div style="color:#9fb0c0;margin:4px 0">' + R.ammo.n + ' (' + R.ammo.pen + ' mm) vs ' + (R.plates || []).map((p) => p.nm + ' ' + p.mm + ' mm @ ' + p.angle + '° = ' + p.eff + ' mm').join(' → ') + '</div>' + (ev.length ? ev.map((x) => '<div>• ' + x + '</div>').join('') : '<div style="color:#9fb0c0">No internal damage</div>');
   $('shotRes').style.display = 'block';
 };
 $('inspBar').onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) setInspView(b.dataset.v); };
