@@ -679,7 +679,7 @@ function ground(c) {
   let tw = 0, lowerTop, Wi;
 
   if (tracked) {
-    const R = THULL[hullProfile] || THULL[st] || THULL.centurion;
+    const R = ZA_CONCEPT_TANK_HULLS[hullProfile] || THULL[hullProfile] || THULL[st] || THULL.centurion;
     tw = M.tw || Math.max(.38, Math.min(.66, W * .17)); Wi = W - 2 * tw - .04;
     lowerTop = clr + H * R.lt;
     const gear = trackGear(c, hull, M, W, tw, R.wide ? lowerTop - .02 : lowerTop + .1);
