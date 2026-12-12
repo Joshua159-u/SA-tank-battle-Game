@@ -478,7 +478,8 @@ function splash(unit, p, T, R, skip) {
   const skipAxleZ = skip && skip.kind === 'wheel' && Number.isFinite(Number(skip.axleZ))
     ? Number(skip.axleZ) : null;
   for (const md of unit.v.modules) {
-    if (md === skip || !(md.kind === 'track' || md.kind === 'wheel' || md.kind === 'barrel' || md.kind === 'launcher')) continue;
+    if (md === skip || !(md.kind === 'track' || md.kind === 'wheel' || md.kind === 'barrel' ||
+          md.kind === 'mgBarrel' || md.kind === 'mgBreech' || md.kind === 'launcher')) continue;
     // If the shell directly hits one tyre, its splash must not also detach the
     // opposite tyre on that same axle at the same projected position.
     if (skipAxleZ !== null && md.kind === 'wheel' && Number.isFinite(Number(md.axleZ)) &&

@@ -167,27 +167,13 @@ function buildModuleVis(g, kind, [w, h, d], mat, vehicleName) {
       add(new THREE.CylinderGeometry(r, r, h * .9, 8), -w / 2 + (i + .5) * w / nx, 0, -d / 2 + (j + .5) * d / nz);
       add(new THREE.ConeGeometry(r, h * .2, 8), -w / 2 + (i + .5) * w / nx, h * .5, -d / 2 + (j + .5) * d / nz);
     }
-  } else if (kind === 'breech') {
+  } else if (kind === 'breech' || kind === 'mgBreech') {
     add(new THREE.BoxGeometry(w, h, d * .7), 0, 0, -d * .1);
     add(new THREE.CylinderGeometry(w * .3, w * .3, d, 10), 0, 0, d * .1, Math.PI / 2);
-  } else if (kind === 'barrel') {
-    if (vehicleName === 'ZSU-23-4 Shilka') {
-      // Four separate visible barrel shapes in one shared, non-operational X-ray module.
-      const r = Math.max(.025, Math.min(w * .04, h * .08));
-      const offsets = [[-.22, .14], [.22, .14], [-.22, -.12], [.22, -.12]];
-      offsets.forEach(([x, y]) => {
-        add(new THREE.CylinderGeometry(r, r, d * .96, 12).rotateX(Math.PI / 2), x, y, 0);
-        add(new THREE.TorusGeometry(r * 1.22, r * .22, 6, 12), x, y, d * .45);
-      });
-    } else if (vehicleName === 'Bosvark AA') {
-      // Two separate, plain display tubes; this is a cosmetic X-ray view only.
-      const r = Math.max(.018, Math.min(w * .06, h * .12));
-      for (const x of [-.16, .16]) {
-        add(new THREE.CylinderGeometry(r, r, d * .96, 12).rotateX(Math.PI / 2), x, 0, 0);
-      }
-    } else {
-      add(new THREE.CylinderGeometry(w * .5, w * .5, d, 10), 0, 0, 0, Math.PI / 2);
-    }
+  } else if (kind === 'barrel' || kind === 'mgBarrel') {
+    const r = Math.max(.018, Math.min(w * .22, h * .22));
+    add(new THREE.CylinderGeometry(r, r, d * .96, 12).rotateX(Math.PI / 2), 0, 0, 0);
+    add(new THREE.TorusGeometry(r * 1.22, r * .22, 6, 12), 0, 0, d * .45);
   } else if (kind === 'wheel') {
     add(new THREE.CylinderGeometry(h / 2, h / 2, w, 14), 0, 0, 0, 0, 0, Math.PI / 2);
   } else if (kind === 'fuel') {
@@ -922,35 +908,57 @@ c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
   if (Gm.len > 0) {
     const z0 = st === 'ratel' ? .29 : (st === 'eland' || st === 'marmon') ? .25 : .35;
     const barrelZ = z0 + (st === 'sherman' ? -.03 : 0);
-    // Bosvark: paired, plain cosmetic covers only. These are abstract
-    // non-functional shapes, not breeches or working weapon components.
-    if (st === 'bosvark' && Gm.dual) {
-      // Separate shallow cosmetic bases keep the two simple tubes visually distinct.
-      for (const x of [-.16, .16]) {
-        c.mesh(gp, box(.09, .09, .18), c.acc, x, 0, barrelZ - .035);
-      }
-    }
-    // Generic visual-only tubes. The Bosvark pair is spaced as two separate shapes.
+    // Every tube receives independent game damage and X-ray records.
     const xs = Gm.quad
       ? [[-.22, .14], [.22, .14], [-.22, -.12], [.22, -.12]]
       : Gm.dual
         ? (st === 'bosvark' ? [[-.16, 0], [.16, 0]] : [[-.12, 0], [.12, 0]])
         : [[0, 0]];
-    let bar;
-    for (const [x, y] of xs) {
-      bar = c.mesh(gp, cylZ(Gm.r * 1.15, Gm.r * 1.6, Gm.len, 14), DARK, x, y, barrelZ + Gm.len / 2);
+    const primaryMG = S.mg?.mount === 'main';
+    const barrelKind = primaryMG ? 'mgBarrel' : 'barrel';
+    const breechKind = primaryMG ? 'mgBreech' : 'breech';
+    const barrelBase = primaryMG ? 'Machine-gun barrel' : 'Gun barrel';
+    const breechBase = primaryMG ? 'Machine-gun breech' : 'Gun breech';
+    xs.forEach(([x, y], index) => {
+      const number = index + 1;
+      const barrelName = xs.length > 1 ? barrelBase + ' ' + number : barrelBase;
+      const breechName = xs.length > 1 ? breechBase + ' ' + number : breechBase;
+      if (st === 'bosvark' && Gm.dual) {
+        c.mesh(gp, box(.09, .09, .18), c.acc, x, y, barrelZ - .035);
+      }
+      const bar = c.mesh(gp, cylZ(Gm.r * 1.15, Gm.r * 1.6, Gm.len, 14), DARK, x, y, barrelZ + Gm.len / 2);
       if (Gm.quad) c.mesh(gp, cylZ(Gm.r * 2, Gm.r * 2, .5, 8), DARK, x, y, barrelZ + Gm.len * .82);
-      if (x !== 0 || y !== 0) { bar.userData.armor = { mm: 15, nm: 'Gun barrel', frame: 'turret' }; }
-    }
+      const barrelModule = c.module(gp, barrelKind, barrelName,
+        [Math.max(.11, Gm.r * 4.4), Math.max(.11, Gm.r * 4.4), Gm.len],
+        [x, y, barrelZ + Gm.len / 2],
+        { System: S.gun.name, Tube: number + ' / ' + xs.length, Length: Gm.len.toFixed(1) + ' m' },
+        { tubeIndex: index });
+      bar.userData.armor = { mm: 30, nm: barrelName, frame: 'turret', mod: barrelModule };
+      if (!c.armor.includes(bar)) c.armor.push(bar);
+
+      if (st !== 'zt3') {
+        const breechModule = c.module(gp, breechKind, breechName,
+          [Math.max(.18, Gm.r * 4.8), Math.max(.18, Gm.r * 4.5), .72],
+          [x, y, barrelZ - .34],
+          {
+            System: S.gun.name, Tube: number + ' / ' + xs.length,
+            Reload: primaryMG ? 'Continuous feed' : S.gun.reload + ' s',
+            Ammunition: S.gun.ammo.map((a) => a.n).join(', ') || 'Machine-gun belt'
+          },
+          { tubeIndex: index });
+        // The breech collision volume is independent and directly damageable.
+        breechModule.hb.userData.armor = {
+          mm: 24, nm: breechName, frame: 'turret', mod: breechModule
+        };
+        if (!c.armor.includes(breechModule.hb)) c.armor.push(breechModule.hb);
+      }
+    });
     if (Gm.quad) c.mesh(gp, box(.75, .55, .6), c.acc, 0, 0, .1);
     if (Gm.fume) c.mesh(gp, cylZ(Gm.r * 1.85, Gm.r * 1.85, Math.max(.3, Gm.len * .1), 12), DARK, 0, 0, barrelZ + Gm.len * Gm.fume);
     if (Gm.sleeve) for (let i = 0; i < 3; i++) c.mesh(gp, cylZ(Gm.r * 1.45, Gm.r * 1.45, Gm.len * .16, 12), c.acc, 0, 0, barrelZ + Gm.len * (.18 + i * .25));
     if (Gm.brake === 1) { c.mesh(gp, cylZ(Gm.r * 1.9, Gm.r * 1.9, .28, 10), DARK, 0, 0, barrelZ + Gm.len); }
     if (Gm.brake === 2) { c.mesh(gp, box(Gm.r * 4.4, Gm.r * 2.6, .14), DARK, 0, 0, barrelZ + Gm.len - .08); c.mesh(gp, box(Gm.r * 4.4, Gm.r * 2.6, .14), DARK, 0, 0, barrelZ + Gm.len + .14); c.mesh(gp, cylZ(Gm.r * 1.3, Gm.r * 1.3, .4, 10), DARK, 0, 0, barrelZ + Gm.len + .03); }
     c.muzzle.position.set(0, 0, barrelZ + Gm.len + .15);
-    const bm = c.module(gp, 'barrel', 'Gun barrel', [Gm.quad ? .7 : Gm.dual ? .46 : Gm.r * 3, Gm.quad ? .5 : Gm.dual ? .22 : Gm.r * 3, Gm.len], [0, 0, barrelZ + Gm.len / 2], { Gun: S.gun.name, Length: Gm.len.toFixed(1) + ' m' });
-    for (const m of gp.children) if (m.userData.armor && m.userData.armor.nm === 'Gun barrel') { m.userData.armor.mod = bm; if (!c.armor.includes(m)) c.armor.push(m); }
-    bar.userData.armor = { mm: 30, nm: 'Gun barrel', frame: 'turret', mod: bm }; if (!c.armor.includes(bar)) c.armor.push(bar);
   } else c.muzzle.position.set(0, .45, 1.3);
   internals(c, hull, tu, gp, topY, lowerTop, th, tl, tw2);
 }
@@ -1817,8 +1825,7 @@ function internals(c, hull, tu, gp, topY, lowerTop, th, tl, tw) {
   tcrew.forEach((r) => c.module(tu, 'crew', r, [.5, .95, .55], [seats[r][0], -.2, seats[r][1]], crewSpec(r), { role: r }));
   if (M.style !== 'zt3') c.module(tu, 'ammo', 'Turret ammo rack', [tw * .45, .35, .45], [0, th * .35, -tl * .42], { Rounds: Math.floor(shells * .4) + ' rounds' });
   c.module(tu, 'tdrive', 'Turret drive', [.25, .3, .25], [-tw * .35, .05, tl * .2], { 'Traverse speed': S.trav + ' °/s', Type: S.mass > 20 ? 'Electro-hydraulic' : 'Manual / electric' });
-  if (M.style !== 'zt3') c.module(gp, 'breech', 'Gun breech', [Math.max(.3, M.gun.r * 5), Math.max(.28, M.gun.r * 4), .85], [0, 0, -.35], { Gun: S.gun.name, 'Reload': S.gun.reload + ' s', 'Vertical guidance': `${S.gun.dep[0]}° / +${S.gun.dep[1]}°`, Ammunition: S.gun.ammo.map((a) => `${a.n} (${a.pen} mm)`).join(', ') });
-  else c.module(tu, 'breech', 'Launcher sight & guidance unit', [.4, .3, .5], [.4, th * .5, .4], { System: 'ZT3 laser beam-riding guidance', Reload: S.gun.reload + ' s for 3 tubes' });
+  if (M.style === 'zt3') c.module(tu, 'breech', 'Launcher sight & guidance unit', [.4, .3, .5], [.4, th * .5, .4], { System: 'ZT3 laser beam-riding guidance', Reload: S.gun.reload + ' s for 3 tubes' });
 }
 
 // ─────────────── aircraft liveries and markings ───────────────
@@ -2413,15 +2420,37 @@ export function buildVehicle(name, camo = 0) {
       const mount = new THREE.Group(); mount.name = 'Machine-gun mount';
       mount.position.set(mg.mount === 'roof' ? -.24 : -.18, mg.mount === 'roof' ? .3 : .08, .28);
       (c.gp || c.hull || c.root).add(mount);
-      const paired = mg.mount === 'paired';
+      const countMatch = String(mg.name || '').match(/(\d+)\s*[×x]/i);
+      const barrelCount = countMatch ? Math.max(1, Math.min(4, Number(countMatch[1]) || 1))
+        : /quad|four/i.test(mg.name || '') ? 4
+          : /twin|dual|double|paired/i.test(mg.name || '') || mg.mount === 'paired' ? 2 : 1;
       const radius = String(mg.calibre).startsWith('14.5') ? .025 : String(mg.calibre).startsWith('12.7') ? .019 : .012;
       const length = String(mg.calibre).startsWith('14.5') ? 1.05 : String(mg.calibre).startsWith('12.7') ? .9 : .72;
-      const positions = paired ? [-.19, .19] : [0];
-      for (const x of positions) {
+      const positions = barrelCount === 4 ? [-.21, -.07, .07, .21]
+        : barrelCount === 3 ? [-.16, 0, .16]
+          : barrelCount === 2 ? [-.12, .12] : [0];
+      positions.forEach((x, index) => {
+        const number = index + 1;
+        const barrelName = barrelCount > 1 ? 'Machine-gun barrel ' + number : 'Machine-gun barrel';
+        const breechName = barrelCount > 1 ? 'Machine-gun breech ' + number : 'Machine-gun breech';
         const barrel = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 8), DARK);
         barrel.rotation.x = Math.PI / 2; barrel.position.set(x, 0, length / 2); mount.add(barrel);
-      }
-      const receiver = new THREE.Mesh(new THREE.BoxGeometry(paired ? .52 : .12, .11, .2), STEEL);
+        if (k !== 'plane' && k !== 'heli') {
+          const barrelModule = c.module(mount, 'mgBarrel', barrelName,
+            [Math.max(.09, radius * 4.5), Math.max(.09, radius * 4.5), length],
+            [x, 0, length / 2], { System: mg.name, Tube: number + ' / ' + barrelCount, Calibre: mg.calibre },
+            { tubeIndex: index });
+          barrel.userData.armor = { mm: 18, nm: barrelName, frame: 'turret', mod: barrelModule };
+          c.armor.push(barrel);
+          const breechModule = c.module(mount, 'mgBreech', breechName,
+            [Math.max(.12, radius * 6), .12, .24], [x, 0, -.015],
+            { System: mg.name, Tube: number + ' / ' + barrelCount, Calibre: mg.calibre },
+            { tubeIndex: index });
+          breechModule.hb.userData.armor = { mm: 16, nm: breechName, frame: 'turret', mod: breechModule };
+          c.armor.push(breechModule.hb);
+        }
+      });
+      const receiver = new THREE.Mesh(new THREE.BoxGeometry(barrelCount > 1 ? .52 : .12, .11, .2), STEEL);
       receiver.position.set(0, 0, -.02); mount.add(receiver);
       mgMuzzle = new THREE.Object3D(); mgMuzzle.position.set(0, 0, length); mount.add(mgMuzzle);
     }

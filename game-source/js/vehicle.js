@@ -246,9 +246,21 @@ export class Unit {
       : this.hasCrewRole('Pilot') ? 'Pilot' : null;
     return !operatorRole || this.station(operatorRole);
   }
+  hasFunctionalWeaponTube(barrelKind = 'barrel', breechKind = 'breech') {
+    const barrels = this.mods(barrelKind);
+    const breeches = this.mods(breechKind);
+    if (!barrels.length && !breeches.length) return true;
+    if (!barrels.length) return breeches.some((part) => part.hp > 0);
+    return barrels.some((barrel) => barrel.hp > 0 &&
+      (!breeches.length || breeches.some((breech) =>
+        breech.hp > 0 && (breech.tubeIndex == null || barrel.tubeIndex == null ||
+          breech.tubeIndex === barrel.tubeIndex))));
+  }
   canFire() {
-    if (this.spec.mg?.mount === 'main' && !this.ammo.length) return this.canOperateMG();
-    if (!this.ok('breech') || !this.ok('barrel')) return false;
+    if (this.spec.mg?.mount === 'main' && !this.ammo.length) {
+      return this.hasFunctionalWeaponTube('mgBarrel', 'mgBreech') && this.canOperateMG();
+    }
+    if (!this.hasFunctionalWeaponTube('barrel', 'breech')) return false;
     return this.canOperateMG();
   }
   canReload() {
@@ -267,8 +279,8 @@ export class Unit {
   repairDuration(target) {
     if (target === 'fire') return 4;
     const durations = {
-      wheel: 5, track: 6, radiator: 6, barrel: 6, fuel: 6,
-      hdrive: 7, tail: 7, trans: 8, breech: 8, ammo: 8,
+      wheel: 5, track: 6, radiator: 6, barrel: 6, mgBarrel: 6, fuel: 6,
+      hdrive: 7, tail: 7, trans: 8, breech: 8, mgBreech: 8, ammo: 8,
       launcher: 8, tdrive: 8, engine: 10, wing: 10, rotor: 10
     };
     return durations[target && target.kind] || 7;
@@ -1169,7 +1181,8 @@ export class Unit {
     return this.muzzleShot(a, this.v.muzzle);
   }
   tryFireMG() {
-    if (!this.mg || !this.alive || this.mg.c <= 0 || this.mgRl > 0) return null;
+    if (!this.mg || !this.alive || this.mg.c <= 0 || this.mgRl > 0 ||
+        !this.hasFunctionalWeaponTube('mgBarrel', 'mgBreech')) return null;
     // The machine gun remains operable when the main cannon's breech/barrel
     // is destroyed, while still requiring its normal crew-control station.
     if (this.air !== 'plane' && !this.canOperateMG()) return null;

@@ -58,6 +58,8 @@ export const MOD = {
   crew:     { hp: 55,  col: 0x55a8e8, name: 'Crew' },
   breech:   { hp: 90,  col: 0x9be07a, name: 'Gun breech' },
   barrel:   { hp: 70,  col: 0x7fcf5a, name: 'Gun barrel' },
+  mgBreech: { hp: 70,  col: 0x9be07a, name: 'Machine-gun breech' },
+  mgBarrel: { hp: 55,  col: 0x7fcf5a, name: 'Machine-gun barrel' },
   tdrive:   { hp: 60,  col: 0xc9d2dc, name: 'Turret drive' },
   hdrive:   { hp: 60,  col: 0xc9d2dc, name: 'Horizontal drive' },
   track:    { hp: 140, col: 0x6d737c, name: 'Track' },
@@ -1141,7 +1143,7 @@ const ZA_GROUND_CONCEPTS = [
     desc: 'Fictional high-rank wheeled support vehicle. Its sensor-like upper structure and all gameplay ratings are original inventions.',
     m: { L: 7.7, W: 2.85, H: 1.82, clr: .5, axles: [-2.35, -1.15, 1.1, 2.35], wr: .62,
       tur: { shape: 'shilka', z: -.12, w: 1.9, l: 2.05, h: .78 },
-      gun: { len: 1.8, r: .024, quad: 1, brake: 0 }, style: 'concept3' }
+      gun: { len: 1.8, r: .024, dual: 1, brake: 0 }, style: 'concept3' }
   },
   {
     name: 'Aardwolf Heavy Mk.V', template: 'TTD',
