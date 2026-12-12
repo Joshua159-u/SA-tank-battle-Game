@@ -111,24 +111,34 @@ export const S = {
   level() { return 1 + Math.floor(Math.sqrt(this.xp / 400)); },
 
   owns(n) { return this.nations[VEH[n].nat].owned.includes(n); },
-  researched(n) { const N = this.nations[VEH[n].nat]; return N.owned.includes(n) || (N.rp[n] || 0) >= VEH[n].rp; },
-  // Only the explicitly assigned direct parent can unlock a vehicle.
-  // Root entries have no random prerequisite from an unrelated branch.
+  // A vehicle only counts as researched for the next step when its complete
+  // prerequisite chain is also satisfied. Existing owned vehicles stay playable.
+  researched(n) {
+    const V = VEH[n];
+    if (!V) return false;
+    const N = this.nations[V.nat];
+    if (!N) return false;
+    const completed = N.owned.includes(n) || (N.rp[n] || 0) >= V.rp;
+    return completed && this.requirement(n).ok;
+  },
   requirement(n) {
     const V = VEH[n];
+    if (!V) return { ok: false, text: 'Unknown vehicle' };
     if (V.parent) return { ok: this.researched(V.parent), text: V.parent };
     return { ok: true, text: '' };
   },
   status(n) {
     if (this.owns(n)) return 'owned';
-    if (this.researched(n)) return 'buy';
     if (!this.requirement(n).ok) return 'locked';
+    if (this.researched(n)) return 'buy';
     const V = VEH[n], N = this.nations[V.nat];
     return (N.targets && N.targets[V.cat] === n) || (N.target === n && VEH[N.target]?.cat === V.cat)
       ? 'researching' : 'available';
   },
   setTarget(n) {
-    const V = VEH[n], N = this.nations[V.nat], category = V.cat;
+    const V = VEH[n];
+    if (!V || !this.requirement(n).ok) return false;
+    const N = this.nations[V.nat], category = V.cat;
     N.targets = N.targets || {};
     N.freeByCat = N.freeByCat || {};
     N.targets[category] = n;
@@ -138,10 +148,11 @@ export const S = {
     N.free = 0;
     if (free) this.addRP(V.nat, free, category);
     this.save();
+    return true;
   },
   buy(n) {
     const V = VEH[n], N = this.nations[V.nat];
-    if (this.sl < V.sl || !this.researched(n)) return false;
+    if (!this.requirement(n).ok || this.sl < V.sl || !this.researched(n)) return false;
     this.sl -= V.sl;
     N.owned.push(n);
     if (N.targets && N.targets[V.cat] === n) N.targets[V.cat] = null;
@@ -158,7 +169,7 @@ export const S = {
     const requested = Math.max(0, Number(rp) || 0);
     let left = requested;
     const target = N.targets[cat] || (N.target && VEH[N.target]?.cat === cat ? N.target : null);
-    if (target && VEH[target] && !this.researched(target)) {
+    if (target && VEH[target] && this.requirement(target).ok && !this.researched(target)) {
       const need = Math.max(0, VEH[target].rp - (N.rp[target] || 0));
       const applied = Math.min(need, left);
       N.rp[target] = (N.rp[target] || 0) + applied;

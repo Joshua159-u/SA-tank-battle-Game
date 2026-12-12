@@ -846,7 +846,7 @@ function renderInfo() {
     const have = S.nations[V.nat].rp[sel] || 0;
     h += '<button class="act' + (st === 'researching' ? ' gold' : '') + '" id="resV">' + (st === 'researching' ? '🔬 Researching… ' : '🔬 Research ') + fmt(have) + ' / ' + fmt(V.rp) + ' RP</button><div class="bar" style="margin:4px 8px"><i style="width:' + (have / V.rp * 100) + '%"></i></div>';
   }
-  if (V.parent) h += '<div class="desc" style="font-style:normal">Requires: ' + V.parent + (S.owns(V.parent) ? ' ✓' : '') + '</div>';
+  if (V.parent) h += '<div class="desc" style="font-style:normal">Requires: ' + V.parent + (S.researched(V.parent) ? ' ✓' : '') + '</div>';
   h += '<button class="act" id="testD">🎯 Test drive</button>';
   h += '</div>';
   $('info').innerHTML = h;
@@ -860,9 +860,13 @@ function renderRight() {
   const free = Math.max(0, Number(N.freeByCat && N.freeByCat[category]) || 0) + Math.max(0, Number(N.free) || 0);
   const categoryName = CATS.find((item) => item.id === category)?.name || category;
   let h = '<h4>Research · ' + categoryName + '</h4>';
-  if (t && !S.researched(t)) {
+  if (t && !S.owns(t) && !S.requirement(t).ok) {
+    h += '<div style="color:#9fb0c0">' + t + ' is locked – research ' + S.requirement(t).text + ' first.</div>';
+  } else if (t && !S.owns(t) && !S.researched(t)) {
     const have = N.rp[t] || 0;
     h += '<div><b>' + t + '</b></div><div class="bar"><i style="width:' + (have / VEH[t].rp * 100) + '%"></i></div><div style="color:#9fb0c0">' + fmt(have) + ' / ' + fmt(VEH[t].rp) + ' RP · earned with ' + categoryName + ' vehicles</div>';
+  } else if (t && S.owns(t)) {
+    h += '<div style="color:#9fb0c0">' + t + ' is already owned.</div>';
   } else {
     h += '<div style="color:#9fb0c0">' + (t ? t + ' is researched – buy it in the tree.' : 'Nothing selected. Open ︽ Research ︽ and pick the next vehicle in this tree.') + '</div>' + (free ? '<div style="color:#fde68a">Unspent in this tree: ' + fmt(free) + ' RP</div>' : '');
   }

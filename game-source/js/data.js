@@ -1345,12 +1345,33 @@ if (false) for (const spec of ZA_GROUND_CONCEPTS) {
   });
 }
 
-VEH['Semel'].parent = null;
-VEH['Bosvark AA'].parent = null;
-VEH['Olifant Mk1A'].parent = 'Semel';
-VEH['Olifant Mk1B'].parent = 'Olifant Mk1A';
-VEH['Olifant Mk2'].parent = 'Olifant Mk1B';
-VEH['TTD'].parent = 'Olifant Mk2';
+// Each South African Army line is a strict chain: every vehicle after the
+// first requires the exact vehicle immediately before it in that branch.
+// Root vehicles are the first entries of independent research lines.
+const ZA_ARMY_RESEARCH_LINES = Object.freeze([
+  ['Marmon-Herrington Mk IV', 'Eland 20', 'Eland-90', 'Rooikat 76', 'Rooikat 105'],
+  ['Marmon-Herrington Mk IV', 'SARC Mk VI', 'Cheetah Mk.I', 'Cheetah Mk.II', 'Bismarck', 'MTTD'],
+  ['SARC Mk VI', 'Concept 1', 'Concept 2', 'Concept 3'],
+  ['Eland 60', 'Ratel 60', 'Ratel 20', 'Ratel-90', 'Ratel ZT3', 'Badger Fire Support'],
+  ['Skokiaan', 'Semel', 'Olifant Mk1A', 'Olifant Mk1B', 'Olifant Mk2', 'TTD'],
+  ['G6 Rhino', 'T6 Turret', 'T5-52 Condor'],
+  ['Cactus', 'Ystervark', 'ZA-35'],
+  ['Bosvark AA']
+]);
+
+for (const line of ZA_ARMY_RESEARCH_LINES) {
+  for (let i = 1; i < line.length; i++) {
+    const previousName = line[i - 1];
+    const currentName = line[i];
+    const previous = VEH[previousName];
+    const current = VEH[currentName];
+    if (!previous || !current) throw new Error('Missing South African Army research-line vehicle: ' + previousName + ' -> ' + currentName);
+    if (previous.nat !== 'ZA' || current.nat !== 'ZA' || previous.cat !== 'army' || current.cat !== 'army' || previous.col !== current.col) {
+      throw new Error('Invalid South African Army research-line link: ' + previousName + ' -> ' + currentName);
+    }
+    current.parent = previousName;
+  }
+}
 
 // Aircraft design helper: visual silhouettes come from the procedural plane
 // builder; livery, wing proportions and arcade ratings are specific to each design.
@@ -1822,6 +1843,16 @@ if (false) for (const spec of ZA_TANK_CONCEPTS) {
 // dedicated hull recipe in models.js.
 // Research integrity: explicit parents must exist in the same nation and category.
 for (const [name, vehicle] of Object.entries(VEH)) {
+  if (vehicle.nat === 'ZA' && vehicle.cat === 'army' && vehicle.parent && VEH[vehicle.parent] && VEH[vehicle.parent].col !== vehicle.col) {
+    throw new Error('South African Army parent must be in the same tree column: ' + name + ' -> ' + vehicle.parent);
+  }
+  const visited = new Set([name]);
+  let ancestorName = vehicle.parent;
+  while (ancestorName) {
+    if (visited.has(ancestorName)) throw new Error('Cyclic vehicle research requirement involving ' + name);
+    visited.add(ancestorName);
+    ancestorName = VEH[ancestorName]?.parent || null;
+  }
   if (!vehicle.parent) continue;
   const parent = VEH[vehicle.parent];
   if (!parent) throw new Error('Vehicle ' + name + ' has missing parent ' + vehicle.parent);
