@@ -1,3 +1,4 @@
+// Deployment rebuild marker: 2026-12-12 public republish.
 import * as THREE from 'three';
 import { SPAWNS, ENEMY_SPAWNS, MAP_NAME, MAP_LIST, MAP_SPAN, AIR, runway, enemyRunway, mapPreview, mapPreviewAsync, setTerrainQuality } from './terrain.js';
 import { Sound, engineOff, music } from './sound.js';
