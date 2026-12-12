@@ -292,7 +292,22 @@ const ZA_CONCEPT_TANK_FINISH = Object.freeze({
   'Karoo AA Mk.II': 'support',
   'Rooiveld SPAA Mk.IV': 'support',
   'Mamba IFV Mk.V': 'ifv',
-  'Korhaan SPAA Mk.V': 'support'
+  'Korhaan SPAA Mk.V': 'support',
+  'SARC Mk VI': 'scout',
+  'Cheetah Mk.I': 'scout',
+  'Cheetah Mk.II': 'scout',
+  'Bismarck': 'heavy',
+  'MTTD': 'demonstrator',
+  'Concept 1': 'armoured-car',
+  'Concept 2': 'armoured-car',
+  'Concept 3': 'carrier',
+  'Skokiaan': 'tracked',
+  'G6 Rhino': 'artillery-carrier',
+  'T6 Turret': 'tracked-project',
+  'T5-52 Condor': 'truck-carrier',
+  'Cactus': 'support',
+  'Ystervark': 'support',
+  'ZA-35': 'wheeled-support'
 });
 
 // Extra mesh dressing is display-only: no added hitboxes, armour plates, weapon parts or collision.
