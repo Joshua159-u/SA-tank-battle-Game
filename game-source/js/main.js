@@ -12,6 +12,7 @@ import { Hangar } from './hangar.js';
 import { Battle } from './battle.js';
 import { createModeSessions } from './mode-sessions.js';
 import { drawFull } from './hud.js';
+import { HistoryGallery } from './history-gallery.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -173,6 +174,7 @@ if (!S.named && S.name === 'Commander') {
   S.save();
 }
 const hangar = new Hangar(RN);
+const historyGallery = new HistoryGallery();
 const battle = new Battle(RN);
 battle.localPlayerName = ACTIVE_ACCOUNT.displayName;
 
@@ -997,6 +999,7 @@ $('presetMenu').onclick = async (e) => {
 $('menuBtn').onclick = (e) => { e.stopPropagation(); const m = $('menu'); m.style.display = m.style.display === 'flex' ? 'none' : 'flex'; };
 $('menu').onclick = async (e) => {
   const b = e.target.closest('[data-m]'); if (!b) return; $('menu').style.display = 'none';
+  if (b.dataset.m === 'history') { historyGallery.open(); return; }
   if (b.dataset.m === 'accounts') { await logoutToAccountScreen(); return; }
   if (b.dataset.m === 'name') askName();
   if (b.dataset.m === 'help') flash({ title: 'Controls', text: CONTROLS });
