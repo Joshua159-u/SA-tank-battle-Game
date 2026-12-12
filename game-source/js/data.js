@@ -1042,7 +1042,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   {
     name: 'Cheetah Mk.II', template: 'Rooikat 76', col: 0, rank: 3,
     br: 3.0, parent: 'Cheetah Mk.I', rp: 9800, sl: 18500, year: 1984,
-    type: 'Armoured-car prototype · arcade museum profile',
+    type: 'Armoured-car prototype',
     desc: 'Later Cheetah prototype in the same development family. The model is a simplified playable interpretation, with fictional arcade values.',
     mass: 22, fuel: 460, power: 420, vmax: 96, vrev: 27, trav: 27, impact: 96,
     armor: { h: [38, 25, 17, 10, 9], t: [40, 27, 18, 11] },
@@ -1090,7 +1090,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   {
     name: 'Concept 2', template: 'Rooikat 76', col: 0, rank: 2,
     br: 2.3, parent: 'Concept 1', rp: 4300, sl: 8500, year: 1977,
-    type: 'Armoured-car programme concept · arcade museum profile',
+    type: 'Armoured-car programme concept',
     desc: 'Second 8×8 concept in the New Generation Armoured Car programme. Its playable characteristics are invented for arcade balance.',
     mass: 19, fuel: 390, power: 350, vmax: 93, vrev: 25, trav: 26, impact: 80,
     armor: { h: [32, 22, 15, 9, 8], t: [34, 23, 16, 10] },
@@ -1102,7 +1102,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   {
     name: 'Concept 3', template: 'Rooikat 76', col: 0, rank: 3,
     br: 2.9, parent: 'Concept 2', rp: 9200, sl: 17800, year: 1979,
-    type: 'Armoured-car programme concept · arcade museum profile',
+    type: 'Armoured-car programme concept',
     desc: 'Third concept from the New Generation Armoured Car programme, associated with the Saracen family. This is a simplified playable game model.',
     mass: 20, fuel: 410, power: 365, vmax: 94, vrev: 26, trav: 27, impact: 94,
     armor: { h: [36, 24, 16, 10, 9], t: [38, 25, 17, 11] },
@@ -1176,7 +1176,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   {
     name: 'Ystervark', template: 'Bosvark AA', col: 3, rank: 2,
     br: 2.5, parent: 'Cactus', rp: 4700, sl: 9100, year: 1980,
-    type: 'Air-defence support vehicle · arcade museum profile',
+    type: 'Air-defence support vehicle',
     desc: 'Locally adapted mobile support vehicle associated with air-defence units. The playable model is a simplified game interpretation.',
     mass: 15, fuel: 350, power: 285, vmax: 76, vrev: 20, trav: 24, impact: 82,
     armor: { h: [31, 21, 14, 9, 8], t: [34, 23, 15, 10] },
