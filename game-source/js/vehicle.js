@@ -247,6 +247,7 @@ export class Unit {
     return !operatorRole || this.station(operatorRole);
   }
   canFire() {
+    if (this.spec.mg?.mount === 'main' && !this.ammo.length) return this.canOperateMG();
     if (!this.ok('breech') || !this.ok('barrel')) return false;
     return this.canOperateMG();
   }
