@@ -110,6 +110,8 @@ if (!GRAPHICS[graphicsQuality]) graphicsQuality = LOW_POWER_DEVICE ? 'low' : 'hi
 
 S.load(ACTIVE_ACCOUNT.gameState || {});
 setCloudProfileUserId(ACTIVE_ACCOUNT.userId, ACTIVE_ACCOUNT.id);
+// Save the one-time removed-vehicle RP refund after the cloud profile is selected.
+if (S.removedVehicleRPRefunded > 0) S.save();
 
 const BATTLE_RECOVERY_KEY = 'tankBattleRecovery_v1_' + encodeURIComponent(String(ACTIVE_ACCOUNT.id || ''));
 let recoveredBattleNotice = null;
@@ -831,6 +833,10 @@ function renderRight() {
   const free = Math.max(0, Number(N.freeByCat && N.freeByCat[category]) || 0) + Math.max(0, Number(N.free) || 0);
   const categoryName = CATS.find((item) => item.id === category)?.name || category;
   let h = '<h4>Research · ' + categoryName + '</h4>';
+  const returnedRP = Number(S.removedVehicleRPRefundedByNation && S.removedVehicleRPRefundedByNation[S.nat]) || 0;
+  if (returnedRP > 0) {
+    h += '<div style="color:#86efac;margin:4px 0 8px">Returned ' + fmt(returnedRP) + ' RP from removed vehicles to your unspent research pool.</div>';
+  }
   if (t && !S.researched(t)) { const have = N.rp[t] || 0; h += '<div><b>' + t + '</b></div><div class="bar"><i style="width:' + (have / VEH[t].rp * 100) + '%"></i></div><div style="color:#9fb0c0">' + fmt(have) + ' / ' + fmt(VEH[t].rp) + ' RP · earned with ' + categoryName + ' vehicles</div>'; }
   else h += '<div style="color:#9fb0c0">' + (t ? t + ' is researched – buy it in the tree.' : 'Nothing selected. Open ︽ Research ︽ and pick the next vehicle in this tree.') + '</div>' + (free ? '<div style="color:#fde68a">Unspent in this tree: ' + fmt(free) + ' RP</div>' : '');
   $('resCard').innerHTML = h;
