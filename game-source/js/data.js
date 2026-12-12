@@ -1065,7 +1065,7 @@ const ZA_GROUND_CONCEPTS = [
   },
   {
     name: 'Kalahari MBT Mk.IV', template: 'Olifant Mk2',
-    col: 2, rank: 4, parent: 'Olifant Mk1A', br: 9.6, type: 'Fictional main battle tank concept',
+    col: 2, rank: 4, parent: 'Highveld Mk.III', br: 9.6, type: 'Fictional main battle tank concept',
     rp: 104000, sl: 275000, mass: 57, fuel: 1180, power: 980, vmax: 60, vrev: 15, trav: 26, impact: 285,
     armor: { h: [142, 68, 42, 32, 36], t: [260, 115, 82, 48] },
     desc: 'Fictional South African main-battle-tank concept with a compact angular turret and revised tracked hull. Arcade-only ratings.',
@@ -1085,7 +1085,7 @@ const ZA_GROUND_CONCEPTS = [
   },
   {
     name: 'Aardwolf Concept Mk.IV', template: 'TTD',
-    col: 4, rank: 4, parent: 'Concept 3', br: 9.8, type: 'Fictional heavy tank concept',
+    col: 4, rank: 4, parent: 'Thornveld Mk.III', br: 9.8, type: 'Fictional heavy tank concept',
     rp: 112000, sl: 295000, mass: 61, fuel: 1300, power: 1080, vmax: 62, vrev: 18, trav: 28, impact: 300,
     armor: { h: [155, 76, 45, 34, 40], t: [285, 125, 88, 52] },
     desc: 'Fictional heavy tracked concept designed exclusively for the game, with a broad hull and sharply faceted turret.',
@@ -1095,7 +1095,7 @@ const ZA_GROUND_CONCEPTS = [
   },
   {
     name: 'Ndlovu MBT Mk.V', template: 'TTD',
-    col: 2, rank: 5, parent: 'Olifant Mk2', br: 10.5, type: 'Fictional main battle tank concept',
+    col: 2, rank: 5, parent: 'Kalahari MBT Mk.IV', br: 10.5, type: 'Fictional main battle tank concept',
     rp: 190000, sl: 510000, mass: 62, fuel: 1380, power: 1180, vmax: 67, vrev: 20, trav: 34, impact: 355,
     armor: { h: [178, 82, 48, 38, 44], t: [315, 142, 95, 58] },
     desc: 'Fictional Rank V South African main-battle-tank design with a low angular turret and wider tracked stance. Arcade-only ratings.',
@@ -1608,7 +1608,7 @@ const ZA_TANK_CONCEPTS = [
       gun: { len: 5.5, r: .082, brake: 0, sleeve: 1, mant: 'none' }, style: 'zaHeavy' }
   },
   {
-    name: 'Kudu Prime Mk.V', template: 'Olifant Mk2', col: 2, rank: 5, parent: 'Kalahari MBT Mk.IV', br: 10.6,
+    name: 'Kudu Prime Mk.V', template: 'Olifant Mk2', col: 2, rank: 5, parent: 'Black Rhino Mk.V', br: 10.6,
     type: 'Fictional main battle tank concept', rp: 202000, sl: 540000, mass: 63, fuel: 1400, power: 1210,
     vmax: 68, vrev: 21, trav: 32, impact: 372,
     armor: { h: [184, 86, 52, 40, 48], t: [328, 148, 100, 62] },
@@ -1668,6 +1668,19 @@ for (let rank = 1; rank <= 5; rank++) {
 for (const [name, vehicle] of Object.entries(VEH)) {
   if (vehicle.nat === 'ZA' && vehicle.parent && !VEH[vehicle.parent]) {
     throw new Error('South African vehicle ' + name + ' has a missing research parent: ' + vehicle.parent);
+  }
+}
+
+// Keep each new main-tank unlock on its intended South African tank branch.
+// A same-rank link is allowed for the final Rank V Black Rhino → Kudu Prime step.
+for (const name of ZA_TANK_TREE_NAMES) {
+  const vehicle = VEH[name];
+  if (!vehicle.parent) continue;
+  const parent = VEH[vehicle.parent];
+  if (!parent || parent.nat !== 'ZA' || parent.cat !== 'army' ||
+      parent.col !== 2 || !String(parent.type || '').toLowerCase().includes('tank') ||
+      parent.rank > vehicle.rank) {
+    throw new Error('South African tank ' + name + ' has an invalid research branch: ' + vehicle.parent);
   }
 }
 
