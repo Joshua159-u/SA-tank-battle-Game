@@ -1349,14 +1349,15 @@ if (false) for (const spec of ZA_GROUND_CONCEPTS) {
 // first requires the exact vehicle immediately before it in that branch.
 // Root vehicles are the first entries of independent research lines.
 const ZA_ARMY_RESEARCH_LINES = Object.freeze([
-  ['Marmon-Herrington Mk IV', 'Eland 20', 'Eland-90', 'Rooikat 76', 'Rooikat 105'],
-  ['Marmon-Herrington Mk IV', 'SARC Mk VI', 'Cheetah Mk.I', 'Cheetah Mk.II', 'Bismarck', 'MTTD'],
-  ['SARC Mk VI', 'Concept 1', 'Concept 2', 'Concept 3'],
+  // Exact visible branch sequence from the research-tree connector arrows.
+  ['Marmon-Herrington Mk IV', 'Eland 20', 'Eland-90', 'Rooikat 76', 'Cheetah Mk.II', 'Concept 3', 'Rooikat 105'],
+  ['Marmon-Herrington Mk IV', 'SARC Mk VI', 'Cheetah Mk.I'],
+  ['SARC Mk VI', 'Concept 1', 'Concept 2'],
   ['Eland 60', 'Ratel 60', 'Ratel 20', 'Ratel-90', 'Ratel ZT3', 'Badger Fire Support'],
   ['Skokiaan', 'Semel', 'Olifant Mk1A', 'Olifant Mk1B', 'Olifant Mk2', 'TTD'],
-  ['G6 Rhino', 'T6 Turret', 'T5-52 Condor'],
-  ['Cactus', 'Ystervark', 'ZA-35'],
-  ['Bosvark AA']
+  ['G6 Rhino', 'T6 Turret'],
+  ['Cactus', 'Ystervark'],
+  ['Bosvark AA', 'T5-52 Condor', 'ZA-35']
 ]);
 
 for (const line of ZA_ARMY_RESEARCH_LINES) {
