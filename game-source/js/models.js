@@ -692,7 +692,7 @@ function ground(c) {
       }
     });
   } else {
-    const R = WHULL[hullProfile] || WHULL[st] || WHULL.ratel;
+    const R = ZA_CONCEPT_WHEELED_HULLS[c.name] || WHULL[hullProfile] || WHULL[st] || WHULL.ratel;
 const ww = Math.max(.32, M.wr * .7);
 Wi = W - 2 * ww - .08;
 
@@ -2080,7 +2080,7 @@ const A0 = (S) => S.armor.h[0];
 
 // Cosmetic exterior finishing for newly generated ZA aircraft only.
 // Existing Impala Mk I/II and Cheetah C retain their original meshes.
-function addZAPlaneSurfaceFinish(c, hull, M, profile, halfLength, bodyRadius, bodyHeight) {
+function addZAPlaneSurfaceFinish(c, hull, M, profile, halfLength, bodyRadius, bodyHeight, skin) {
   const S = c.spec;
   if (S.nat !== 'ZA' || S.cat !== 'air' || S.gameOnlyStats !== true ||
       ['Impala Mk I', 'Impala Mk II', 'Cheetah C'].includes(c.name)) return;
@@ -2266,7 +2266,7 @@ function plane(c) {
         side * R0 * .52, R0 * hs * .78, cz - cl * .88);
     });
   }
-  addZAPlaneSurfaceFinish(c, hull, M, P, Lh, R0, hs);
+  addZAPlaneSurfaceFinish(c, hull, M, P, Lh, R0, hs, skin);
   // markings and code
   const mk = L0 === 'falcons' ? 'castle' : L0.roundel;
   [-1, 1].forEach((s) => {
