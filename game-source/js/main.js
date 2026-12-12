@@ -793,14 +793,17 @@ function renderInfo() {
         ? fmt(Math.round(metres * 1000)) + ' mm'
         : '—';
     };
-    h += '<div class="grp"><div class="w">3D model dimensions</div>' +
+    h += '<div class="grp">' +
+      R('Crew', (V.crew || []).length + ' (' + (V.crew || []).join(', ') + ')') +
+      R('Mass', Number.isFinite(Number(V.mass)) ? V.mass + ' t' : '—') +
+      R('Engine power', engineOutput) +
+      R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h') +
+      R('Type', (V.type || 'Vehicle') + ' · ' + (V.year || '—')) +
+      '</div>' +
+      '<div class="grp"><div class="w">Dimensions</div>' +
       R('Length', modelDimensionMM(M.L)) +
       R('Width', modelDimensionMM(M.W)) +
       R('Height', modelDimensionMM(M.H)) +
-      '</div>' +
-      '<div class="grp">' +
-      R('Vehicle type', V.type || '—') +
-      R('Year', V.year || '—') +
       '</div>';
   } else if (V.gameOnlyStats) {
     h += '<div class="grp">' +
