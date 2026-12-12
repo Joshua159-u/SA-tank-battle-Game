@@ -1011,12 +1011,12 @@ const makeZAArcadeVehicle = (name, template, spec) => {
   });
 };
 
-// Museum vehicles: playable entries built on the existing vehicle and battle
-// systems. Their driving, protection and pulse values are fictional arcade
-// balance values; they do not represent real performance or equipment.
-const ZA_MUSEUM_ARCADE_VEHICLES = [
+// Additional South African research vehicles built on the existing vehicle
+// and battle systems. Their driving, protection and pulse values are fictional
+// arcade balance values; they do not represent real performance or equipment.
+const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   {
-    name: 'SARC Mk VI', template: 'Marmon-Herrington Mk IV', col: 4, rank: 1,
+    name: 'SARC Mk VI', template: 'Marmon-Herrington Mk IV', col: 0, rank: 1,
     br: 1.5, parent: null, rp: 1400, sl: 2500, year: 1940,
     type: 'Reconnaissance car · arcade museum profile',
     desc: 'South African Reconnaissance Car from the Marmon-Herrington family. Presented as a playable museum vehicle with simplified game-only performance.',
@@ -1028,7 +1028,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .78, r: .078, brake: 0, mant: 'flat' }, style: 'eland' }
   },
   {
-    name: 'Cheetah Mk.I', template: 'Rooikat 76', col: 4, rank: 2,
+    name: 'Cheetah Mk.I', template: 'Rooikat 76', col: 0, rank: 2,
     br: 2.2, parent: 'SARC Mk VI', rp: 4200, sl: 8200, year: 1982,
     type: 'Armoured-car prototype · arcade museum profile',
     desc: 'One of the Cheetah armoured-car prototypes from South Africa’s reconnaissance-vehicle development history. Its in-game handling and systems are fictional.',
@@ -1040,7 +1040,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .82, r: .08, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
-    name: 'Cheetah Mk.II', template: 'Rooikat 76', col: 4, rank: 3,
+    name: 'Cheetah Mk.II', template: 'Rooikat 76', col: 0, rank: 3,
     br: 3.0, parent: 'Cheetah Mk.I', rp: 9800, sl: 18500, year: 1984,
     type: 'Armoured-car prototype · arcade museum profile',
     desc: 'Later Cheetah prototype in the same development family. The model is a simplified playable interpretation, with fictional arcade values.',
@@ -1052,7 +1052,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .84, r: .082, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
-    name: 'Bismarck', template: 'Rooikat 76', col: 4, rank: 4,
+    name: 'Bismarck', template: 'Rooikat 76', col: 0, rank: 4,
     br: 3.9, parent: 'Cheetah Mk.II', rp: 22000, sl: 43000, year: 1983,
     type: 'Heavy armoured-car prototype · arcade museum profile',
     desc: 'Heavy armoured-car prototype from the vehicle-development competition that preceded the Rooikat. Playable movement and protection are abstract arcade values.',
@@ -1064,7 +1064,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .86, r: .084, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
-    name: 'MTTD', template: 'Rooikat 76', col: 4, rank: 5,
+    name: 'MTTD', template: 'Rooikat 76', col: 0, rank: 5,
     br: 4.8, parent: 'Bismarck', rp: 36000, sl: 72000, year: 1990,
     type: 'Turret technology demonstrator · arcade museum profile',
     desc: 'Medium Turret Technology Demonstrator associated with the Rooikat family. This playable adaptation uses an abstract game chassis and fictional systems.',
@@ -1076,7 +1076,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .88, r: .086, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
-    name: 'Concept 1', template: 'Rooikat 76', col: 5, rank: 1,
+    name: 'Concept 1', template: 'Rooikat 76', col: 0, rank: 1,
     br: 1.7, parent: null, rp: 1500, sl: 2800, year: 1976,
     type: 'Armoured-car programme concept · arcade museum profile',
     desc: 'First displayed 8×8 concept from the New Generation Armoured Car programme. The game model is a simplified exterior interpretation.',
@@ -1088,7 +1088,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .78, r: .078, brake: 0, mant: 'flat' }, style: 'concept1' }
   },
   {
-    name: 'Concept 2', template: 'Rooikat 76', col: 5, rank: 2,
+    name: 'Concept 2', template: 'Rooikat 76', col: 0, rank: 2,
     br: 2.3, parent: 'Concept 1', rp: 4300, sl: 8500, year: 1977,
     type: 'Armoured-car programme concept · arcade museum profile',
     desc: 'Second 8×8 concept in the New Generation Armoured Car programme. Its playable characteristics are invented for arcade balance.',
@@ -1100,7 +1100,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .80, r: .08, brake: 0, mant: 'flat' }, style: 'concept2' }
   },
   {
-    name: 'Concept 3', template: 'Rooikat 76', col: 5, rank: 3,
+    name: 'Concept 3', template: 'Rooikat 76', col: 0, rank: 3,
     br: 2.9, parent: 'Concept 2', rp: 9200, sl: 17800, year: 1979,
     type: 'Armoured-car programme concept · arcade museum profile',
     desc: 'Third concept from the New Generation Armoured Car programme, associated with the Saracen family. This is a simplified playable game model.',
@@ -1112,7 +1112,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .82, r: .082, brake: 0, mant: 'flat' }, style: 'concept3' }
   },
   {
-    name: 'Skokiaan', template: 'Semel', col: 6, rank: 1,
+    name: 'Skokiaan', template: 'Semel', col: 2, rank: 1,
     br: 2.5, parent: null, rp: 2100, sl: 3900, year: 1973,
     type: 'Tracked museum prototype · arcade museum profile',
     desc: 'Centurion modernisation project represented as a playable museum vehicle. Its movement, protection and pulse effects are fictional game values.',
@@ -1125,7 +1125,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .82, r: .082, brake: 0, mant: 'box' }, style: 'centurion' }
   },
   {
-    name: 'G6 Rhino', template: 'Rooikat 76', col: 7, rank: 1,
+    name: 'G6 Rhino', template: 'Rooikat 76', col: 3, rank: 1,
     br: 3.1, parent: null, rp: 2600, sl: 4800, year: 1980,
     type: 'Self-propelled artillery vehicle · arcade museum profile',
     desc: 'South African wheeled self-propelled artillery vehicle. The playable version uses a simplified chassis and an abstract arcade pulse system.',
@@ -1137,7 +1137,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .88, r: .09, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
-    name: 'T6 Turret', template: 'Semel', col: 7, rank: 2,
+    name: 'T6 Turret', template: 'Semel', col: 3, rank: 2,
     br: 3.8, parent: 'G6 Rhino', rp: 7800, sl: 14800, year: 1990,
     type: 'Turret technology project · arcade vehicle adaptation',
     desc: 'Turret development project shown as a mobile game-only test chassis. The real exhibit is not represented as a complete operational vehicle.',
@@ -1150,7 +1150,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .86, r: .086, brake: 0, mant: 'box' }, style: 'centurion' }
   },
   {
-    name: 'T5-52 Condor', template: 'Rooikat 76', col: 7, rank: 3,
+    name: 'T5-52 Condor', template: 'Rooikat 76', col: 3, rank: 3,
     br: 4.5, parent: 'T6 Turret', rp: 14200, sl: 27500, year: 2018,
     type: 'Truck-mounted artillery project · arcade museum profile',
     desc: 'Truck-mounted artillery-system project presented as a simplified drivable platform. The pulse effect and all performance values are fictional.',
@@ -1162,7 +1162,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .86, r: .088, brake: 0, mant: 'box' }, style: 'bosvark' }
   },
   {
-    name: 'Cactus', template: 'Bosvark AA', col: 8, rank: 1,
+    name: 'Cactus', template: 'Bosvark AA', col: 3, rank: 1,
     br: 1.8, parent: null, rp: 1700, sl: 3100, year: 1971,
     type: 'Air-defence support vehicle · arcade museum profile',
     desc: 'Historical air-defence system support-vehicle exhibit. The game entry is a simplified drivable support platform without its original equipment.',
@@ -1174,7 +1174,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .78, r: .078, brake: 0, mant: 'flat' }, style: 'bosvark' }
   },
   {
-    name: 'Ystervark', template: 'Bosvark AA', col: 8, rank: 2,
+    name: 'Ystervark', template: 'Bosvark AA', col: 3, rank: 2,
     br: 2.5, parent: 'Cactus', rp: 4700, sl: 9100, year: 1980,
     type: 'Air-defence support vehicle · arcade museum profile',
     desc: 'Locally adapted mobile support vehicle associated with air-defence units. The playable model is a simplified game interpretation.',
@@ -1186,7 +1186,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
       gun: { len: .80, r: .08, brake: 0, mant: 'flat' }, style: 'bosvark' }
   },
   {
-    name: 'ZA-35', template: 'Rooikat 76', col: 8, rank: 3,
+    name: 'ZA-35', template: 'Rooikat 76', col: 3, rank: 3,
     br: 3.4, parent: 'Ystervark', rp: 10600, sl: 20500, year: 1990,
     type: 'Air-defence development vehicle · arcade museum profile',
     desc: 'South African air-defence development associated with a Rooikat-family platform. Displayed here as a simplified playable chassis, without functional historical equipment.',
@@ -1199,7 +1199,7 @@ const ZA_MUSEUM_ARCADE_VEHICLES = [
   }
 ];
 
-for (const spec of ZA_MUSEUM_ARCADE_VEHICLES) {
+for (const spec of ZA_ADDITIONAL_ARCADE_VEHICLES) {
   const { name, template, impact, ...fields } = spec;
   makeZAArcadeVehicle(name, template, {
     ...fields,
@@ -1840,9 +1840,7 @@ for (const n of ALL) VEH[n].n = n;
 export const TREE = {
   ZA: {
     army: [
-      'Armoured cars & scouts', 'Ratel & IFVs', 'Tanks', 'Air defence',
-      'Museum prototypes', 'Programme concepts', 'Tracked projects',
-      'Artillery projects', 'Air-defence projects'
+      'Armoured cars & scouts', 'Ratel & IFVs', 'Tanks', 'Air defence & artillery'
     ],
     air: ['SAAF aircraft'],
     heli: ['SAAF helicopters'],
