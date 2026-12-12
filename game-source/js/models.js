@@ -469,14 +469,15 @@ const WHULL = {
   bosvark: { bw: .90, bf: .30, br: .16, lt: .46, wf: .72, wr: .88, cf: [.20, .18], cr: [.06, .06], tf: 1.00, tr: .82, ss: .04 },
 };
 
-// Turret recipes: rows// Per-vehicle wheeled hull profiles for the newer South African scout / IFV line.
+// Per-vehicle wheeled hull profiles for the newer South African scout / IFV line.
 const ZA_CONCEPT_WHEELED_HULLS = Object.freeze({
   'Kudu Scout Mk.I': { ...WHULL.concept1, lt: .45, wf: .16, tf: 1.18, ss: .19, cf: [.46, .40], cr: [.14, .11] },
   'Mamba IFV Mk.V': { ...WHULL.badger, lt: .49, wf: .05, tf: 1.32, ss: .24, cf: [.48, .38], cr: [.14, .12] }
 });
 
- [yFrac, halfWidthFrac, frontFrac, rearFrac, frontCornerX, frontCornerZ, rearCornerX, rearCornerZ]
-// (front/rear fractions of l/2, corner fractions of the half width and of l/2). n = points per corner.
+// Turret recipe row format: [yFrac, halfWidthFrac, frontFrac, rearFrac,
+// frontCornerX, frontCornerZ, rearCornerX, rearCornerZ].
+// Front/rear and corner values are normalized fractions; n is points per corner.
 const TUR = {
   // Original, non-functional turret silhouettes for fictional SA Tank Battle designs.
   zaCompactRound: { n: 6, rows: [[0, .92, .70, .88, .72, .50, .62, .42], [.28, 1, .76, .92, .78, .54, .68, .46], [.72, .94, .68, .86, .78, .52, .66, .44], [1, .72, .46, .66, .70, .40, .55, .34]], gz: .64 },
