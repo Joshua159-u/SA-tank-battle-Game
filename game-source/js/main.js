@@ -768,10 +768,12 @@ function renderInfo() {
     : engine.hp ? fmt(engine.hp) + ' hp' : '—';
   let h = '<div class="ih"><button type="button" data-info-collapse title="Hide vehicle information" aria-label="Hide vehicle information">◀</button><span>' + nationFlagImage(nat, 'nation-flag info-flag') + ' ' + sel + '</span></div><div class="sub"><span>Rank: <b>' + RANKS[V.rank] + '</b></span><span>Battle rating: <b>' + brStr(V.br) + '</b></span></div>';
   const R = (k, v) => '<div class="r"><span>' + k + ':</span><span>' + v + '</span></div>';
-  if (V.gameOnlyStats) {
-    h += '<div class="grp"><div class="w">Arcade system</div>' +
-      '<div class="w">Arcade pulse emitter</div>' +
-      '<div style="color:#9fb0c0">40 pulse charges · fictional game effect</div></div>';
+  if (V.gameOnlyStats && V.cat === 'army') {
+    // The new South African tanks use non-functional game placeholders; do not
+    // present those placeholders as real vehicle weapon specifications.
+  } else if (V.gameOnlyStats) {
+    h += '<div class="grp"><div class="w">Vehicle system</div>' +
+      '<div style="color:#9fb0c0">Simplified in-game vehicle representation</div></div>';
   } else {
     h += '<div class="grp"><div class="w">Guns</div>' +
       (primaryMGOnly
@@ -783,22 +785,39 @@ function renderInfo() {
             '<div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration</div>' : '')) +
       '</div>';
   }
-  if (V.gameOnlyStats) {
-    h += '<div class="grp">' +
-      R('Turret movement', V.trav + ' arcade °/s') +
-      R('Pulse cooldown', G.reload + ' game seconds') +
-      R('Arcade elevation range', G.dep[0] + ' / ' + G.dep[1] + '°') +
+  if (V.gameOnlyStats && V.cat === 'army') {
+    const M = V.m || {};
+    const modelDimensionMM = (value) => {
+      const metres = Number(value);
+      return Number.isFinite(metres) && metres > 0
+        ? fmt(Math.round(metres * 1000)) + ' mm'
+        : '—';
+    };
+    h += '<div class="grp"><div class="w">3D model dimensions</div>' +
+      R('Length', modelDimensionMM(M.L)) +
+      R('Width', modelDimensionMM(M.W)) +
+      R('Height', modelDimensionMM(M.H)) +
+      '</div>' +
+      '<div class="grp">' +
+      R('Vehicle type', V.type || '—') +
+      R('Year', V.year || '—') +
       '</div>';
+  } else if (V.gameOnlyStats) {
     h += '<div class="grp">' +
-      R('Hull shield rating', V.armor.h[0] + ' game points') +
-      R('Turret shield rating', V.armor.t[0] + ' game points') +
-      R('Pulse strength', best + ' game points') +
-      '</div>';
-    h += '<div class="grp">' +
-      R('Game crew', (V.crew || []).length) +
-      R('Weight class', V.mass + ' game points') +
-      R('Arcade power', engine.hp + ' game points') +
-      R('Arcade top speed', V.vmax + ' game km/h') +
+      R('Turret movement', V.trav + ' °/s') +
+      R('Vehicle system cooldown', G.reload + ' s') +
+      R('Elevation range', G.dep[0] + ' / ' + G.dep[1] + '°') +
+      '</div>' +
+      '<div class="grp">' +
+      R('Hull shield rating', V.armor.h[0]) +
+      R('Turret shield rating', V.armor.t[0]) +
+      R('System strength', best) +
+      '</div>' +
+      '<div class="grp">' +
+      R('Crew', (V.crew || []).length) +
+      R('Weight class', V.mass) +
+      R('Power rating', engine.hp) +
+      R('Top speed', V.vmax + ' km/h') +
       R('Type', V.type + ' · ' + V.year) +
       '</div>';
   } else {
