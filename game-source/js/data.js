@@ -1860,7 +1860,11 @@ for (const [name, vehicle] of Object.entries(VEH)) {
   if (parent.nat !== vehicle.nat || parent.cat !== vehicle.cat) {
     throw new Error('Vehicle ' + name + ' has a parent in another nation or category: ' + vehicle.parent);
   }
-  if (Number.isFinite(Number(parent.br)) && Number.isFinite(Number(vehicle.br)) &&
+  // In the South African Army tree, the visible connector defines the
+  // research predecessor. Its battle rating does not have to be lower.
+  // Keep the BR ordering sanity-check for every other vehicle tree.
+  if (!(vehicle.nat === 'ZA' && vehicle.cat === 'army') &&
+      Number.isFinite(Number(parent.br)) && Number.isFinite(Number(vehicle.br)) &&
       Number(parent.br) > Number(vehicle.br)) {
     throw new Error('Vehicle ' + name + ' is below a higher-BR parent: ' + vehicle.parent);
   }
