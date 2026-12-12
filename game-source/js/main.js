@@ -888,7 +888,10 @@ function renderTree() {
       const here = list.filter((n) => VEH[n].col === ci && VEH[n].rank === r);
       h += '<div class="tcell">' + here.map((n, k) => {
         const V = VEH[n], st = S.status(n), have = S.nations[nat].rp[n] || 0;
-        const arrow = V.parent && VEH[V.parent].col === ci ? '<div class="tarrow">▼</div>' : '';
+        const parent = V.parent ? VEH[V.parent] : null;
+        const arrow = parent && parent.nat === nat && parent.cat === treeCat && parent.col === ci
+          ? '<div class="tarrow" title="Requires ' + V.parent + '"><span></span><b>▼</b></div>'
+          : '';
         const lbl = st === 'owned' ? '✓ Owned' : st === 'buy' ? 'Ready to buy' : st === 'locked' ? '🔒 needs ' + S.requirement(n).text : (st === 'researching' ? '🔬 ' : '') + fmt(have) + '/' + fmt(V.rp) + ' RP';
         const priceLabel = (V.rp > 0 ? fmt(V.rp) + ' RP' : 'Free RP') + ' · ' + (V.sl > 0 ? fmt(V.sl) + ' SL' : 'Free SL');
         const image = treeThumb(n);
