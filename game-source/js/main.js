@@ -789,7 +789,9 @@ function renderInfo() {
     ].join('');
     h += '<div class="grp">' + airDetails + '</div>';
   } else {
-    h += '<div class="grp">' + R('Turret rotation speed', V.trav + ' °/s') + R('Vertical guidance', G.dep[0] + ' / ' + G.dep[1] + '°') + R('Reloading rate', (G.mag ? G.reload + ' s (belt of ' + G.mag + ')' : G.reload + ' s')) + '</div>';
+    h += '<div class="grp">' + R('Turret rotation speed', V.trav + ' °/s') + R('Vertical guidance', G.dep[0] + ' / ' + G.dep[1] + '°') + R('Reloading rate', primaryMGOnly
+        ? fmt(V.mg.rof || 12) + ' rounds/s'
+        : (G.mag ? G.reload + ' s (belt of ' + G.mag + ')' : G.reload + ' s')) + '</div>';
     h += '<div class="grp">' +
       R('Hull armor', armorStr(V.armor && V.armor.h)) +
       R('Turret armor', armorStr(V.armor && V.armor.t)) +
@@ -1372,9 +1374,12 @@ function renderDeploy() {
   $('dSlots').innerHTML = S.preset.slots.filter(Boolean).map((n) => '<div class="slot' + (n === dSel ? ' on' : '') + (dead.has(n) ? ' dead' : '') + '" data-d="' + n + '"><img data-vehicle-thumb="' + n + '" src="' + thumb(n) + '"><div class="sn">' + n + '</div><div class="sb">' + brStr(VEH[n].br) + '</div><div class="sr">' + (dead.has(n) ? 'Destroyed' : RANKS[VEH[n].rank]) + '</div></div>').join('');
   const V = VEH[dSel], N = S.N; N.load = N.load || {};
   const list = V.gun.ammo.concat(V.sec ? [{ n: V.sec.name, c: V.sec.c }] : []);
+  const primaryMGOnly = !!(V.mg && V.mg.mount === 'main' && !V.gun.ammo.length);
   const ld = N.load[dSel] = N.load[dSel] && N.load[dSel].length === list.length ? N.load[dSel] : list.map((a) => a.c);
   const cap = list.reduce((a, b) => a + b.c, 0), used = ld.reduce((a, b) => a + b, 0);
-  $('dLoad').innerHTML = list.map((a, i) => '<div class="ld"><span>' + a.n + '</span><button class="pb" data-a="' + i + '" data-d="-1">−</button><b>' + ld[i] + '</b><button class="pb" data-a="' + i + '" data-d="1">+</button></div>').join('') + '<div style="color:#9fb0c0">Rack space: ' + used + ' / ' + cap + '</div>';
+  $('dLoad').innerHTML = primaryMGOnly
+    ? '<div class="ld"><span>' + V.mg.name + '</span><b>' + fmt(V.mg.c) + '</b><i>Fixed supply</i></div>'
+    : list.map((a, i) => '<div class="ld"><span>' + a.n + '</span><button class="pb" data-a="' + i + '" data-d="-1">−</button><b>' + ld[i] + '</b><button class="pb" data-a="' + i + '" data-d="1">+</button></div>').join('') + '<div style="color:#9fb0c0">Rack space: ' + used + ' / ' + cap + '</div>';
   const live = !!(battle.networkMode || (match && match.started && match.deployed !== false));
   // Every new match already has its random map loaded during the 10-second map intro.
   // Keep the selector hidden so vehicle changes and ammo edits cannot reroll the map.
