@@ -1839,6 +1839,24 @@ if (false) for (const spec of ZA_TANK_CONCEPTS) {
 }
 
 
+// Keep South African Army requirements identical to the exact visible order in the research tree.
+// renderTree groups by column, then rank, while preserving VEH insertion order inside each rank.
+// Each vehicle therefore requires the immediately preceding card shown above it in that column.
+const zaArmyTreeOrder = Object.keys(VEH)
+  .map((name, index) => ({ name, index }))
+  .filter(({ name }) => VEH[name].nat === 'ZA' && VEH[name].cat === 'army')
+  .sort((a, b) =>
+    VEH[a.name].col - VEH[b.name].col ||
+    VEH[a.name].rank - VEH[b.name].rank ||
+    a.index - b.index
+  );
+const zaArmyPreviousByColumn = new Map();
+for (const { name } of zaArmyTreeOrder) {
+  const vehicle = VEH[name];
+  vehicle.parent = zaArmyPreviousByColumn.get(vehicle.col) || null;
+  zaArmyPreviousByColumn.set(vehicle.col, name);
+}
+
 // Keep every named South African tank in the Tanks research column.
  // These twenty designs are intentionally game-only concepts and each has a
 // dedicated hull recipe in models.js.
