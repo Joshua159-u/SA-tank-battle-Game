@@ -1025,7 +1025,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 5.2, W: 2.28, H: 1.08, clr: .40,
       axles: [-1.55, 0, 1.55], wr: .43, engine: 'front', nose: .9,
       tur: { shape: 'eland', z: -.25, w: 1.3, l: 1.45, h: .55 },
-      gun: { len: .78, r: .078, brake: 0, mant: 'flat' }, style: 'eland' }
+      gun: { len: 1.95, r: 0.045, brake: 0, mant: 'flat' }, style: 'eland' }
   },
   {
     name: 'Cheetah Mk.I', template: 'Rooikat 76', col: 0, rank: 2,
@@ -1037,7 +1037,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 6.35, W: 2.62, H: 1.20, clr: .46,
       axles: [-1.95, 0, 1.95], wr: .53, engine: 'rear', nose: 1.25,
       tur: { shape: 'rooikat', z: .10, w: 1.85, l: 2.15, h: .66 },
-      gun: { len: .82, r: .08, brake: 0, mant: 'box' }, style: 'rooikat' }
+      gun: { len: 2.80, r: 0.050, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
     name: 'Cheetah Mk.II', template: 'Rooikat 76', col: 0, rank: 3,
@@ -1049,7 +1049,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 6.65, W: 2.72, H: 1.25, clr: .47,
       axles: [-2.05, 0, 2.05], wr: .55, engine: 'rear', nose: 1.3,
       tur: { shape: 'rooikat', z: .12, w: 1.96, l: 2.3, h: .70 },
-      gun: { len: .84, r: .082, brake: 0, mant: 'box' }, style: 'rooikat' }
+      gun: { len: 3.00, r: 0.052, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
     name: 'Bismarck', template: 'Rooikat 76', col: 0, rank: 4,
@@ -1061,7 +1061,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 7.3, W: 2.95, H: 1.38, clr: .50,
       axles: [-2.35, -.78, .78, 2.35], wr: .58, engine: 'rear', nose: 1.42,
       tur: { shape: 'rooikat', z: .20, w: 2.18, l: 2.48, h: .76 },
-      gun: { len: .86, r: .084, brake: 0, mant: 'box' }, style: 'rooikat' }
+      gun: { len: 3.35, r: 0.058, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
     name: 'MTTD', template: 'Rooikat 76', col: 0, rank: 5,
@@ -1073,7 +1073,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 7.1, W: 2.9, H: 1.34, clr: .49,
       axles: [-2.28, -.76, .76, 2.28], wr: .57, engine: 'rear', nose: 1.4,
       tur: { shape: 'rooikat', z: .18, w: 2.42, l: 2.78, h: .82 },
-      gun: { len: .88, r: .086, brake: 0, mant: 'box' }, style: 'rooikat' }
+      gun: { len: 3.55, r: 0.058, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
     name: 'Concept 1', template: 'Rooikat 76', col: 0, rank: 1,
@@ -1085,7 +1085,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 6.55, W: 2.62, H: 1.24, clr: .46,
       axles: [-2.1, -.7, .7, 2.1], wr: .52, engine: 'rear', nose: 1.2,
       tur: { shape: 'rooikat', z: .05, w: 1.76, l: 2.06, h: .64 },
-      gun: { len: .78, r: .078, brake: 0, mant: 'flat' }, style: 'concept1' }
+      gun: { len: 2.65, r: 0.048, brake: 0, mant: 'flat' }, style: 'concept1' }
   },
   {
     name: 'Concept 2', template: 'Rooikat 76', col: 0, rank: 2,
@@ -1097,7 +1097,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 6.65, W: 2.66, H: 1.28, clr: .46,
       axles: [-2.12, -.71, .71, 2.12], wr: .53, engine: 'rear', nose: 1.22,
       tur: { shape: 'rooikat', z: .02, w: 1.82, l: 2.12, h: .66 },
-      gun: { len: .80, r: .08, brake: 0, mant: 'flat' }, style: 'concept2' }
+      gun: { len: 2.80, r: 0.049, brake: 0, mant: 'flat' }, style: 'concept2' }
   },
   {
     name: 'Concept 3', template: 'Rooikat 76', col: 0, rank: 3,
@@ -1109,7 +1109,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 7.0, W: 2.72, H: 1.38, clr: .47,
       axles: [-2.24, -.75, .75, 2.24], wr: .54, engine: 'rear', nose: 1.27,
       tur: { shape: 'rooikat', z: .0, w: 1.92, l: 2.22, h: .72 },
-      gun: { len: .82, r: .082, brake: 0, mant: 'flat' }, style: 'concept3' }
+      gun: { len: 2.95, r: 0.050, brake: 0, mant: 'flat' }, style: 'concept3' }
   },
   {
     name: 'Skokiaan', template: 'Semel', col: 2, rank: 1,
@@ -1122,7 +1122,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
       rw: 6, wr: .34, tw: .55, sus: 'horstmann', spr: 'rear', rr: 3, sr: .32,
       engine: 'rear', skirt: 1,
       tur: { shape: 'centurion', z: .18, w: 2.34, l: 2.95, h: .86 },
-      gun: { len: .82, r: .082, brake: 0, mant: 'box' }, style: 'centurion' }
+      gun: { len: 4.25, r: 0.062, brake: 0, mant: 'box' }, style: 'centurion' }
   },
   {
     name: 'G6 Rhino', template: 'Rooikat 76', col: 3, rank: 1,
@@ -1134,7 +1134,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 8.0, W: 3.35, H: 1.55, clr: .52,
       axles: [-2.4, 0, 2.4], wr: .62, engine: 'front', nose: 1.45,
       tur: { shape: 'badger', z: -.18, w: 2.30, l: 2.72, h: .96 },
-      gun: { len: .88, r: .09, brake: 0, mant: 'box' }, style: 'rooikat' }
+      gun: { len: 3.80, r: 0.060, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
     name: 'T6 Turret', template: 'Semel', col: 3, rank: 2,
@@ -1147,7 +1147,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
       rw: 6, wr: .35, tw: .56, sus: 'horstmann', spr: 'rear', rr: 3, sr: .32,
       engine: 'rear', skirt: 1,
       tur: { shape: 'centurion', z: .12, w: 2.52, l: 3.05, h: .92 },
-      gun: { len: .86, r: .086, brake: 0, mant: 'box' }, style: 'centurion' }
+      gun: { len: 4.15, r: 0.062, brake: 0, mant: 'box' }, style: 'centurion' }
   },
   {
     name: 'T5-52 Condor', template: 'Rooikat 76', col: 3, rank: 3,
@@ -1159,7 +1159,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 7.8, W: 2.82, H: 1.72, clr: .54,
       axles: [-2.35, -.78, .78, 2.35], wr: .58, engine: 'front', nose: 1.35,
       tur: { shape: 'badger', z: -.22, w: 2.0, l: 2.5, h: 1.12 },
-      gun: { len: .86, r: .088, brake: 0, mant: 'box' }, style: 'bosvark' }
+      gun: { len: 3.75, r: 0.058, brake: 0, mant: 'box' }, style: 'bosvark' }
   },
   {
     name: 'Cactus', template: 'Bosvark AA', col: 3, rank: 1,
@@ -1171,7 +1171,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 5.55, W: 2.44, H: 1.24, clr: .43,
       axles: [-1.65, 1.65], wr: .48, engine: 'front', nose: 1.05,
       tur: { shape: 'badger', z: .15, w: 1.42, l: 1.65, h: .66 },
-      gun: { len: .78, r: .078, brake: 0, mant: 'flat' }, style: 'bosvark' }
+      gun: { len: 1.95, r: 0.044, brake: 0, mant: 'flat' }, style: 'bosvark' }
   },
   {
     name: 'Ystervark', template: 'Bosvark AA', col: 3, rank: 2,
@@ -1183,7 +1183,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 5.85, W: 2.5, H: 1.38, clr: .44,
       axles: [-1.75, 1.75], wr: .50, engine: 'front', nose: 1.08,
       tur: { shape: 'badger', z: .12, w: 1.58, l: 1.82, h: .78 },
-      gun: { len: .80, r: .08, brake: 0, mant: 'flat' }, style: 'bosvark' }
+      gun: { len: 2.15, r: 0.046, brake: 0, mant: 'flat' }, style: 'bosvark' }
   },
   {
     name: 'ZA-35', template: 'Rooikat 76', col: 3, rank: 3,
@@ -1195,7 +1195,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'wheeled', L: 7.0, W: 2.88, H: 1.58, clr: .50,
       axles: [-2.25, -.75, .75, 2.25], wr: .57, engine: 'rear', nose: 1.35,
       tur: { shape: 'badger', z: .08, w: 2.05, l: 2.32, h: 1.04 },
-      gun: { len: .82, r: .082, brake: 0, mant: 'box' }, style: 'rooikat' }
+      gun: { len: 3.35, r: 0.058, brake: 0, mant: 'box' }, style: 'rooikat' }
   }
 ];
 
