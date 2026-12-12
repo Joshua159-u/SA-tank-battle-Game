@@ -46,6 +46,8 @@ export const SHELL = {
   MG:     { v: 230, ric: 60, frag: 0, cone: 0, dmg: 9, kin: 1, small: 1 },
   ATGM:   { v: 72, ric: 88, frag: 6, cone: .2, dmg: 210, guided: 1 },
   ROCKET: { v: 160, ric: 85, frag: 6, cone: .3, dmg: 150, rocket: 1 },
+  // Fully fictional arcade pulse effect used only by the museum vehicle additions.
+  ARC:     { v: 210, ric: 90, frag: 0, cone: 0, dmg: 82, kin: 1, small: 1, flat: 1 },
 };
 
 // Module hit points and colours used by X-ray, hit camera and damage diagram.
@@ -1009,6 +1011,215 @@ const makeZAArcadeVehicle = (name, template, spec) => {
   });
 };
 
+// Museum vehicles: playable entries built on the existing vehicle and battle
+// systems. Their driving, protection and pulse values are fictional arcade
+// balance values; they do not represent real performance or equipment.
+const ZA_MUSEUM_ARCADE_VEHICLES = [
+  {
+    name: 'SARC Mk VI', template: 'Marmon-Herrington Mk IV', col: 4, rank: 1,
+    br: 1.5, parent: null, rp: 1400, sl: 2500, year: 1940,
+    type: 'Reconnaissance car · arcade museum profile',
+    desc: 'South African Reconnaissance Car from the Marmon-Herrington family. Presented as a playable museum vehicle with simplified game-only performance.',
+    mass: 8, fuel: 220, power: 185, vmax: 78, vrev: 20, trav: 18, impact: 52,
+    armor: { h: [24, 17, 12, 8, 7], t: [26, 18, 13, 8] },
+    m: { kind: 'wheeled', L: 5.2, W: 2.28, H: 1.08, clr: .40,
+      axles: [-1.55, 0, 1.55], wr: .43, engine: 'front', nose: .9,
+      tur: { shape: 'eland', z: -.25, w: 1.3, l: 1.45, h: .55 },
+      gun: { len: .78, r: .078, brake: 0, mant: 'flat' }, style: 'eland' }
+  },
+  {
+    name: 'Cheetah Mk.I', template: 'Rooikat 76', col: 4, rank: 2,
+    br: 2.2, parent: 'SARC Mk VI', rp: 4200, sl: 8200, year: 1982,
+    type: 'Armoured-car prototype · arcade museum profile',
+    desc: 'One of the Cheetah armoured-car prototypes from South Africa’s reconnaissance-vehicle development history. Its in-game handling and systems are fictional.',
+    mass: 19, fuel: 420, power: 360, vmax: 92, vrev: 25, trav: 24, impact: 78,
+    armor: { h: [32, 22, 15, 9, 8], t: [34, 23, 16, 10] },
+    m: { kind: 'wheeled', L: 6.35, W: 2.62, H: 1.20, clr: .46,
+      axles: [-1.95, 0, 1.95], wr: .53, engine: 'rear', nose: 1.25,
+      tur: { shape: 'rooikat', z: .10, w: 1.85, l: 2.15, h: .66 },
+      gun: { len: .82, r: .08, brake: 0, mant: 'box' }, style: 'rooikat' }
+  },
+  {
+    name: 'Cheetah Mk.II', template: 'Rooikat 76', col: 4, rank: 3,
+    br: 3.0, parent: 'Cheetah Mk.I', rp: 9800, sl: 18500, year: 1984,
+    type: 'Armoured-car prototype · arcade museum profile',
+    desc: 'Later Cheetah prototype in the same development family. The model is a simplified playable interpretation, with fictional arcade values.',
+    mass: 22, fuel: 460, power: 420, vmax: 96, vrev: 27, trav: 27, impact: 96,
+    armor: { h: [38, 25, 17, 10, 9], t: [40, 27, 18, 11] },
+    m: { kind: 'wheeled', L: 6.65, W: 2.72, H: 1.25, clr: .47,
+      axles: [-2.05, 0, 2.05], wr: .55, engine: 'rear', nose: 1.3,
+      tur: { shape: 'rooikat', z: .12, w: 1.96, l: 2.3, h: .70 },
+      gun: { len: .84, r: .082, brake: 0, mant: 'box' }, style: 'rooikat' }
+  },
+  {
+    name: 'Bismarck', template: 'Rooikat 76', col: 4, rank: 4,
+    br: 3.9, parent: 'Cheetah Mk.II', rp: 22000, sl: 43000, year: 1983,
+    type: 'Heavy armoured-car prototype · arcade museum profile',
+    desc: 'Heavy armoured-car prototype from the vehicle-development competition that preceded the Rooikat. Playable movement and protection are abstract arcade values.',
+    mass: 31, fuel: 620, power: 560, vmax: 82, vrev: 22, trav: 28, impact: 125,
+    armor: { h: [48, 31, 20, 12, 10], t: [50, 34, 22, 13] },
+    m: { kind: 'wheeled', L: 7.3, W: 2.95, H: 1.38, clr: .50,
+      axles: [-2.35, -.78, .78, 2.35], wr: .58, engine: 'rear', nose: 1.42,
+      tur: { shape: 'rooikat', z: .20, w: 2.18, l: 2.48, h: .76 },
+      gun: { len: .86, r: .084, brake: 0, mant: 'box' }, style: 'rooikat' }
+  },
+  {
+    name: 'MTTD', template: 'Rooikat 76', col: 4, rank: 5,
+    br: 4.8, parent: 'Bismarck', rp: 36000, sl: 72000, year: 1990,
+    type: 'Turret technology demonstrator · arcade museum profile',
+    desc: 'Medium Turret Technology Demonstrator associated with the Rooikat family. This playable adaptation uses an abstract game chassis and fictional systems.',
+    mass: 29, fuel: 600, power: 540, vmax: 88, vrev: 24, trav: 32, impact: 148,
+    armor: { h: [52, 34, 22, 13, 11], t: [58, 38, 25, 15] },
+    m: { kind: 'wheeled', L: 7.1, W: 2.9, H: 1.34, clr: .49,
+      axles: [-2.28, -.76, .76, 2.28], wr: .57, engine: 'rear', nose: 1.4,
+      tur: { shape: 'rooikat', z: .18, w: 2.42, l: 2.78, h: .82 },
+      gun: { len: .88, r: .086, brake: 0, mant: 'box' }, style: 'rooikat' }
+  },
+  {
+    name: 'Concept 1', template: 'Rooikat 76', col: 5, rank: 1,
+    br: 1.7, parent: null, rp: 1500, sl: 2800, year: 1976,
+    type: 'Armoured-car programme concept · arcade museum profile',
+    desc: 'First displayed 8×8 concept from the New Generation Armoured Car programme. The game model is a simplified exterior interpretation.',
+    mass: 18, fuel: 380, power: 330, vmax: 90, vrev: 24, trav: 24, impact: 62,
+    armor: { h: [27, 19, 13, 8, 7], t: [28, 20, 14, 9] },
+    m: { kind: 'wheeled', L: 6.55, W: 2.62, H: 1.24, clr: .46,
+      axles: [-2.1, -.7, .7, 2.1], wr: .52, engine: 'rear', nose: 1.2,
+      tur: { shape: 'rooikat', z: .05, w: 1.76, l: 2.06, h: .64 },
+      gun: { len: .78, r: .078, brake: 0, mant: 'flat' }, style: 'concept1' }
+  },
+  {
+    name: 'Concept 2', template: 'Rooikat 76', col: 5, rank: 2,
+    br: 2.3, parent: 'Concept 1', rp: 4300, sl: 8500, year: 1977,
+    type: 'Armoured-car programme concept · arcade museum profile',
+    desc: 'Second 8×8 concept in the New Generation Armoured Car programme. Its playable characteristics are invented for arcade balance.',
+    mass: 19, fuel: 390, power: 350, vmax: 93, vrev: 25, trav: 26, impact: 80,
+    armor: { h: [32, 22, 15, 9, 8], t: [34, 23, 16, 10] },
+    m: { kind: 'wheeled', L: 6.65, W: 2.66, H: 1.28, clr: .46,
+      axles: [-2.12, -.71, .71, 2.12], wr: .53, engine: 'rear', nose: 1.22,
+      tur: { shape: 'rooikat', z: .02, w: 1.82, l: 2.12, h: .66 },
+      gun: { len: .80, r: .08, brake: 0, mant: 'flat' }, style: 'concept2' }
+  },
+  {
+    name: 'Concept 3', template: 'Rooikat 76', col: 5, rank: 3,
+    br: 2.9, parent: 'Concept 2', rp: 9200, sl: 17800, year: 1979,
+    type: 'Armoured-car programme concept · arcade museum profile',
+    desc: 'Third concept from the New Generation Armoured Car programme, associated with the Saracen family. This is a simplified playable game model.',
+    mass: 20, fuel: 410, power: 365, vmax: 94, vrev: 26, trav: 27, impact: 94,
+    armor: { h: [36, 24, 16, 10, 9], t: [38, 25, 17, 11] },
+    m: { kind: 'wheeled', L: 7.0, W: 2.72, H: 1.38, clr: .47,
+      axles: [-2.24, -.75, .75, 2.24], wr: .54, engine: 'rear', nose: 1.27,
+      tur: { shape: 'rooikat', z: .0, w: 1.92, l: 2.22, h: .72 },
+      gun: { len: .82, r: .082, brake: 0, mant: 'flat' }, style: 'concept3' }
+  },
+  {
+    name: 'Skokiaan', template: 'Semel', col: 6, rank: 1,
+    br: 2.5, parent: null, rp: 2100, sl: 3900, year: 1973,
+    type: 'Tracked museum prototype · arcade museum profile',
+    desc: 'Centurion modernisation project represented as a playable museum vehicle. Its movement, protection and pulse effects are fictional game values.',
+    mass: 48, fuel: 900, power: 690, vmax: 48, vrev: 12, trav: 20, impact: 88,
+    armor: { h: [40, 28, 20, 12, 10], t: [46, 30, 21, 13] },
+    m: { kind: 'tracked', L: 7.15, W: 3.18, H: 1.16, clr: .46,
+      rw: 6, wr: .34, tw: .55, sus: 'horstmann', spr: 'rear', rr: 3, sr: .32,
+      engine: 'rear', skirt: 1,
+      tur: { shape: 'centurion', z: .18, w: 2.34, l: 2.95, h: .86 },
+      gun: { len: .82, r: .082, brake: 0, mant: 'box' }, style: 'centurion' }
+  },
+  {
+    name: 'G6 Rhino', template: 'Rooikat 76', col: 7, rank: 1,
+    br: 3.1, parent: null, rp: 2600, sl: 4800, year: 1980,
+    type: 'Self-propelled artillery vehicle · arcade museum profile',
+    desc: 'South African wheeled self-propelled artillery vehicle. The playable version uses a simplified chassis and an abstract arcade pulse system.',
+    mass: 34, fuel: 720, power: 600, vmax: 74, vrev: 18, trav: 26, impact: 112,
+    armor: { h: [45, 30, 20, 11, 10], t: [48, 32, 22, 12] },
+    m: { kind: 'wheeled', L: 8.0, W: 3.35, H: 1.55, clr: .52,
+      axles: [-2.4, 0, 2.4], wr: .62, engine: 'front', nose: 1.45,
+      tur: { shape: 'badger', z: -.18, w: 2.30, l: 2.72, h: .96 },
+      gun: { len: .88, r: .09, brake: 0, mant: 'box' }, style: 'rooikat' }
+  },
+  {
+    name: 'T6 Turret', template: 'Semel', col: 7, rank: 2,
+    br: 3.8, parent: 'G6 Rhino', rp: 7800, sl: 14800, year: 1990,
+    type: 'Turret technology project · arcade vehicle adaptation',
+    desc: 'Turret development project shown as a mobile game-only test chassis. The real exhibit is not represented as a complete operational vehicle.',
+    mass: 37, fuel: 760, power: 640, vmax: 58, vrev: 14, trav: 26, impact: 128,
+    armor: { h: [48, 32, 22, 12, 10], t: [55, 36, 24, 14] },
+    m: { kind: 'tracked', L: 6.9, W: 3.18, H: 1.2, clr: .46,
+      rw: 6, wr: .35, tw: .56, sus: 'horstmann', spr: 'rear', rr: 3, sr: .32,
+      engine: 'rear', skirt: 1,
+      tur: { shape: 'centurion', z: .12, w: 2.52, l: 3.05, h: .92 },
+      gun: { len: .86, r: .086, brake: 0, mant: 'box' }, style: 'centurion' }
+  },
+  {
+    name: 'T5-52 Condor', template: 'Rooikat 76', col: 7, rank: 3,
+    br: 4.5, parent: 'T6 Turret', rp: 14200, sl: 27500, year: 2018,
+    type: 'Truck-mounted artillery project · arcade museum profile',
+    desc: 'Truck-mounted artillery-system project presented as a simplified drivable platform. The pulse effect and all performance values are fictional.',
+    mass: 28, fuel: 680, power: 570, vmax: 82, vrev: 20, trav: 28, impact: 145,
+    armor: { h: [42, 28, 18, 10, 9], t: [46, 30, 20, 11] },
+    m: { kind: 'wheeled', L: 7.8, W: 2.82, H: 1.72, clr: .54,
+      axles: [-2.35, -.78, .78, 2.35], wr: .58, engine: 'front', nose: 1.35,
+      tur: { shape: 'badger', z: -.22, w: 2.0, l: 2.5, h: 1.12 },
+      gun: { len: .86, r: .088, brake: 0, mant: 'box' }, style: 'bosvark' }
+  },
+  {
+    name: 'Cactus', template: 'Bosvark AA', col: 8, rank: 1,
+    br: 1.8, parent: null, rp: 1700, sl: 3100, year: 1971,
+    type: 'Air-defence support vehicle · arcade museum profile',
+    desc: 'Historical air-defence system support-vehicle exhibit. The game entry is a simplified drivable support platform without its original equipment.',
+    mass: 12, fuel: 300, power: 230, vmax: 72, vrev: 18, trav: 22, impact: 62,
+    armor: { h: [26, 18, 12, 8, 7], t: [28, 19, 13, 9] },
+    m: { kind: 'wheeled', L: 5.55, W: 2.44, H: 1.24, clr: .43,
+      axles: [-1.65, 1.65], wr: .48, engine: 'front', nose: 1.05,
+      tur: { shape: 'badger', z: .15, w: 1.42, l: 1.65, h: .66 },
+      gun: { len: .78, r: .078, brake: 0, mant: 'flat' }, style: 'bosvark' }
+  },
+  {
+    name: 'Ystervark', template: 'Bosvark AA', col: 8, rank: 2,
+    br: 2.5, parent: 'Cactus', rp: 4700, sl: 9100, year: 1980,
+    type: 'Air-defence support vehicle · arcade museum profile',
+    desc: 'Locally adapted mobile support vehicle associated with air-defence units. The playable model is a simplified game interpretation.',
+    mass: 15, fuel: 350, power: 285, vmax: 76, vrev: 20, trav: 24, impact: 82,
+    armor: { h: [31, 21, 14, 9, 8], t: [34, 23, 15, 10] },
+    m: { kind: 'wheeled', L: 5.85, W: 2.5, H: 1.38, clr: .44,
+      axles: [-1.75, 1.75], wr: .50, engine: 'front', nose: 1.08,
+      tur: { shape: 'badger', z: .12, w: 1.58, l: 1.82, h: .78 },
+      gun: { len: .80, r: .08, brake: 0, mant: 'flat' }, style: 'bosvark' }
+  },
+  {
+    name: 'ZA-35', template: 'Rooikat 76', col: 8, rank: 3,
+    br: 3.4, parent: 'Ystervark', rp: 10600, sl: 20500, year: 1990,
+    type: 'Air-defence development vehicle · arcade museum profile',
+    desc: 'South African air-defence development associated with a Rooikat-family platform. Displayed here as a simplified playable chassis, without functional historical equipment.',
+    mass: 27, fuel: 570, power: 510, vmax: 88, vrev: 24, trav: 30, impact: 106,
+    armor: { h: [42, 28, 19, 11, 9], t: [46, 31, 21, 12] },
+    m: { kind: 'wheeled', L: 7.0, W: 2.88, H: 1.58, clr: .50,
+      axles: [-2.25, -.75, .75, 2.25], wr: .57, engine: 'rear', nose: 1.35,
+      tur: { shape: 'badger', z: .08, w: 2.05, l: 2.32, h: 1.04 },
+      gun: { len: .82, r: .082, brake: 0, mant: 'box' }, style: 'rooikat' }
+  }
+];
+
+for (const spec of ZA_MUSEUM_ARCADE_VEHICLES) {
+  const { name, template, impact, ...fields } = spec;
+  makeZAArcadeVehicle(name, template, {
+    ...fields,
+    cat: 'army',
+    crew: ['Commander', 'Gunner', 'Driver'],
+    engine: { name: 'Fictional arcade drive unit', hp: fields.power, rpm: 0 },
+    trans: { name: 'Arcade driving simulation', gears: 'Game-only drivetrain' }
+  });
+  const vehicle = VEH[name];
+  vehicle.gun = {
+    name: 'Arcade pulse emitter',
+    reload: 3.4,
+    dep: [-10, 25],
+    ammo: [{ t: 'ARC', n: 'Arcade pulse charge', pen: impact, c: 40 }]
+  };
+  vehicle.mg = null;
+  vehicle.sec = null;
+  vehicle.desc += ' All movement, protection and pulse values are fictional arcade balance values.';
+}
+
 // Original ground-vehicle concepts. Their exterior recipes use the
 // existing tracked / wheeled builders; the primary system is arcade-only.
 const ZA_GROUND_CONCEPTS = [
@@ -1628,7 +1839,11 @@ for (const n of ALL) VEH[n].n = n;
 // Tree columns per nation and category.
 export const TREE = {
   ZA: {
-    army: ['Armoured cars & scouts', 'Ratel & IFVs', 'Tanks', 'Air defence'],
+    army: [
+      'Armoured cars & scouts', 'Ratel & IFVs', 'Tanks', 'Air defence',
+      'Museum prototypes', 'Programme concepts', 'Tracked projects',
+      'Artillery projects', 'Air-defence projects'
+    ],
     air: ['SAAF aircraft'],
     heli: ['SAAF helicopters'],
   },

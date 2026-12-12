@@ -12,7 +12,6 @@ import { Hangar } from './hangar.js';
 import { Battle } from './battle.js';
 import { createModeSessions } from './mode-sessions.js';
 import { drawFull } from './hud.js';
-import { HistoryGallery, HISTORY_EXHIBITS } from './history-gallery.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -174,7 +173,6 @@ if (!S.named && S.name === 'Commander') {
   S.save();
 }
 const hangar = new Hangar(RN);
-const historyGallery = new HistoryGallery();
 const battle = new Battle(RN);
 battle.localPlayerName = ACTIVE_ACCOUNT.displayName;
 
@@ -769,46 +767,72 @@ function renderInfo() {
     : engine.hp ? fmt(engine.hp) + ' hp' : '—';
   let h = '<div class="ih"><button type="button" data-info-collapse title="Hide vehicle information" aria-label="Hide vehicle information">◀</button><span>' + nationFlagImage(nat, 'nation-flag info-flag') + ' ' + sel + '</span></div><div class="sub"><span>Rank: <b>' + RANKS[V.rank] + '</b></span><span>Battle rating: <b>' + brStr(V.br) + '</b></span></div>';
   const R = (k, v) => '<div class="r"><span>' + k + ':</span><span>' + v + '</span></div>';
-  h += '<div class="grp"><div class="w">Guns</div>' +
-    (primaryMGOnly
-      ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div><div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration · Main weapon (LMB)</div>'
-      : '<div class="w">' + G.name + ' (Ammo: ' + shells + ')</div>' +
-        (V.sec ? '<div class="w">' + V.sec.name + ' (Ammo: ' + V.sec.c + ')</div>' : '') +
-        '<div style="color:#9fb0c0">' + ammo.map((a) => a.n + ' · ' + a.pen + ' mm').join('<br>') + '</div>' +
-        (V.mg ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div>' +
-          '<div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration</div>' : '')) +
-    '</div>';
-  if (isAirVehicle) {
-    const airDetails = [
-      R('Max speed', V.vmax + ' km/h'),
-      V.plane ? R('Stall speed', V.vstall + ' km/h') : '',
-      R('Power unit', engine.name || '—'),
-      R('Engine output', engineOutput),
-      R('Fuel', (V.fuel || 0) + ' L'),
-      V.plane && V.m && V.m.wing ? R('Wingspan', Number(V.m.wing.span).toFixed(1) + ' m') : '',
-      V.plane && V.m ? R('Length', Number(V.m.len).toFixed(1) + ' m') : '',
-      V.heli && V.m && V.m.rotor ? R('Main rotor diameter', Number(V.m.rotor.r * 2).toFixed(1) + ' m') : '',
-      V.armor && V.armor.h ? R(V.heli ? 'Cabin protection' : 'Fuselage protection', armorStr(V.armor.h)) : '',
-      R('Max penetration', best + ' mm')
-    ].join('');
-    h += '<div class="grp">' + airDetails + '</div>';
+  if (V.gameOnlyStats) {
+    h += '<div class="grp"><div class="w">Arcade system</div>' +
+      '<div class="w">Arcade pulse emitter</div>' +
+      '<div style="color:#9fb0c0">40 pulse charges · fictional game effect</div></div>';
   } else {
-    h += '<div class="grp">' + R('Turret rotation speed', V.trav + ' °/s') + R('Vertical guidance', G.dep[0] + ' / ' + G.dep[1] + '°') + R('Reloading rate', primaryMGOnly
-        ? fmt(V.mg.rof || 12) + ' rounds/s'
-        : (G.mag ? G.reload + ' s (belt of ' + G.mag + ')' : G.reload + ' s')) + '</div>';
-    h += '<div class="grp">' +
-      R('Hull armor', armorStr(V.armor && V.armor.h)) +
-      R('Turret armor', armorStr(V.armor && V.armor.t)) +
-      R('Max penetration', best + ' mm') +
+    h += '<div class="grp"><div class="w">Guns</div>' +
+      (primaryMGOnly
+        ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div><div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration · Main weapon (LMB)</div>'
+        : '<div class="w">' + G.name + ' (Ammo: ' + shells + ')</div>' +
+          (V.sec ? '<div class="w">' + V.sec.name + ' (Ammo: ' + V.sec.c + ')</div>' : '') +
+          '<div style="color:#9fb0c0">' + ammo.map((a) => a.n + ' · ' + a.pen + ' mm').join('<br>') + '</div>' +
+          (V.mg ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div>' +
+            '<div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration</div>' : '')) +
       '</div>';
   }
-  h += '<div class="grp">' +
-    R('Crew', (V.crew || []).length + ' (' + (V.crew || []).join(', ') + ')') +
-    R('Mass', V.mass + ' t') +
-    (isAirVehicle ? '' : R('Engine power', engineOutput)) +
-    (isAirVehicle ? '' : R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h')) +
-    R('Type', V.type + ' · ' + V.year) +
-    '</div>';
+  if (V.gameOnlyStats) {
+    h += '<div class="grp">' +
+      R('Turret movement', V.trav + ' arcade °/s') +
+      R('Pulse cooldown', G.reload + ' game seconds') +
+      R('Arcade elevation range', G.dep[0] + ' / ' + G.dep[1] + '°') +
+      '</div>';
+    h += '<div class="grp">' +
+      R('Hull shield rating', V.armor.h[0] + ' game points') +
+      R('Turret shield rating', V.armor.t[0] + ' game points') +
+      R('Pulse strength', best + ' game points') +
+      '</div>';
+    h += '<div class="grp">' +
+      R('Game crew', (V.crew || []).length) +
+      R('Weight class', V.mass + ' game points') +
+      R('Arcade power', engine.hp + ' game points') +
+      R('Arcade top speed', V.vmax + ' game km/h') +
+      R('Type', V.type + ' · ' + V.year) +
+      '</div>';
+  } else {
+    if (isAirVehicle) {
+      const airDetails = [
+        R('Max speed', V.vmax + ' km/h'),
+        V.plane ? R('Stall speed', V.vstall + ' km/h') : '',
+        R('Power unit', engine.name || '—'),
+        R('Engine output', engineOutput),
+        R('Fuel', (V.fuel || 0) + ' L'),
+        V.plane && V.m && V.m.wing ? R('Wingspan', Number(V.m.wing.span).toFixed(1) + ' m') : '',
+        V.plane && V.m ? R('Length', Number(V.m.len).toFixed(1) + ' m') : '',
+        V.heli && V.m && V.m.rotor ? R('Main rotor diameter', Number(V.m.rotor.r * 2).toFixed(1) + ' m') : '',
+        V.armor && V.armor.h ? R(V.heli ? 'Cabin protection' : 'Fuselage protection', armorStr(V.armor.h)) : '',
+        R('Max penetration', best + ' mm')
+      ].join('');
+      h += '<div class="grp">' + airDetails + '</div>';
+    } else {
+      h += '<div class="grp">' + R('Turret rotation speed', V.trav + ' °/s') + R('Vertical guidance', G.dep[0] + ' / ' + G.dep[1] + '°') + R('Reloading rate', primaryMGOnly
+          ? fmt(V.mg.rof || 12) + ' rounds/s'
+          : (G.mag ? G.reload + ' s (belt of ' + G.mag + ')' : G.reload + ' s')) + '</div>';
+      h += '<div class="grp">' +
+        R('Hull armor', armorStr(V.armor && V.armor.h)) +
+        R('Turret armor', armorStr(V.armor && V.armor.t)) +
+        R('Max penetration', best + ' mm') +
+        '</div>';
+    }
+    h += '<div class="grp">' +
+      R('Crew', (V.crew || []).length + ' (' + (V.crew || []).join(', ') + ')') +
+      R('Mass', V.mass + ' t') +
+      (isAirVehicle ? '' : R('Engine power', engineOutput)) +
+      (isAirVehicle ? '' : R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h')) +
+      R('Type', V.type + ' · ' + V.year) +
+      '</div>';
+  }
   h += '<div class="desc">' + V.desc + '</div>';
   h += '<div class="foot"><div class="views"><button data-view="off">◻ Off</button><button data-view="armor">⬢ Armor</button><button data-view="xray">◎ X-Ray</button></div>';
   const req = S.requirement(sel);
@@ -835,12 +859,12 @@ function renderRight() {
   const free = Math.max(0, Number(N.freeByCat && N.freeByCat[category]) || 0) + Math.max(0, Number(N.free) || 0);
   const categoryName = CATS.find((item) => item.id === category)?.name || category;
   let h = '<h4>Research · ' + categoryName + '</h4>';
-  const returnedRP = Number(S.removedVehicleRPRefundedByNation && S.removedVehicleRPRefundedByNation[S.nat]) || 0;
-  if (returnedRP > 0) {
-    h += '<div style="color:#86efac;margin:4px 0 8px">Returned ' + fmt(returnedRP) + ' RP from removed vehicles to your unspent research pool.</div>';
+  if (t && !S.researched(t)) {
+    const have = N.rp[t] || 0;
+    h += '<div><b>' + t + '</b></div><div class="bar"><i style="width:' + (have / VEH[t].rp * 100) + '%"></i></div><div style="color:#9fb0c0">' + fmt(have) + ' / ' + fmt(VEH[t].rp) + ' RP · earned with ' + categoryName + ' vehicles</div>';
+  } else {
+    h += '<div style="color:#9fb0c0">' + (t ? t + ' is researched – buy it in the tree.' : 'Nothing selected. Open ︽ Research ︽ and pick the next vehicle in this tree.') + '</div>' + (free ? '<div style="color:#fde68a">Unspent in this tree: ' + fmt(free) + ' RP</div>' : '');
   }
-  if (t && !S.researched(t)) { const have = N.rp[t] || 0; h += '<div><b>' + t + '</b></div><div class="bar"><i style="width:' + (have / VEH[t].rp * 100) + '%"></i></div><div style="color:#9fb0c0">' + fmt(have) + ' / ' + fmt(VEH[t].rp) + ' RP · earned with ' + categoryName + ' vehicles</div>'; }
-  else h += '<div style="color:#9fb0c0">' + (t ? t + ' is researched – buy it in the tree.' : 'Nothing selected. Open ︽ Research ︽ and pick the next vehicle in this tree.') + '</div>' + (free ? '<div style="color:#fde68a">Unspent in this tree: ' + fmt(free) + ' RP</div>' : '');
   $('resCard').innerHTML = h;
   if (!sel) return;
   const owned = S.owns(sel);
@@ -909,27 +933,7 @@ function renderTree() {
       }).join('') + '</div>';
     });
   }
-  const historyCategoryNames = {
-    armoured: 'Armoured prototypes',
-    tracked: 'Tracked development',
-    artillery: 'Artillery projects',
-    'air-defence': 'Air-defence projects'
-  };
-  const historyArchive = nat === 'ZA' && treeCat === 'army'
-    ? '<section class="th-archive">' +
-        '<div class="th-archive-head"><div><b>HISTORICAL ARCHIVE</b><small>South African development and service vehicles · display-only entries</small></div><span>15 EXHIBITS</span></div>' +
-        '<div class="th-archive-grid">' +
-          HISTORY_EXHIBITS.map((entry) =>
-            '<button type="button" class="th-exhibit" data-history-id="' + entry.id + '" title="Open ' + entry.name + ' in the historical gallery">' +
-              '<span class="th-exhibit-icon">✦</span>' +
-              '<span class="th-exhibit-copy"><b>' + entry.name + '</b><small>' + entry.period + ' · ' + (historyCategoryNames[entry.category] || 'Historical vehicle') + '</small></span>' +
-              '<span class="th-exhibit-tag">DISPLAY ONLY</span>' +
-            '</button>'
-          ).join('') +
-        '</div>' +
-      '</section>'
-    : '';
-  $('treeBody').innerHTML = h + '</div>' + historyArchive;
+  $('treeBody').innerHTML = h + '</div>';
 }
 function setTree(o) { treeOpen = o; body.classList.toggle('tree-open', o); $('resTab').classList.toggle('on', o); if (o) renderTree(); renderRight(); }
 
@@ -939,14 +943,6 @@ $('treeClose').onclick = () => setTree(false);
 $('treeTabs').onclick = (e) => { const c = e.target.closest('[data-tc]'); if (c) { treeCat = c.dataset.tc; renderTree(); renderRight(); } };
 let treeSelectionTimer = null;
 $('treeBody').onclick = (e) => {
-  const exhibit = e.target.closest('[data-history-id]');
-  if (exhibit) {
-    if (treeSelectionTimer) clearTimeout(treeSelectionTimer);
-    treeSelectionTimer = null;
-    historyGallery.select(exhibit.dataset.historyId);
-    historyGallery.open();
-    return;
-  }
   const t = e.target.closest('[data-t]');
   if (!t) return;
   display(t.dataset.t);
@@ -1027,7 +1023,6 @@ $('presetMenu').onclick = async (e) => {
 $('menuBtn').onclick = (e) => { e.stopPropagation(); const m = $('menu'); m.style.display = m.style.display === 'flex' ? 'none' : 'flex'; };
 $('menu').onclick = async (e) => {
   const b = e.target.closest('[data-m]'); if (!b) return; $('menu').style.display = 'none';
-  if (b.dataset.m === 'history') { historyGallery.open(); return; }
   if (b.dataset.m === 'accounts') { await logoutToAccountScreen(); return; }
   if (b.dataset.m === 'name') askName();
   if (b.dataset.m === 'help') flash({ title: 'Controls', text: CONTROLS });

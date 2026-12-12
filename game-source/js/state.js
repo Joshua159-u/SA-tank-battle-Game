@@ -41,6 +41,27 @@ export const S = {
       // Vehicles that moved to another nation's tree (or were removed) leave this nation; starters are always owned.
       const N = this.nations[n.id], mine = (v) => VEH[v] && VEH[v].nat === n.id;
       N.rp = N.rp && typeof N.rp === 'object' && !Array.isArray(N.rp) ? N.rp : {};
+
+      // Migrate the former Skokiaan display-only research progress into the
+      // normal playable vehicle tree before retiring the separate archive track.
+      const legacySkokiaanRP = Math.max(0, Number(N.archiveRP && N.archiveRP.skokiaan) || 0);
+      const legacySkokiaanUnlocked = Array.isArray(N.archiveUnlocked) && N.archiveUnlocked.includes('skokiaan');
+      if (VEH['Skokiaan']) {
+        if (legacySkokiaanRP > 0) {
+          N.rp['Skokiaan'] = Math.max(
+            Number(N.rp['Skokiaan']) || 0,
+            Math.min(VEH['Skokiaan'].rp, legacySkokiaanRP)
+          );
+        }
+        if (legacySkokiaanUnlocked) {
+          N.owned = Array.isArray(N.owned) ? N.owned : [];
+          if (!N.owned.includes('Skokiaan')) N.owned.push('Skokiaan');
+        }
+      }
+      // Retire legacy museum-only profile fields after migrating Skokiaan.
+      delete N.archiveRP;
+      delete N.archiveUnlocked;
+      delete N.archiveTarget;
       N.free = Math.max(0, Number(N.free) || 0);
       for (const vehicleName of Object.keys(N.rp)) {
         if (mine(vehicleName)) continue;
