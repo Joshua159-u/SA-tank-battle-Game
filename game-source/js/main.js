@@ -12,7 +12,7 @@ import { Hangar } from './hangar.js';
 import { Battle } from './battle.js';
 import { createModeSessions } from './mode-sessions.js';
 import { drawFull } from './hud.js';
-import { HistoryGallery } from './history-gallery.js';
+import { HistoryGallery, HISTORY_EXHIBITS } from './history-gallery.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -909,7 +909,27 @@ function renderTree() {
       }).join('') + '</div>';
     });
   }
-  $('treeBody').innerHTML = h + '</div>';
+  const historyCategoryNames = {
+    armoured: 'Armoured prototypes',
+    tracked: 'Tracked development',
+    artillery: 'Artillery projects',
+    'air-defence': 'Air-defence projects'
+  };
+  const historyArchive = nat === 'ZA' && treeCat === 'army'
+    ? '<section class="th-archive">' +
+        '<div class="th-archive-head"><div><b>HISTORICAL ARCHIVE</b><small>South African development and service vehicles · display-only entries</small></div><span>15 EXHIBITS</span></div>' +
+        '<div class="th-archive-grid">' +
+          HISTORY_EXHIBITS.map((entry) =>
+            '<button type="button" class="th-exhibit" data-history-id="' + entry.id + '" title="Open ' + entry.name + ' in the historical gallery">' +
+              '<span class="th-exhibit-icon">✦</span>' +
+              '<span class="th-exhibit-copy"><b>' + entry.name + '</b><small>' + entry.period + ' · ' + (historyCategoryNames[entry.category] || 'Historical vehicle') + '</small></span>' +
+              '<span class="th-exhibit-tag">DISPLAY ONLY</span>' +
+            '</button>'
+          ).join('') +
+        '</div>' +
+      '</section>'
+    : '';
+  $('treeBody').innerHTML = h + '</div>' + historyArchive;
 }
 function setTree(o) { treeOpen = o; body.classList.toggle('tree-open', o); $('resTab').classList.toggle('on', o); if (o) renderTree(); renderRight(); }
 
@@ -919,6 +939,14 @@ $('treeClose').onclick = () => setTree(false);
 $('treeTabs').onclick = (e) => { const c = e.target.closest('[data-tc]'); if (c) { treeCat = c.dataset.tc; renderTree(); renderRight(); } };
 let treeSelectionTimer = null;
 $('treeBody').onclick = (e) => {
+  const exhibit = e.target.closest('[data-history-id]');
+  if (exhibit) {
+    if (treeSelectionTimer) clearTimeout(treeSelectionTimer);
+    treeSelectionTimer = null;
+    historyGallery.select(exhibit.dataset.historyId);
+    historyGallery.open();
+    return;
+  }
   const t = e.target.closest('[data-t]');
   if (!t) return;
   display(t.dataset.t);
