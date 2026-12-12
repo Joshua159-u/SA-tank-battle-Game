@@ -103,6 +103,7 @@ export const VEH = {
     engine: { name: 'Chevrolet 153 4-cyl petrol', hp: 87, rpm: 4000 }, trans: { name: 'Eland 6-speed manual', gears: '6F / 1R' }, fuel: 142,
     vmax: 90, vrev: 24, trav: 30, armor: { h: [12, 8, 8, 6, 6], t: [12, 8, 8, 6] },
     gun: { name: '20 mm F2 autocannon', reload: 4.0, dep: [-8, 50], mag: 20, rof: 10, ammo: [{ t: 'AC_AP', n: '20 mm APDS', pen: 45, c: 160 }, { t: 'AC_HE', n: '20 mm HEI', pen: 4, c: 80 }] },
+    mg: MG('7.62 mm coaxial machine gun', '7.62 mm', 10, 500, 10, 'coax'),
     m: { kind: 'wheeled', L: 5.1, W: 2.0, H: 1.0, clr: .38, axles: [-1.25, 1.25], wr: .48, engine: 'rear', nose: .8,
       tur: { shape: 'ratel', z: .1, w: 1.35, l: 1.5, h: .55 }, gun: { len: 1.9, r: .04, brake: 0, mant: 'flat' }, style: 'eland' },
     
@@ -149,6 +150,7 @@ export const VEH = {
     engine: { name: 'Chevrolet 153 4-cyl petrol', hp: 87, rpm: 4000 }, trans: { name: 'Eland 6-speed manual', gears: '6F / 1R' }, fuel: 142,
     vmax: 90, vrev: 24, trav: 30, armor: { h: [12, 8, 8, 6, 6], t: [12, 8, 8, 6] },
     gun: { name: '60 mm M2 breech-loading mortar', reload: 3.2, dep: [-8, 75], hi: 1, ammo: [{ t: 'HEM', n: '60 mm HE bomb', pen: 8, c: 56 }] },
+    mg: MG('7.62 mm coaxial machine gun', '7.62 mm', 10, 500, 10, 'coax'),
     m: { kind: 'wheeled', L: 5.1, W: 2.0, H: 1.0, clr: .38, axles: [-1.25, 1.25], wr: .48, engine: 'rear', nose: .8,
       tur: { shape: 'eland', z: .1, w: 1.4, l: 1.55, h: .58 }, gun: { len: 1.4, r: .065, brake: 0, mant: 'flat' }, style: 'eland' },
   }),
@@ -159,6 +161,7 @@ export const VEH = {
     engine: { name: 'Büssing D 3256 BTXF 6-cyl turbo diesel', hp: 282, rpm: 2200 }, trans: { name: 'ZF 6-speed semi-auto', gears: '6F / 1R' }, fuel: 430,
     vmax: 105, vrev: 30, trav: 30, armor: { h: [20, 10, 8, 8, 8], t: [20, 10, 10, 8] },
     gun: { name: '60 mm M2 breech-loading mortar', reload: 3.0, dep: [-6, 75], hi: 1, ammo: [{ t: 'HEM', n: '60 mm HE bomb', pen: 8, c: 64 }] },
+    mg: MG('7.62 mm coaxial machine gun', '7.62 mm', 10, 700, 10, 'coax'),
     m: { kind: 'wheeled', L: 7.2, W: 2.52, H: 1.55, clr: .55, axles: [-2.35, -.05, 2.25], wr: .62, engine: 'rearleft', nose: 1.2,
       tur: { shape: 'ratel', z: -.35, w: 1.55, l: 1.7, h: 0.6 }, gun: { len: 1.5, r: .065, brake: 0, mant: 'flat' }, style: 'ratel' },
   }),
@@ -202,6 +205,7 @@ export const VEH = {
     engine: { name: 'Scania DC13 6-cyl diesel', hp: 550, rpm: 2100 }, trans: { name: 'ZF 7-speed automatic', gears: '7F / 1R' }, fuel: 500,
     vmax: 105, vrev: 32, trav: 50, armor: { h: [30, 20, 12, 10, 10], t: [25, 14, 10, 10] },
     gun: { name: '30 mm GI-30 autocannon', reload: 5.0, dep: [-10, 50], mag: 30, rof: 5, ammo: [{ t: 'AC_AP', n: '30 mm APFSDS-T', pen: 95, c: 200 }, { t: 'AC_HE', n: '30 mm HEI-T', pen: 6, c: 200 }] },
+    mg: MG('7.62 mm coaxial machine gun', '7.62 mm', 10, 900, 10, 'coax'),
     m: { kind: 'wheeled', L: 7.7, W: 2.85, H: 1.6, clr: .5, axles: [-2.55, -1.15, .85, 2.25], wr: .62, engine: 'frontright', nose: 1.5,
       tur: { shape: 'badger', z: -.4, w: 1.8, l: 2.1, h: .62 }, gun: { len: 2.6, r: .045, brake: 0, mant: 'box' }, style: 'badger' },
   }),
@@ -526,6 +530,7 @@ export const VEH = {
     engine: { name: 'GAZ T-26 4-cyl petrol', hp: 91, rpm: 2200 }, trans: { name: '5-speed manual', gears: '5F / 1R' }, fuel: 290,
     vmax: 31, vrev: 6, trav: 16, armor: { h: [15, 15, 15, 6, 6], t: [15, 15, 15, 10] },
     gun: { name: '45 mm 20-K', reload: 3.8, dep: [-6, 22], ammo: [{ t: 'APHE', n: 'BR-240', pen: 62, c: 100 }, { t: 'HE', n: 'O-240', pen: 5, c: 30 }] },
+    mg: MG('7.62 mm DT coaxial machine gun', '7.62 mm', 10, 500, 10, 'coax'),
     m: { kind: 'tracked', L: 4.65, W: 2.44, H: .95, clr: .38, rw: 8, wr: .17, sus: 'leaf', spr: 'front', rr: 4, sr: .26, engine: 'rear', transFront: 1, tw: .3,
       tur: { shape: 't26', z: .05, w: 1.45, l: 1.95, h: .6 }, gun: { len: 2.1, r: .028, brake: 0, mant: 'flat' }, style: 't26' },
   }),
@@ -927,6 +932,15 @@ const ZA_TANK_GAME_GUNS = Object.freeze({
   'Kudu Prime Mk.V': { ammo: 'Kudu Prime AP game round' }
 });
 
+// These four fictional AA vehicles use heavy-calibre machine guns as
+// their primary weapon system. Values are game balance only.
+const ZA_PRIMARY_AA_MGS = Object.freeze({
+  'Bergkat AA Mk.I': { name: 'Twin heavy-calibre machine-gun battery', calibre: 'Heavy calibre', pen: 18, c: 900, rof: 14 },
+  'Karoo AA Mk.II': { name: 'Quad heavy-calibre machine-gun battery', calibre: 'Heavy calibre', pen: 22, c: 1400, rof: 16 },
+  'Rooiveld SPAA Mk.IV': { name: 'Quad heavy-calibre machine-gun battery', calibre: 'Heavy calibre', pen: 28, c: 1900, rof: 18 },
+  'Korhaan SPAA Mk.V': { name: 'Twin heavy-calibre machine-gun battery', calibre: 'Heavy calibre', pen: 30, c: 2200, rof: 18 }
+});
+
 // ─────────────────────────────────────────────────────────────
 // SOUTH AFRICA · FICTIONAL RANK I–V EXPANSION
 // All new designs below are original game-only concepts. Their
@@ -946,6 +960,7 @@ const makeZAArcadeVehicle = (name, template, spec) => {
     }
   }
   const tankGameGun = ZA_TANK_GAME_GUNS[name] || null;
+  const primaryMG = ZA_PRIMARY_AA_MGS[name] || null;
   const systemName = tankGameGun
     ? (base.gun && base.gun.name ? base.gun.name : 'Primary cannon')
     : spec.cat === 'air' ? 'Aircraft cannon system'
@@ -956,11 +971,11 @@ const makeZAArcadeVehicle = (name, template, spec) => {
       : spec.cat === 'heli' ? 'Helicopter cannon rounds'
         : 'Primary weapon rounds';
   const gameGun = {
-    name: systemName,
-    reload: spec.cat === 'air' ? 0 : (spec.reload || 3.8),
-    rof: spec.cat === 'air' ? (spec.rof || 14) : undefined,
-    dep: spec.cat === 'air' ? [-90, 90] : (spec.cat === 'heli' ? [-45, 30] : [-8, 24]),
-    ammo: [{
+    name: primaryMG ? primaryMG.name : systemName,
+    reload: primaryMG ? 0 : spec.cat === 'air' ? 0 : (spec.reload || 3.8),
+    rof: primaryMG ? primaryMG.rof : spec.cat === 'air' ? (spec.rof || 14) : undefined,
+    dep: primaryMG ? [-8, 85] : spec.cat === 'air' ? [-90, 90] : (spec.cat === 'heli' ? [-45, 30] : [-8, 24]),
+    ammo: primaryMG ? [] : [{
       t: spec.cat === 'air' || spec.cat === 'heli' ? 'AC_AP' : 'AP',
       n: ammoName,
       pen: spec.impact || 100,
@@ -1012,7 +1027,12 @@ const makeZAArcadeVehicle = (name, template, spec) => {
     vstall: spec.vstall,
     armor: spec.armor,
     gun: gameGun,
-    mg: null,
+    mg: primaryMG
+      ? MG(primaryMG.name, primaryMG.calibre, primaryMG.pen, primaryMG.c, primaryMG.rof, 'main')
+      : spec.cat === 'army'
+        ? MG(spec.mgName || '7.62 mm coaxial machine gun', spec.mgCalibre || '7.62 mm',
+          spec.mgPen || 10, spec.mgAmmo || 500, spec.mgRof || 10, 'coax')
+        : null,
     sec: null,
     m: model,
     gameOnlyStats: true,
