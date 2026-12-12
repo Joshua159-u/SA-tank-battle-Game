@@ -263,7 +263,10 @@ const ZA_CONCEPT_TANK_HULLS = Object.freeze({
   'Black Rhino Mk.V': { ...THULL.zaHeavy, lt: .50, lf: .67, lr: .41, nf: .035, nr: .075, g: 1.15, ss: .08, rs: .35 },
   'Kudu Prime Mk.V': { ...THULL.zaModern, lt: .46, lf: .59, lr: .37, nf: .03, nr: .065, g: 1.34, ss: .095, rs: .30 },
   'Karoo AA Mk.II': { ...THULL.shilka, lt: .44, lf: .91, lr: .24, nf: .025, nr: .055, g: 1.12, ss: .20, rs: .18 },
-  'Rooiveld SPAA Mk.IV': { ...THULL.shilka, lt: .46, lf: .90, lr: .25, nf: .025, nr: .06, g: 1.18, ss: .18, rs: .20 }
+  'Rooiveld SPAA Mk.IV': { ...THULL.shilka, lt: .46, lf: .90, lr: .25, nf: .025, nr: .06, g: 1.18, ss: .18, rs: .20 },
+  // Dedicated display silhouettes for the tracked museum vehicles.
+  'Skokiaan': { ...THULL.centurion, lt: .50, lf: .68, lr: .36, nf: .055, nr: .095, g: .94, ss: .055, rs: .31, wide: 1, mid: [.42, .52, .025] },
+  'T6 Turret': { ...THULL.centurion, lt: .49, lf: .60, lr: .38, nf: .045, nr: .09, g: 1.02, ss: .07, rs: .29, wide: 1, mid: [.45, .58, .03] }
 });
 
 const ZA_CONCEPT_TANK_FINISH = Object.freeze({
@@ -473,7 +476,23 @@ const WHULL = {
 // Per-vehicle wheeled hull profiles for the newer South African scout / IFV line.
 const ZA_CONCEPT_WHEELED_HULLS = Object.freeze({
   'Kudu Scout Mk.I': { ...WHULL.concept1, lt: .45, wf: .16, tf: 1.18, ss: .19, cf: [.46, .40], cr: [.14, .11] },
-  'Mamba IFV Mk.V': { ...WHULL.badger, lt: .49, wf: .05, tf: 1.32, ss: .24, cf: [.48, .38], cr: [.14, .12] }
+  'Mamba IFV Mk.V': { ...WHULL.badger, lt: .49, wf: .05, tf: 1.32, ss: .24, cf: [.48, .38], cr: [.14, .12] },
+
+  // Individual, non-functional body silhouettes for the fifteen museum vehicles.
+  // These values shape only the visible hull shell; they do not affect combat or handling.
+  'SARC Mk VI': { ...WHULL.marmon, bw: .76, bf: .68, br: .42, lt: .50, wf: .07, wr: .11, cf: [.36, .34], cr: [.18, .15], tf: 1.18, tr: .34, ss: .23 },
+  'Cheetah Mk.I': { ...WHULL.rooikat, bw: .75, bf: 1.22, br: .50, lt: .49, wf: .08, wr: .07, cf: [.62, .55], cr: [.21, .18], tf: 1.42, tr: .26, ss: .28 },
+  'Cheetah Mk.II': { ...WHULL.rooikat, bw: .78, bf: 1.30, br: .48, lt: .50, wf: .06, wr: .06, cf: [.68, .60], cr: [.20, .18], tf: 1.50, tr: .24, ss: .29 },
+  'Bismarck': { ...WHULL.rooikat, bw: .84, bf: 1.34, br: .53, lt: .52, wf: .05, wr: .06, cf: [.70, .64], cr: [.22, .20], tf: 1.52, tr: .27, ss: .27 },
+  'MTTD': { ...WHULL.rooikat, bw: .82, bf: 1.31, br: .55, lt: .51, wf: .06, wr: .06, cf: [.67, .62], cr: [.23, .20], tf: 1.48, tr: .28, ss: .28 },
+  'Concept 1': { ...WHULL.concept1, bw: .74, bf: .76, br: .44, lt: .46, wf: .12, wr: .05, cf: [.42, .38], cr: [.12, .10], tf: 1.28, tr: .22, ss: .22 },
+  'Concept 2': { ...WHULL.concept2, bw: .70, bf: .92, br: .48, lt: .49, wf: .04, wr: .05, cf: [.62, .58], cr: [.22, .18], tf: 1.05, tr: .28, ss: .29 },
+  'Concept 3': { ...WHULL.concept3, bw: .80, bf: .76, br: .40, lt: .52, wf: .18, wr: .04, cf: [.30, .28], cr: [.10, .10], tf: 1.42, tr: .18, ss: .13 },
+  'G6 Rhino': { ...WHULL.badger, bw: .86, bf: 1.35, br: .58, lt: .53, wf: .07, wr: .12, cf: [.68, .60], cr: [.24, .20], tf: 1.62, tr: .48, ss: .24 },
+  'T5-52 Condor': { ...WHULL.bosvark, bw: .90, bf: .28, br: .18, lt: .45, wf: .70, wr: .82, cf: [.20, .18], cr: [.08, .07], tf: 1.00, tr: .78, ss: .04 },
+  'Cactus': { ...WHULL.bosvark, bw: .92, bf: .32, br: .16, lt: .45, wf: .76, wr: .88, cf: [.20, .18], cr: [.07, .06], tf: .98, tr: .82, ss: .035 },
+  'Ystervark': { ...WHULL.bosvark, bw: .92, bf: .34, br: .18, lt: .46, wf: .78, wr: .88, cf: [.18, .16], cr: [.08, .06], tf: 1.02, tr: .84, ss: .04 },
+  'ZA-35': { ...WHULL.rooikat, bw: .82, bf: 1.22, br: .46, lt: .50, wf: .07, wr: .06, cf: [.64, .58], cr: [.20, .18], tf: 1.48, tr: .24, ss: .25 }
 });
 
 // Turret recipe row format: [yFrac, halfWidthFrac, frontFrac, rearFrac,
@@ -1065,7 +1084,10 @@ function trackGear(c, hull, M, W, tw, topMax) {
 function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
   const S = c.spec, M = S.m, L = M.L, W = M.W, H = M.H, tracked = M.kind === 'tracked';
   const clr = Number.isFinite(M.clr) ? M.clr : 0.46;
-  const R = (tracked ? THULL[hullProfile] || THULL[st] || THULL.centurion : WHULL[hullProfile] || WHULL[st] || WHULL.ratel), front = L / 2 - (tracked ? R.g : R.tf);
+  const R = (tracked
+    ? ZA_CONCEPT_TANK_HULLS[hullProfile] || THULL[hullProfile] || THULL[st] || THULL.centurion
+    : ZA_CONCEPT_WHEELED_HULLS[hullProfile] || WHULL[hullProfile] || WHULL[st] || WHULL.ratel),
+    front = L / 2 - (tracked ? R.g : R.tf);
   const add = (geo, mat, x, y, z, rx, ry, rz) => c.mesh(hull, geo, mat, x, y, z, rx, ry, rz);
   // glacis plane helper: point on the front slope at height fraction t
   const gl = (t) => { const z0 = L / 2 - (tracked ? R.nf : R.wf), y0 = lowerTop; return [y0 + (topY - y0) * t, z0 + (front - z0) * t]; };
@@ -1296,6 +1318,127 @@ function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
   }
   if (st === 'bosvark') {
     bosvarkTruckDeco(c, hull, topY, lowerTop, mm, front, gl, glA);
+  }
+
+  // Reference-led, non-functional exterior details for the fifteen newer vehicles.
+  // Everything added here is hull/body decoration only: no weapon parts, hitboxes,
+  // armour values, collision shapes, vehicle handling or firing behaviour are changed.
+  if (S.nat === 'ZA' && S.gameOnlyStats === true) {
+    const sidePanel = (side, z, width, height, y, material = c.acc) =>
+      add(box(.055, height, width), material, side * (W / 2 + .045), y, z);
+    const sideLocker = (side, z, width = .62, height = .24, y = lowerTop + .25) =>
+      add(box(.18, height, width), c.acc, side * (W / 2 + .09), y, z);
+    const frontWindow = (side, width, height, t = .76) => {
+      const [wy, wz] = gl(t);
+      add(new THREE.PlaneGeometry(width, height), DARK,
+        side * W * .22, wy, wz + .022, -glA);
+      add(new THREE.PlaneGeometry(width * .88, height * .80), GLASS,
+        side * W * .22, wy, wz + .035, -glA);
+    };
+
+    if (c.name === 'SARC Mk VI') {
+      // Older reconnaissance-car body: side-mounted spare wheel and separated access panels.
+      const side = -1, spareR = M.wr * .78, spareX = side * (W / 2 + .16);
+      add(cylX(spareR, .15, 20), RUBBER, spareX, lowerTop + .24, -L * .16);
+      add(cylX(spareR * .58, .16, 18), STEEL, spareX, lowerTop + .24, -L * .16);
+      [-1, 1].forEach(s => {
+        sidePanel(s, -.26, L * .42, .16, lowerTop + .20);
+        sidePanel(s, .48, L * .24, .12, lowerTop + .18, DARK);
+      });
+    } else if (c.name === 'Cheetah Mk.I' || c.name === 'Cheetah Mk.II') {
+      // Low armoured-car nose, glazed front corners and long wheel-arch fender lines.
+      frontWindow(-1, .28, .18, .80);
+      frontWindow(1, .28, .18, .80);
+      [-1, 1].forEach(side => {
+        add(box(.075, .075, L * .72), c.acc,
+          side * (W / 2 + .055), lowerTop + .10, -.04);
+        add(box(.12, .13, .52), DARK,
+          side * (W / 2 + .07), lowerTop + .22, -L * .26);
+      });
+    } else if (c.name === 'Bismarck') {
+      // Heavier eight-wheel prototype body with broad, segmented side service panels.
+      [-1, 1].forEach(side => {
+        for (let i = 0; i < 4; i++) {
+          const z = -L * .34 + i * L * .22;
+          sidePanel(side, z, L * .15, .25, lowerTop + .27);
+          add(box(.018, .035, L * .10), DARK,
+            side * (W / 2 + .078), lowerTop + .40, z);
+        }
+        sideLocker(side, -L * .25, .72, .22, lowerTop + .29);
+      });
+    } else if (c.name === 'MTTD') {
+      // Demonstrator hull: removable-looking service covers and a restrained rear deck grille.
+      [-1, 1].forEach(side => {
+        sideLocker(side, -L * .18, .72, .24, lowerTop + .30);
+        sidePanel(side, L * .22, .62, .18, lowerTop + .19, DARK);
+      });
+      add(box(W * .34, .025, L * .12), DARK, 0, topY + .02, -L * .34);
+      for (let i = 0; i < 4; i++) {
+        add(box(W * .29, .016, .035), STEEL, 0, topY + .038, -L * .39 + i * .11);
+      }
+    } else if (c.name === 'Skokiaan') {
+      // Tracked modernisation demonstrator: access covers and separated fender lockers.
+      [-1, 1].forEach(side => {
+        sideLocker(side, -L * .26, .58, .22, lowerTop + .18);
+        sidePanel(side, L * .20, .72, .20, lowerTop + .24);
+      });
+      [-1, 1].forEach(side => {
+        add(box(W * .16, .025, .28), c.acc, side * W * .23, topY + .025, -L * .34);
+      });
+    } else if (c.name === 'G6 Rhino') {
+      // Six-wheel artillery-carrier body: broad sloped cab glazing and a distinct front bumper.
+      frontWindow(-1, .34, .25, .72);
+      frontWindow(1, .34, .25, .72);
+      add(box(W * .88, .15, .16), DARK, 0, clr + .18, L / 2 + .045);
+      [-1, 1].forEach(side => {
+        sideLocker(side, -L * .23, .78, .32, lowerTop + .28);
+        add(box(.10, .22, .045), STEEL,
+          side * (W / 2 + .13), lowerTop + .26, L * .22);
+      });
+    } else if (c.name === 'T6 Turret') {
+      // Tracked test chassis: clean access panels and long fender-edge strips.
+      [-1, 1].forEach(side => {
+        sidePanel(side, -.24, L * .40, .28, lowerTop + .26);
+        sidePanel(side, .35, L * .22, .20, lowerTop + .20, DARK);
+        add(box(.08, .045, L * .82), c.acc, side * (W / 2 + .06), lowerTop + .04, 0);
+      });
+    } else if (c.name === 'T5-52 Condor') {
+      // Heavy truck-carrier exterior: cab steps, mirrors and side lockers around the deck.
+      [-1, 1].forEach(side => {
+        sideLocker(side, -L * .24, .74, .24, lowerTop + .30);
+        add(box(.28, .065, .42), DARK, side * (W / 2 + .15), clr + .22, L * .20);
+        add(box(.07, .035, .34), STEEL, side * (W / 2 + .16), clr + .18, L * .20);
+      });
+    } else if (c.name === 'Cactus') {
+      // Compact utility 4x4 body with simple storage cases on the rear service deck.
+      [-1, 1].forEach(side => {
+        sideLocker(side, -L * .18, .58, .26, lowerTop + .26);
+        add(box(.06, .09, .48), DARK, side * (W / 2 + .12), lowerTop + .42, -.12);
+      });
+      add(box(W * .44, .035, .26), DARK, 0, lowerTop + .19, -L * .34);
+    } else if (c.name === 'Ystervark') {
+      // Utility carrier body: taller blank equipment lockers and reinforced side steps.
+      [-1, 1].forEach(side => {
+        sideLocker(side, -L * .20, .72, .34, lowerTop + .30);
+        add(box(.30, .06, .38), STEEL, side * (W / 2 + .15), clr + .18, .18);
+      });
+      add(box(W * .42, .035, .30), DARK, 0, lowerTop + .20, -L * .32);
+    } else if (c.name === 'ZA-35') {
+      // Eight-wheel development chassis: forward glazing, long fender rails and rear service lockers.
+      frontWindow(-1, .30, .22, .78);
+      frontWindow(1, .30, .22, .78);
+      [-1, 1].forEach(side => {
+        sideLocker(side, -L * .22, .72, .30, lowerTop + .30);
+        add(box(.075, .075, L * .70), c.acc,
+          side * (W / 2 + .055), lowerTop + .09, -.02);
+      });
+    } else if (c.name === 'Concept 1' || c.name === 'Concept 2' || c.name === 'Concept 3') {
+      // Keep the three programme concepts visually separate with small body-only trim.
+      const panelZ = c.name === 'Concept 3' ? -.22 : -.08;
+      [-1, 1].forEach(side => {
+        sidePanel(side, panelZ, L * .20, .12, lowerTop + .13, DARK);
+      });
+    }
   }
 
   // Extra exterior dressing for the original fictional South African tank line.
