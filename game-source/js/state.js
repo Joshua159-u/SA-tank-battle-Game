@@ -129,8 +129,9 @@ export const S = {
   },
   status(n) {
     if (this.owns(n)) return 'owned';
-    if (!this.requirement(n).ok) return 'locked';
+    // Previously completed RP remains valid even if a later tree edit changes its parent.
     if (this.researched(n)) return 'buy';
+    if (!this.requirement(n).ok) return 'locked';
     const V = VEH[n], N = this.nations[V.nat];
     return (N.targets && N.targets[V.cat] === n) || (N.target === n && VEH[N.target]?.cat === V.cat)
       ? 'researching' : 'available';
@@ -152,7 +153,7 @@ export const S = {
   },
   buy(n) {
     const V = VEH[n], N = this.nations[V.nat];
-    if (!this.requirement(n).ok || this.sl < V.sl || !this.researched(n)) return false;
+    if (this.sl < V.sl || !this.researched(n)) return false;
     this.sl -= V.sl;
     N.owned.push(n);
     if (N.targets && N.targets[V.cat] === n) N.targets[V.cat] = null;
