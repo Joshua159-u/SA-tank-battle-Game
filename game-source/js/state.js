@@ -70,20 +70,12 @@ export const S = {
 
   owns(n) { return this.nations[VEH[n].nat].owned.includes(n); },
   researched(n) { const N = this.nations[VEH[n].nat]; return N.owned.includes(n) || (N.rp[n] || 0) >= VEH[n].rp; },
-  // Requirement for research: ONLY the vehicle directly above it in the same column.
-  // A column's first vehicle above rank I needs any vehicle of the previous rank in that nation's tree.
+  // Only the explicitly assigned direct parent can unlock a vehicle.
+  // Root entries have no random prerequisite from an unrelated branch.
   requirement(n) {
     const V = VEH[n];
     if (V.parent) return { ok: this.researched(V.parent), text: V.parent };
-    if (V.rank <= 1 || !V.rp) return { ok: true, text: '' };
-    // Helicopter trees open up from the nation's ground vehicles too.
-    const grp = (c) => (c === 'heli' ? 'army' : c);
-    const ok = Object.keys(VEH).some((name) => {
-      const previous = VEH[name];
-      return previous.nat === V.nat && grp(previous.cat) === grp(V.cat)
-        && previous.rank >= V.rank - 1 && this.researched(name);
-    });
-    return { ok, text: 'any rank ' + ['', 'I', 'II', 'III', 'IV'][V.rank - 1] + ' vehicle' };
+    return { ok: true, text: '' };
   },
   status(n) {
     if (this.owns(n)) return 'owned';

@@ -891,7 +891,7 @@ function renderTree() {
       h += '<div class="tcell">' + here.map((n, k) => {
         const V = VEH[n], st = S.status(n), have = S.nations[nat].rp[n] || 0;
         const parent = V.parent ? VEH[V.parent] : null;
-        const arrow = parent && parent.nat === nat && parent.cat === treeCat && parent.col === ci
+        const arrow = parent && parent.nat === nat && parent.cat === treeCat
           ? '<div class="tarrow" title="Requires ' + V.parent + '"><span></span><b>▼</b></div>'
           : '';
         const lbl = st === 'owned' ? '✓ Owned' : st === 'buy' ? 'Ready to buy' : st === 'locked' ? '🔒 needs ' + S.requirement(n).text : (st === 'researching' ? '🔬 ' : '') + fmt(have) + '/' + fmt(V.rp) + ' RP';

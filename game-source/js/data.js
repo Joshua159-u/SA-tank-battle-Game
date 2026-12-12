@@ -366,10 +366,10 @@ export const VEH = {
       tur: { shape: 'comet', z: .3, w: 2.05, l: 2.55, h: .78 }, gun: { len: 4.0, r: .052, brake: 0, mant: 'flat' }, style: 'comet' },
   }),
   'TTD': G({
-    nat: 'ZA', cat: 'army', col: 2, parent: 'Olifant Mk1B', rank: 5, br: 10.7, type: 'Main battle tank prototype', year: 1995, rp: 210000, sl: 560000,
+    nat: 'ZA', cat: 'army', col: 2, parent: 'Olifant Mk1B', rank: 5, br: 10.8, type: 'Main battle tank prototype', year: 1995, rp: 210000, sl: 560000,
     desc: 'Tank Technology Demonstrator: the South African prototype for an all-new MBT, with a low composite turret, hydropneumatic suspension and a 1,200 hp diesel.',
     crew: ['Commander', 'Gunner', 'Loader', 'Driver'], mass: 58,
-    engine: { name: 'V12 turbo diesel (TTD)', hp: 1200, rpm: 2600 }, trans: { name: 'Automatic powerpack', gears: '4F / 2R automatic' }, fuel: 1300,
+    engine: { name: 'Twin-turbo intercooled V-8 diesel', hp: 1234, rpm: 2100 }, trans: { name: 'Automatic gearbox', gears: '4F / 2R' }, fuel: 1300,
     vmax: 68, vrev: 22, trav: 40, armor: { h: [220, 70, 40, 30, 40], t: [420, 140, 80, 60] },
     gun: { name: '105 mm GT-8 (stabilised)', reload: 5.0, dep: [-9, 20], ammo: [{ t: 'APFSDS', n: 'M9A1 APFSDS-T', pen: 520, c: 26 }, { t: 'HEAT', n: 'M100 HEAT', pen: 400, c: 10 }, { t: 'HE', n: 'HE-T', pen: 20, c: 8 }] },
     mg: MG('7.62 mm coaxial MG', '7.62 mm', 12, 1200, 12, 'coax'),
@@ -378,39 +378,6 @@ export const VEH = {
   }),
 
   // ───────────────────────── South Africa · fictional arcade prototypes ─────────────────────────
-  'Concept 1': G({
-    nat: 'ZA', cat: 'army', col: 1, parent: 'Ratel 20', rank: 3, br: 7.0, type: 'Armoured car prototype', year: 1979, rp: 36000, sl: 82000,
-    desc: 'Parallel 8x8 armoured-car prototype in the late-1970s programme, branching from the Ratel family.',
-    crew: ['Commander', 'Gunner', 'Loader', 'Driver'], mass: 59,
-    engine: { name: 'Concept-series V12 diesel (game unit)', hp: 1200, rpm: 2500 }, trans: { name: 'Experimental automatic gearbox', gears: '6F / 2R' }, fuel: 1100,
-    vmax: 68, vrev: 20, trav: 34, armor: { h: [30, 24, 18, 15, 15], t: [30, 24, 18, 15] },
-    gun: { name: 'Concept-series arcade cannon', reload: 5.5, dep: [-10, 24], ammo: [{ t: 'APFSDS', n: 'Concept APFSDS', pen: 520, c: 30 }, { t: 'HEAT', n: 'Concept HEAT', pen: 420, c: 12 }, { t: 'HE', n: 'Concept HE', pen: 20, c: 10 }] },
-    mg: MG('7.62 mm vehicle MG', '7.62 mm', 12, 1200, 12, 'coax'),
-    m: { kind: 'wheeled', L: 7.75, W: 2.92, H: 1.42, clr: .48, axles: [-2.55, 0, 2.45], wr: .57, engine: 'rearleft', nose: 1.35,
-      tur: { shape: 'ratel', z: -.15, w: 1.95, l: 2.35, h: .68 }, gun: { len: 4.6, r: .07, brake: 0, mant: 'box' }, style: 'concept1' },
-  }),
-  'Concept 2': G({
-    nat: 'ZA', cat: 'army', col: 0, parent: 'Eland-90', rank: 3, br: 7.3, type: 'Armoured car prototype', year: 1979, rp: 42000, sl: 95000,
-    desc: 'Parallel 8x8 armoured-car prototype in the late-1970s programme, branching from the Eland family.',
-    crew: ['Commander', 'Gunner', 'Loader', 'Driver'], mass: 62,
-    engine: { name: 'Concept-series V12 diesel Mk II (game unit)', hp: 1320, rpm: 2500 }, trans: { name: 'Digital automatic gearbox', gears: '7F / 2R' }, fuel: 1180,
-    vmax: 72, vrev: 22, trav: 38, armor: { h: [30, 25, 20, 16, 15], t: [30, 25, 20, 16] },
-    gun: { name: 'Concept II arcade cannon', reload: 5.1, dep: [-10, 25], ammo: [{ t: 'APFSDS', n: 'Concept II APFSDS', pen: 590, c: 30 }, { t: 'HEAT', n: 'Concept II HEAT', pen: 460, c: 12 }, { t: 'HE', n: 'Concept II HE', pen: 22, c: 10 }] },
-    mg: MG('7.62 mm vehicle MG', '7.62 mm', 12, 1300, 12, 'coax'),
-    m: { kind: 'wheeled', L: 6.85, W: 2.62, H: 1.18, clr: .44, axles: [-2.15, -.72, .72, 2.15], wr: .49, engine: 'rear', nose: 1.05,
-      tur: { shape: 'eland', z: .05, w: 1.55, l: 1.8, h: .54 }, gun: { len: 3.8, r: .055, brake: 1, mant: 'flat' }, style: 'concept2' },
-  }),
-  'Concept 3': G({
-    nat: 'ZA', cat: 'army', col: 1, parent: 'Ratel 20', rank: 3, br: 7.3, type: 'Armoured car prototype', year: 1979, rp: 42000, sl: 95000,
-    desc: 'Parallel 8x8 armoured-car prototype in the late-1970s programme, branching from the Saracen family.',
-    crew: ['Commander', 'Gunner', 'Loader', 'Driver'], mass: 66,
-    engine: { name: 'Concept-series hybrid V12 (game unit)', hp: 1450, rpm: 2600 }, trans: { name: 'Advanced automatic gearbox', gears: '8F / 2R' }, fuel: 1250,
-    vmax: 76, vrev: 24, trav: 42, armor: { h: [30, 26, 21, 17, 15], t: [30, 26, 21, 17] },
-    gun: { name: 'Concept III arcade cannon', reload: 4.8, dep: [-10, 26], ammo: [{ t: 'APFSDS', n: 'Concept III APFSDS', pen: 650, c: 28 }, { t: 'HEAT', n: 'Concept III HEAT', pen: 500, c: 12 }, { t: 'HE', n: 'Concept III HE', pen: 24, c: 10 }] },
-    mg: MG('7.62 mm vehicle MG', '7.62 mm', 12, 1400, 12, 'coax'),
-    m: { kind: 'wheeled', L: 7.35, W: 2.88, H: 1.58, clr: .46, axles: [-2.35, 0, 2.25], wr: .58, engine: 'front', nose: 1.3,
-      tur: { shape: 'marmon', z: -.42, w: 1.75, l: 1.85, h: .58 }, gun: { len: 3.0, r: .05, brake: 0, mant: 'none' }, style: 'concept3' },
-  }),
   'Bosvark AA': G({
     nat: 'ZA', cat: 'army', col: 3, rank: 3, br: 6.7, type: 'Self-propelled AA gun', year: 1991, rp: 36000, sl: 82000,
     desc: 'South African SPAA game vehicle on a six-wheel truck chassis, with a front cab, a low rear flatbed, and an open-top cargo compartment on the driver-side front section of the bed.',
@@ -1157,7 +1124,7 @@ const ZA_GROUND_CONCEPTS = [
   }
 ];
 
-for (const spec of ZA_GROUND_CONCEPTS) {
+if (false) for (const spec of ZA_GROUND_CONCEPTS) {
   const { name, template, ...fields } = spec;
   makeZAArcadeVehicle(name, template, {
     ...fields, cat: 'army',
@@ -1167,23 +1134,11 @@ for (const spec of ZA_GROUND_CONCEPTS) {
   });
 }
 
-// Existing concept vehicles remain available for existing saves, but are
-// clearly marked and grouped as fictional designs rather than historical prototypes.
-for (const [name, parent] of [
-  ['Concept 1', null],
-  ['Concept 2', 'Concept 1'],
-  ['Concept 3', 'Concept 2']
-]) {
-  VEH[name].col = 4;
-  VEH[name].parent = parent;
-  VEH[name].origin = 'Fictional game design';
-  VEH[name].gameOnlyStats = true;
-  VEH[name].type = 'Fictional armoured vehicle concept';
-  VEH[name].year = 'Game concept';
-  VEH[name].desc = 'Original fictional vehicle concept created for SA Tank Battle. It is not a historical prototype; all performance values are game-only.';
-}
-VEH['Semel'].parent = 'Kokerboom Mk.I';
-VEH['Bosvark AA'].parent = 'Karoo AA Mk.II';
+VEH['Semel'].parent = null;
+VEH['Bosvark AA'].parent = null;
+VEH['Olifant Mk1A'].parent = 'Semel';
+VEH['Olifant Mk1B'].parent = 'Olifant Mk1A';
+VEH['Olifant Mk2'].parent = 'Olifant Mk1B';
 VEH['TTD'].parent = 'Olifant Mk2';
 
 // Aircraft design helper: visual silhouettes come from the procedural plane
@@ -1309,7 +1264,7 @@ const ZA_AIR_PALETTES = [
   [0x66765b, 0x404b39], [0x9b8b64, 0x5b6248], [0x75838a, 0x4f5c62],
   [0x82765d, 0x4b5346], [0x6c7e70, 0x384b42], [0xa18b62, 0x62634c]
 ];
-for (const line of ZA_AIR_LINES) {
+if (false) for (const line of ZA_AIR_LINES) {
   for (const [name, rank, parent, template, type] of line.entries) {
     const seed = line.col * 7 + rank;
     const scale = 0.88 + line.col * .025 + rank * .012;
@@ -1334,9 +1289,9 @@ for (const line of ZA_AIR_LINES) {
 
 // The first line is completed by the existing SA-service aircraft; connect
 // those records into the same column without changing their saved vehicle keys.
-VEH['Impala Mk I'].parent = 'Kestrel Jet Mk.II';
+VEH['Impala Mk I'].parent = null;
 VEH['Impala Mk II'].parent = 'Impala Mk I';
-VEH['Cheetah C'].parent = 'Cheetah Interceptor Mk.IV';
+VEH['Cheetah C'].parent = 'Impala Mk II';
 
 // Helicopter concepts use the existing procedural rotorcraft builder, with
 // original body proportions, colours and entirely fictional arcade values.
@@ -1463,7 +1418,7 @@ const ZA_HELI_LINES = [
     ['Stormbird Rotor Mk.V', 5, 'Stormbird Rotor Mk.IV', 'Rooivalk', 'Fictional advanced rotorcraft concept']
   ]}
 ];
-for (const line of ZA_HELI_LINES) {
+if (false) for (const line of ZA_HELI_LINES) {
   for (const [name, rank, parent, template, type] of line.entries) {
     const seed = line.col * 9 + rank + 2;
     const scale = 0.9 + line.col * .025 + rank * .016;
@@ -1481,7 +1436,7 @@ for (const line of ZA_HELI_LINES) {
     });
   }
 }
-VEH['Oryx'].parent = 'Moholoholo Mk.II';
+VEH['Oryx'].parent = null;
 
 
 // ─────────────────────────────────────────────────────────────
@@ -1640,7 +1595,7 @@ const ZA_TANK_CONCEPTS = [
       gun: { len: 5.35, r: .078, brake: 0, sleeve: 1, mant: 'box' }, style: 'zaModern' }
   }
 ];
-for (const spec of ZA_TANK_CONCEPTS) {
+if (false) for (const spec of ZA_TANK_CONCEPTS) {
   const { name, template, ...fields } = spec;
   makeZAArcadeVehicle(name, template, {
     ...fields, cat: 'army',
@@ -1654,67 +1609,28 @@ for (const spec of ZA_TANK_CONCEPTS) {
 // Keep every named South African tank in the Tanks research column.
  // These twenty designs are intentionally game-only concepts and each has a
 // dedicated hull recipe in models.js.
-const ZA_TANK_TREE_NAMES = [
-  'Kokerboom Mk.I', 'Rooibok Mk.I', 'Gemsbok Mk.I', 'Protea Mk.I', 'Lynx Mk.I',
-  'Kestrel Tank Mk.II', 'Bushbuck Mk.II', 'Maroela Mk.II', 'Sundew Mk.II',
-  'Veldtiger Mk.III', 'Highveld Mk.III', 'Thornveld Mk.III', 'Dassie Heavy Mk.III',
-  'Kalahari MBT Mk.IV', 'Aardwolf Concept Mk.IV', 'Umkhombe Mk.IV',
-  'Ndlovu MBT Mk.V', 'Aardwolf Heavy Mk.V', 'Black Rhino Mk.V', 'Kudu Prime Mk.V'
-];
-for (const name of ZA_TANK_TREE_NAMES) {
-  const tank = VEH[name];
-  if (!tank || tank.nat !== 'ZA' || tank.cat !== 'army' ||
-      !String(tank.type || '').toLowerCase().includes('tank')) {
-    throw new Error('South African tank research entry is missing or invalid: ' + name);
-  }
-  tank.col = 2;
-}
-
-// Guard the newly expanded South African research trees against accidental
-// under-filled ranks or broken direct-parent links during future edits.
-for (const category of ['army', 'air', 'heli']) {
-  for (let rank = 1; rank <= 5; rank++) {
-    const count = Object.values(VEH).filter((vehicle) =>
-      vehicle.nat === 'ZA' && vehicle.cat === category && vehicle.rank === rank
-    ).length;
-    if (count < 5) throw new Error('South African ' + category + ' Rank ' + rank + ' has fewer than five vehicles.');
-  }
-}
-for (let rank = 1; rank <= 5; rank++) {
-  const count = Object.values(VEH).filter((vehicle) =>
-    vehicle.nat === 'ZA' && vehicle.cat === 'army' && vehicle.rank === rank &&
-    String(vehicle.type || '').toLowerCase().includes('tank')
-  ).length;
-  if (count < 5) throw new Error('South African Tank Rank ' + rank + ' has fewer than five tanks.');
-}
+// Research integrity: explicit parents must exist in the same nation and category.
 for (const [name, vehicle] of Object.entries(VEH)) {
-  if (vehicle.nat === 'ZA' && vehicle.parent && !VEH[vehicle.parent]) {
-    throw new Error('South African vehicle ' + name + ' has a missing research parent: ' + vehicle.parent);
-  }
-}
-
-// Keep each new main-tank unlock on its intended South African tank branch.
-// A same-rank link is allowed for the final Rank V Black Rhino → Kudu Prime step.
-for (const name of ZA_TANK_TREE_NAMES) {
-  const vehicle = VEH[name];
   if (!vehicle.parent) continue;
   const parent = VEH[vehicle.parent];
-  if (!parent || parent.nat !== 'ZA' || parent.cat !== 'army' ||
-      parent.col !== 2 || !String(parent.type || '').toLowerCase().includes('tank') ||
-      parent.rank > vehicle.rank) {
-    throw new Error('South African tank ' + name + ' has an invalid research branch: ' + vehicle.parent);
+  if (!parent) throw new Error('Vehicle ' + name + ' has missing parent ' + vehicle.parent);
+  if (parent.nat !== vehicle.nat || parent.cat !== vehicle.cat) {
+    throw new Error('Vehicle ' + name + ' has a parent in another nation or category: ' + vehicle.parent);
+  }
+  if (Number.isFinite(Number(parent.br)) && Number.isFinite(Number(vehicle.br)) &&
+      Number(parent.br) > Number(vehicle.br)) {
+    throw new Error('Vehicle ' + name + ' is below a higher-BR parent: ' + vehicle.parent);
   }
 }
-
 export const ALL = Object.keys(VEH);
 for (const n of ALL) VEH[n].n = n;
 
 // Tree columns per nation and category.
 export const TREE = {
   ZA: {
-    army: ['Armoured cars & scouts', 'Ratel & IFVs', 'Tanks', 'Air defence', 'Concept designs'],
-    air: ['SAAF core', 'Propeller aircraft', 'Jet trainers', 'Fighters', 'Concept aircraft'],
-    heli: ['SAAF core', 'Utility & transport', 'Scout helicopters', 'Rotorcraft', 'Concept rotorcraft'],
+    army: ['Armoured cars & scouts', 'Ratel & IFVs', 'Tanks', 'Air defence'],
+    air: ['SAAF aircraft'],
+    heli: ['SAAF helicopters'],
   },
   USSR: { army: ['Light, IFV & SPAA', 'Medium tanks', 'Heavy tanks'], air: ['Fighters', 'Attackers'], heli: ['Helicopters'] },
   UK: { army: ['Medium & main battle tanks', 'Cruiser tanks'], air: ['Fighters'] },
