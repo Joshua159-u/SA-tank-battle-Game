@@ -167,20 +167,22 @@ label.quality select { width: 100%; }
 .tgrid { display: grid; gap: 6px 22px; align-items: start; }
 .trank { font-weight: 700; color: #9fb0c0; align-self: center; text-align: center; font-size: 15px; }
 .tcolh { text-align: center; color: #c9d1d9; font-weight: 600; padding-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.08); }
-.tcell { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 40px; padding: 6px 0; border-top: 1px dashed rgba(255,255,255,.05); }
-.tv { position: relative; width: 170px; height: 64px; background: linear-gradient(#2b3641, #1d252d); border: 1px solid #3b4652; cursor: pointer; overflow: hidden; }
-.tv img { position: absolute; left: 2px; top: 10px; width: 64px; }
-.tv .n { position: absolute; left: 68px; right: 4px; top: 3px; font-size: 11px; font-weight: 600; line-height: 1.15; }
-.tv .price { position: absolute; left: 68px; right: 3px; top: 25px; font-size: 8px; line-height: 1.15; color: #d8c18a; white-space: nowrap; }
-.tv .b { position: absolute; right: 4px; bottom: 3px; font-size: 10px; color: #fde68a; }
-.tv .s { position: absolute; left: 68px; right: 28px; bottom: 3px; font-size: 9px; line-height: 1.1; color: #9fb0c0; }
+.tcell { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 40px; padding: 6px 0; border-top: 1px dashed rgba(255,255,255,.05); }
+.tv { position: relative; width: 170px; height: 78px; background: linear-gradient(#2b3641, #1d252d); border: 1px solid #3b4652; cursor: pointer; overflow: hidden; }
+.tv img { position: absolute; left: 2px; top: 8px; width: 64px; }
+.tv .n { position: absolute; left: 68px; right: 4px; top: 3px; max-height: 24px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; font-size: 10.5px; font-weight: 600; line-height: 1.08; }
+.tv .price { position: absolute; left: 68px; right: 3px; top: 31px; overflow: hidden; text-overflow: ellipsis; font-size: 8px; line-height: 1.15; color: #d8c18a; white-space: nowrap; }
+.tv .b { position: absolute; right: 4px; bottom: 2px; font-size: 10px; color: #fde68a; }
+.tv .s { position: absolute; left: 68px; right: 28px; bottom: 13px; max-height: 17px; overflow: hidden; font-size: 8px; line-height: 1.08; color: #9fb0c0; }
 .tv.owned { border-color: #3fa95c; } .tv.owned .s { color: #86efac; }
 .tv.buy { border-color: #c79b3b; } .tv.buy .s { color: #fde68a; }
 .tv.researching { border-color: #3b82f6; box-shadow: inset 0 0 10px rgba(59,130,246,.35); }
 .tv.locked { filter: brightness(.6); }
 .tv.sel { outline: 2px solid #fff; }
 .tv .pr { position: absolute; left: 0; bottom: 0; height: 2px; background: #60a5fa; }
-.tarrow { color: #6b7785; font-size: 12px; line-height: 1; }
+.tarrow { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 17px; margin: -1px 0; color: #8593a2; }
+.tarrow span { display: block; width: 2px; height: 7px; background: currentColor; }
+.tarrow b { display: block; font-size: 11px; line-height: 9px; font-weight: 800; }
 .tempty { color: #6b7785; padding: 40px; text-align: center; font-size: 14px; }
 
 /* ── inspection ── */
@@ -2739,8 +2741,21 @@ body.mp-freeplay .mp-freeplay-footer {
 /* Keep the full-screen Joining Battle dialog above the hangar and make its
    Cancel control clickable even though the dialog is nested in #mpRoot. */
 body.mp-joining-active #mpRoot {
-  z-index: 10000 !important;
+  z-index: 100 !important;
+  pointer-events: none !important;
+}
+body.mp-joining-active #mpJoiningBattle {
+  position: fixed !important;
+  z-index: 14000 !important;
   pointer-events: auto !important;
+}
+body.mp-joining-active #mpJoiningBattle .mp-joining-card,
+body.mp-joining-active #mpJoiningBattle .mp-joining-actions,
+body.mp-joining-active #mpJoiningCancelButton {
+  position: relative !important;
+  z-index: 14001 !important;
+  pointer-events: auto !important;
+  touch-action: manipulation !important;
 }
 body.mp-joining-active .mp-joining-battle,
 body.mp-joining-active .mp-joining-card,
@@ -3046,6 +3061,40 @@ body.mp-joining-active #mpRoot {
 }
 
 
+/* Rebuilt Joining Battle hit area: the transparent backdrop never blocks the
+   hangar, while the card and its Cancel button remain directly interactive. */
+html body #mpJoiningBattle.mp-joining-battle {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  display: grid !important;
+  place-items: center !important;
+  isolation: isolate !important;
+  pointer-events: none !important;
+}
+html body #mpJoiningBattle.mp-joining-battle[hidden] {
+  display: none !important;
+}
+html body #mpJoiningBattle .mp-joining-card {
+  position: relative !important;
+  z-index: 1 !important;
+  pointer-events: auto !important;
+}
+html body #mpJoiningBattle [data-mp-action="cancel-joining"] {
+  position: relative !important;
+  z-index: 2 !important;
+  min-width: 118px;
+  min-height: 40px;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  touch-action: manipulation !important;
+}
+html body #mpJoiningBattle [data-mp-action="cancel-joining"]:disabled {
+  cursor: wait !important;
+  opacity: .7;
+}
+
+
 .price-info .r:last-child span:last-child {
   color: #fde68a;
   font-weight: 700;
@@ -3138,26 +3187,10 @@ body.battle #mpToast .mp-toast-actions,
 body.battle #mpToast button { pointer-events: auto !important; }
 
 
-/* Final Joining Battle hit-test override: keep the Cancel button above the
-   multiplayer root and any hangar canvas layer. */
-html body.mp-joining-active #mpRoot {
-  z-index: 100 !important;
-  pointer-events: none !important;
-}
-html body.mp-joining-active #mpJoiningBattle.mp-joining-battle {
-  position: fixed !important;
-  inset: 0 !important;
-  z-index: 2147483647 !important;
-  pointer-events: auto !important;
-}
-html body.mp-joining-active #mpJoiningBattle .mp-joining-card,
-html body.mp-joining-active #mpJoiningBattle .mp-joining-actions,
-html body.mp-joining-active #mpJoiningCancelButton {
-  position: relative !important;
-  z-index: 2147483647 !important;
-  pointer-events: auto !important;
-  touch-action: manipulation !important;
-}
+/* The standalone joining dialog is now the topmost interactive layer. */
+body.mp-joining-active #mpRoot { pointer-events: none !important; }
+body.mp-joining-active #mpJoiningBattle { z-index: 14000 !important; pointer-events: auto !important; }
+body.mp-joining-active #mpJoiningBattle button { pointer-events: auto !important; touch-action: manipulation !important; }
 
 
 /* FINAL: keep the team status directly underneath its action in the Hangar. */
@@ -3274,115 +3307,48 @@ html body.hangar.mp-lobby-active #mpRoot #mpBattleControls.mp-battle-controls:no
 }
 
 
-/* Restore the previous side-by-side team status + To Battle layout. */
+/* Restore the latest Hangar team panel: action first, status directly underneath. */
 html body.hangar #mpBattleControls.mp-battle-controls:not([hidden]) {
   display: flex !important;
-  flex-direction: row !important;
+  flex-direction: column !important;
   align-items: center !important;
-  justify-content: center !important;
-  gap: 8px !important;
+  justify-content: flex-start !important;
+  gap: 3px !important;
   left: 50% !important;
   top: 2px !important;
   transform: translateX(-50%) !important;
-  width: min(430px, calc(100vw - 24px)) !important;
+  width: min(250px, calc(100vw - 24px)) !important;
 }
 html body.hangar #mpBattleControls > button {
-  order: 1 !important;
-  flex: 0 0 180px !important;
-  width: 180px !important;
-  max-width: 180px !important;
-  height: 42px !important;
+  order: 0 !important;
+  flex: 0 0 42px !important;
+  width: min(210px, 100%) !important;
+  max-width: 210px !important;
   min-height: 42px !important;
+  height: 42px !important;
   position: static !important;
+  left: auto !important;
+  top: auto !important;
 }
 html body.hangar #mpBattleControls > .mp-battle-caption {
-  order: 0 !important;
-  flex: 0 1 180px !important;
-  width: 180px !important;
-  max-width: 180px !important;
-  min-width: 90px !important;
-  height: 42px !important;
-  min-height: 42px !important;
+  order: 1 !important;
+  align-self: center !important;
+  flex: 0 0 auto !important;
+  width: min(210px, 100%) !important;
+  max-width: 210px !important;
+  height: auto !important;
+  min-height: 0 !important;
   box-sizing: border-box !important;
-  padding: 5px 7px !important;
+  padding: 4px 7px !important;
   font-size: 8px !important;
   line-height: 1.15 !important;
-  letter-spacing: .025em !important;
+  letter-spacing: .035em !important;
   position: static !important;
+  left: auto !important;
+  top: auto !important;
   overflow-wrap: anywhere !important;
 }
-@media (max-width: 520px) {
-  html body.hangar #mpBattleControls.mp-battle-controls:not([hidden]) {
-    width: min(380px, calc(100vw - 16px)) !important;
-    gap: 5px !important;
-  }
-  html body.hangar #mpBattleControls > button {
-    flex-basis: 150px !important;
-    width: 150px !important;
-    max-width: 150px !important;
-  }
-  html body.hangar #mpBattleControls > .mp-battle-caption {
-    flex-basis: 145px !important;
-    width: 145px !important;
-    max-width: 145px !important;
-    min-width: 100px !important;
-  }
-}
-
-/* Invitations always render directly below the normal Hangar To Battle button. */
-html body.hangar #battleWrap #mpInvitationStatus:not([hidden]) {
-  display: block !important;
-  visibility: visible !important;
-  position: relative !important;
-  width: 250px !important;
-  max-width: min(250px, calc(100vw - 24px)) !important;
-  margin: 1px auto 0 !important;
-  z-index: 105 !important;
-  pointer-events: auto !important;
-}
-
-/* Final rebuilt Cancel control: the modal and native button always receive input. */
-html body #mpJoiningBattle.mp-joining-battle {
-  position: fixed !important;
-  inset: 0 !important;
-  z-index: 2147483647 !important;
-  display: grid !important;
-  place-items: center !important;
-  isolation: isolate !important;
-  pointer-events: auto !important;
-}
-html body #mpJoiningBattle.mp-joining-battle[hidden] {
-  display: none !important;
-}
-html body #mpJoiningBattle .mp-joining-card,
-html body #mpJoiningBattle .mp-joining-actions,
-html body #mpJoiningBattle #mpJoiningCancelButton {
-  position: relative !important;
-  z-index: 2147483647 !important;
-  pointer-events: auto !important;
-  touch-action: manipulation !important;
-}
-html body #mpJoiningBattle #mpJoiningCancelButton {
-  display: inline-flex !important;
-  min-width: 132px !important;
-  min-height: 44px !important;
-  align-items: center !important;
-  justify-content: center !important;
-  cursor: pointer !important;
-}
-html body #mpJoiningBattle #mpJoiningCancelButton:disabled {
-  cursor: wait !important;
-  opacity: .72 !important;
-}
-
-/* Keep the battle status information anchored to the left of the Hangar. */
-body.battle #bleft {
-  position: fixed !important;
-  left: 12px !important;
-  top: 12px !important;
-  width: 300px !important;
-  transform: none !important;
-}
+body.hangar.mp-lobby-active #battleWrap { top: 54px !important; }
 
 
 /* LATEST: team status sits beside the To Battle action, as in the newest Hangar layout. */
