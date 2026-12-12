@@ -111,15 +111,15 @@ export const S = {
   level() { return 1 + Math.floor(Math.sqrt(this.xp / 400)); },
 
   owns(n) { return this.nations[VEH[n].nat].owned.includes(n); },
-  // A vehicle only counts as researched for the next step when its complete
-  // prerequisite chain is also satisfied. Existing owned vehicles stay playable.
+  // Preserve completed research when the tree is reorganized. Prerequisites
+  // gate new research and purchases, but must never invalidate vehicles that
+  // were already researched or owned before a branch was changed.
   researched(n) {
     const V = VEH[n];
     if (!V) return false;
     const N = this.nations[V.nat];
     if (!N) return false;
-    const completed = N.owned.includes(n) || (N.rp[n] || 0) >= V.rp;
-    return completed && this.requirement(n).ok;
+    return N.owned.includes(n) || (Number(N.rp[n]) || 0) >= V.rp;
   },
   requirement(n) {
     const V = VEH[n];
