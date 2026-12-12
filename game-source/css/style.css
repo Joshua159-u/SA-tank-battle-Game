@@ -3546,3 +3546,111 @@ body.hangar:has(#mpToast.mp-toast-request:not([hidden])) #battleWrap #modePicker
 
 /* Latest HUD adjustment: move the critical-speed warning higher. */
 #criticalSpeedWarning { top: 18% !important; }
+
+
+/* ── South African historical vehicle archive ── */
+.history-gallery[hidden] { display: none !important; }
+.history-gallery {
+  position: fixed; inset: 0; z-index: 2147483000;
+  display: grid; place-items: center; padding: 18px;
+  background: rgba(3, 7, 10, .92); backdrop-filter: blur(7px);
+  color: #e7edf1;
+}
+.history-shell {
+  width: min(1320px, 98vw); height: min(850px, 94vh);
+  display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid rgba(208, 177, 112, .56);
+  background: linear-gradient(145deg, #1e2a32, #10171d 72%);
+  box-shadow: 0 22px 70px rgba(0,0,0,.65);
+}
+.history-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  padding: 18px 22px; border-bottom: 1px solid rgba(255,255,255,.12);
+  background: linear-gradient(90deg, rgba(199,155,59,.10), transparent 65%);
+}
+.history-kicker {
+  color: #d6b36f; font-size: 9px; font-weight: 900;
+  letter-spacing: .2em; text-transform: uppercase;
+}
+.history-header h1 { margin: 3px 0 4px; font-size: clamp(20px, 2.4vw, 29px); letter-spacing: .02em; }
+.history-header p { margin: 0; color: #aebbc4; font-size: 12px; }
+.history-content {
+  min-height: 0; flex: 1; display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+}
+.history-sidebar {
+  min-height: 0; display: flex; flex-direction: column;
+  border-right: 1px solid rgba(255,255,255,.10);
+  background: rgba(7, 12, 16, .26);
+}
+.history-filters {
+  display: flex; flex-wrap: wrap; gap: 5px; padding: 11px;
+  border-bottom: 1px solid rgba(255,255,255,.09);
+}
+.history-filters button {
+  padding: 5px 8px; border: 1px solid rgba(255,255,255,.12);
+  background: #1c2730; color: #bfcbd3; font-size: 10px;
+}
+.history-filters button.active {
+  color: #ffe2a0; border-color: #ad8b4c; background: rgba(173,139,76,.18);
+}
+.history-list { min-height: 0; overflow: auto; padding: 7px; }
+.history-list button {
+  width: 100%; display: flex; flex-direction: column; gap: 2px;
+  padding: 9px 11px; margin-bottom: 4px; text-align: left;
+  color: #e1e7eb; background: rgba(255,255,255,.035);
+  border: 1px solid rgba(255,255,255,.065);
+}
+.history-list button:hover { background: rgba(255,255,255,.085); }
+.history-list button.active {
+  border-color: rgba(214,179,111,.72);
+  background: linear-gradient(90deg, rgba(199,155,59,.18), rgba(255,255,255,.035));
+}
+.history-list button span { font-size: 13px; font-weight: 700; }
+.history-list button small { color: #93a3ae; font-size: 10px; }
+.history-main {
+  min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  padding: 16px; gap: 13px;
+}
+.history-viewer {
+  position: relative; min-height: 250px; flex: 1;
+  overflow: hidden; border: 1px solid rgba(255,255,255,.12);
+  background: #17212a;
+}
+#historyModelCanvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#historyModelCanvas:active { cursor: grabbing; }
+.history-stamp, .history-hint {
+  position: absolute; pointer-events: none; padding: 5px 8px;
+  background: rgba(7,12,16,.76); border: 1px solid rgba(255,255,255,.12);
+  font-size: 9px; letter-spacing: .1em; font-weight: 800;
+}
+.history-stamp { top: 10px; left: 10px; color: #f1d399; }
+.history-hint { right: 10px; bottom: 10px; color: #c3ccd2; letter-spacing: .02em; font-weight: 500; }
+.history-details {
+  padding: 12px 15px; border: 1px solid rgba(255,255,255,.10);
+  background: rgba(6, 11, 15, .34);
+}
+.history-meta { color: #d3ae69; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.history-details h2 { margin: 4px 0 5px; font-size: 22px; }
+.history-details p { margin: 0; max-width: 850px; color: #c2cdd4; line-height: 1.55; }
+.history-source { display: block; margin-top: 8px; color: #899ba7; }
+.history-note {
+  margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.09);
+  color: #e3cf9e; font-size: 10px; font-weight: 700; letter-spacing: .04em;
+}
+@media (max-width: 760px) {
+  .history-gallery { padding: 6px; }
+  .history-shell { width: 100%; height: 100%; }
+  .history-header { padding: 12px; }
+  .history-header p { max-width: 52vw; font-size: 10px; }
+  .history-content { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(115px, 30%) minmax(0, 1fr); }
+  .history-sidebar { border-right: 0; border-bottom: 1px solid rgba(255,255,255,.10); }
+  .history-filters { padding: 7px; }
+  .history-list { display: flex; overflow-x: auto; overflow-y: hidden; gap: 6px; }
+  .history-list button { flex: 0 0 145px; width: 145px; height: 58px; margin: 0; }
+  .history-main { padding: 8px; gap: 8px; }
+  .history-viewer { min-height: 180px; }
+  .history-details h2 { font-size: 18px; }
+  .history-details { padding: 9px 11px; }
+  .history-details p { font-size: 11px; }
+}
