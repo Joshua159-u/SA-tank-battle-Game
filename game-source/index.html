@@ -116,9 +116,44 @@
   <button data-m="name">✏ Change player name</button>
   <button data-m="accounts">👤 Switch account / Log out</button>
   <button data-m="help">⌨ Controls</button>
+  <button data-m="history">🏛 South African Vehicle Archive</button>
   <button data-m="sound" id="sndBtn">🔊 Sound: on</button>
   <label class="vol">Volume <input type="range" id="sndVol" min="0" max="100"></label>
   <label class="quality">Graphics quality <select id="qualitySelect"><option value="low">Low · performance</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra · demanding</option></select></label>
+</div>
+
+<!-- Static historical collection. These exhibits are separate from the playable roster. -->
+<div id="historyGallery" class="history-gallery" role="dialog" aria-modal="true" aria-labelledby="historyTitle" hidden>
+  <section class="history-shell">
+    <header class="history-header">
+      <div>
+        <div class="history-kicker">SOUTH AFRICAN FORCES · MUSEUM COLLECTION</div>
+        <h1 id="historyTitle">Historical Vehicle Archive</h1>
+        <p>Static display models and short historical notes. These exhibits cannot enter battles.</p>
+      </div>
+      <button id="historyClose" type="button" class="pb" aria-label="Close historical archive">✕ Close</button>
+    </header>
+    <div class="history-content">
+      <aside class="history-sidebar">
+        <nav id="historyFilters" class="history-filters" aria-label="Exhibit categories"></nav>
+        <div id="historyList" class="history-list" aria-label="Historical exhibits"></div>
+      </aside>
+      <main class="history-main">
+        <div class="history-viewer">
+          <canvas id="historyModelCanvas" aria-label="Rotatable static museum display model"></canvas>
+          <span class="history-stamp">MUSEUM DISPLAY ONLY</span>
+          <span class="history-hint">Drag to rotate · Scroll to zoom</span>
+        </div>
+        <section class="history-details" aria-live="polite">
+          <div id="historyMeta" class="history-meta"></div>
+          <h2 id="historyName">Concept 1</h2>
+          <p id="historyDescription"></p>
+          <small id="historySource" class="history-source"></small>
+          <div class="history-note">Stylised exterior silhouette only · No working systems · Not playable</div>
+        </section>
+      </main>
+    </div>
+  </section>
 </div>
 
 <!-- inspection (double-click the vehicle) -->
