@@ -32,11 +32,32 @@ export const S = {
       if (d && typeof d === 'object') Object.assign(this, d);
     } catch (_) {}
     for (const n of NATIONS) if (!this.nations[n.id]) this.nations[n.id] = defaultNation(n.id);
+    // One-time migration: research invested in vehicles removed from the current
+    // vehicle database is returned as unspent RP, rather than being lost.
+    this.removedVehicleRPRefunded = 0;
+    this.removedVehicleRPRefundedByNation = {};
     // keep data consistent with the current vehicle list
     for (const n of NATIONS) {
       // Vehicles that moved to another nation's tree (or were removed) leave this nation; starters are always owned.
       const N = this.nations[n.id], mine = (v) => VEH[v] && VEH[v].nat === n.id;
-      N.owned = N.owned.filter(mine);
+      N.rp = N.rp && typeof N.rp === 'object' && !Array.isArray(N.rp) ? N.rp : {};
+      N.free = Math.max(0, Number(N.free) || 0);
+      for (const vehicleName of Object.keys(N.rp)) {
+        if (mine(vehicleName)) continue;
+        const savedRP = Number(N.rp[vehicleName]);
+        const refund = Number.isFinite(savedRP)
+          ? Math.min(1000000000, Math.max(0, Math.floor(savedRP)))
+          : 0;
+        if (refund > 0) {
+          N.free += refund;
+          this.removedVehicleRPRefunded += refund;
+          this.removedVehicleRPRefundedByNation[n.id] =
+            (this.removedVehicleRPRefundedByNation[n.id] || 0) + refund;
+        }
+        // Removing the stale key guarantees this saved RP is only refunded once.
+        delete N.rp[vehicleName];
+      }
+      N.owned = (Array.isArray(N.owned) ? N.owned : []).filter(mine);
       for (const v of [...(STARTERS[n.id].army || []), ...(STARTERS[n.id].air || [])]) if (!N.owned.includes(v)) N.owned.push(v);
       if (N.target && !mine(N.target)) N.target = null;
       // Helicopters have no preset of their own: drop old Helicopter presets (any helicopters in them stay owned).
