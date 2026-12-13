@@ -1448,26 +1448,26 @@ if (false) for (const spec of ZA_GROUND_CONCEPTS) {
 // first requires the exact vehicle immediately before it in that branch.
 // Root vehicles are the first entries of independent research lines.
 const ZA_ARMY_RESEARCH_LINES = Object.freeze([
-  ['Marmon-Herrington Mk IV', 'Eland 20', 'Eland-90', 'Rooikat 76', 'Rooikat 105'],
-  ['SARC Mk VI', 'Cheetah Mk.I', 'Cheetah Mk.II', 'Bismarck', 'MTTD'],
-  ['Concept 1', 'Concept 2', 'Concept 3'],
-  ['Eland 60', 'Ratel 60', 'Ratel 20', 'Ratel-90', 'Ratel ZT3', 'Badger Fire Support'],
-  ['Skokiaan', 'Semel', 'Olifant Mk1A', 'Olifant Mk1B', 'Olifant Mk2', 'TTD'],
-  ['G6 Rhino', 'T6 Turret', 'T5-52 Condor'],
-  ['Cactus', 'Ystervark'],
-  ['Bosvark AA', 'ZA-35']
+  { column: 0, vehicles: ['Marmon-Herrington Mk IV', 'Eland 20', 'Eland-90', 'Rooikat 76', 'Rooikat 105'] },
+  { column: 1, vehicles: ['SARC Mk VI', 'Cheetah Mk.I', 'Cheetah Mk.II', 'Bismarck', 'MTTD'] },
+  { column: 1, vehicles: ['Concept 1', 'Concept 2', 'Concept 3'] },
+  { column: 2, vehicles: ['Eland 60', 'Ratel 60', 'Ratel 20', 'Ratel-90', 'Ratel ZT3', 'Badger Fire Support'] },
+  { column: 3, vehicles: ['Skokiaan', 'Semel', 'Olifant Mk1A', 'Olifant Mk1B', 'Olifant Mk2', 'TTD'] },
+  { column: 4, vehicles: ['G6 Rhino', 'T6 Turret', 'T5-52 Condor'] },
+  { column: 5, vehicles: ['Cactus', 'Ystervark'] },
+  { column: 5, vehicles: ['Bosvark AA', 'ZA-35'] }
 ]);
 
-for (const [column, line] of ZA_ARMY_RESEARCH_LINES.entries()) {
-  const root = VEH[line[0]];
+for (const { column, vehicles } of ZA_ARMY_RESEARCH_LINES) {
+  const root = VEH[vehicles[0]];
   if (!root || root.nat !== 'ZA' || root.cat !== 'army') {
-    throw new Error('Missing South African Army research-line root: ' + line[0]);
+    throw new Error('Missing South African Army research-line root: ' + vehicles[0]);
   }
   root.col = column;
   root.parent = null;
-  for (let i = 1; i < line.length; i++) {
-    const previousName = line[i - 1];
-    const currentName = line[i];
+  for (let i = 1; i < vehicles.length; i++) {
+    const previousName = vehicles[i - 1];
+    const currentName = vehicles[i];
     const previous = VEH[previousName];
     const current = VEH[currentName];
     if (!previous || !current) throw new Error('Missing South African Army research-line vehicle: ' + previousName + ' -> ' + currentName);
@@ -1479,7 +1479,7 @@ for (const [column, line] of ZA_ARMY_RESEARCH_LINES.entries()) {
   }
 }
 
-const placedZAArmyVehicles = new Set(ZA_ARMY_RESEARCH_LINES.flat());
+const placedZAArmyVehicles = new Set(ZA_ARMY_RESEARCH_LINES.flatMap((line) => line.vehicles));
 const unplacedZAArmyVehicles = Object.keys(VEH).filter((name) =>
   VEH[name].nat === 'ZA' && VEH[name].cat === 'army' && !placedZAArmyVehicles.has(name)
 );
@@ -1989,8 +1989,8 @@ for (const n of ALL) VEH[n].n = n;
 export const TREE = {
   ZA: {
     army: [
-      'Armoured cars', 'SARC / Cheetah prototypes', 'Armoured-car concepts',
-      'Ratel / IFVs', 'Tanks', 'Artillery', 'Air defence', 'SPAA'
+      'Armoured cars', 'Prototypes / concepts', 'Ratel / IFVs',
+      'Tanks', 'Artillery', 'SPAA'
     ],
     air: ['SAAF aircraft'],
     heli: ['SAAF helicopters'],
