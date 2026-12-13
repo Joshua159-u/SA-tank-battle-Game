@@ -903,9 +903,11 @@ c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
   // remain on the upper hull roof.
   const openTruckDeck = ['T5-52 Condor', 'Cactus', 'Ystervark'].includes(c.name);
   const ystervarkMount = c.name === 'Ystervark';
-  const turretBaseY = st === 'bosvark'
-    ? lowerTop + (ystervarkMount ? .50 : openTruckDeck ? .20 : .12)
-    : topY - (isBmp ? .025 : 0);
+  const turretBaseY = c.name === 'T5-52 Condor'
+    ? topY + .04
+    : st === 'bosvark'
+      ? lowerTop + (ystervarkMount ? .50 : openTruckDeck ? .20 : .12)
+      : topY - (isBmp ? .025 : 0);
   tu.position.set(T.x || 0, turretBaseY, (T.z || 0) - (ystervarkMount ? .45 : 0));
   hull.add(tu); c.tu = tu;
   const th = T.h * (isBmp ? .92 : 1), tl = T.l, tw2 = T.w;
@@ -944,7 +946,7 @@ c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
         'Open gun shield', 'turret', side * tw2 * .39, th * .28, tl * .03);
     });
   } else if (c.name === 'Cactus') {
-    c.armorM(tu, box(tw2 * .88, th * .22, tl * .82), c.body, turMM,
+    c.armorM(tu, new THREE.CylinderGeometry(tw2 * .42, tw2 * .46, th * .22, 16), c.body, turMM,
       'Launcher turntable', 'turret', 0, th * .12, 0);
   } else c.armorM(tu, loft(lv), c.body, turMM, 'Turret', 'turret');
   if (rec.bustle) { const [w, l0, l1, y0, y1] = rec.bustle; c.armorM(tu, prism(sec(tw2 / 2 * w, -tl / 2 * l0, -tl / 2 * l1, .05, .08, 2), sec(tw2 / 2 * w * .92, -tl / 2 * l0, -tl / 2 * l1 * .96, .05, .08, 2), th * y0, th * y1), c.body, turMM, 'Turret bustle', 'turret'); }
@@ -1137,7 +1139,7 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
   const M = c.spec.m, name = c.name, L = M.L, W = M.W;
   const clr = Number.isFinite(M.clr) ? M.clr : .46;
   const profile = ZA_REBUILT_HULL_PROFILES[name];
-  const utilityTruck = ['T5-52 Condor', 'Cactus', 'Ystervark'].includes(name);
+  const utilityTruck = ['T5-52 Condor', 'Cactus', 'Ystervark', 'G6 Rhino'].includes(name);
   const add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) =>
     c.mesh(hull, geo, mat, x, y, z, rx, ry, rz);
   const armor = (geo, label, x = 0, y = 0, z = 0, mat = c.body) =>
@@ -1197,12 +1199,18 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
   });
 
   if (name === 'G6 Rhino') {
-    const cabW = W * .72, cabD = Math.min(L * .28, 1.65);
-    const cabX = -W * .06;
+    const cabW = W * .78, cabD = Math.min(L * .28, 1.65);
+    const cabX = 0;
     const cabRear = L / 2 - cabD;
-    const cabBottom = lowerTop + .02, cabRoof = topY + .18;
+    const cabBottom = lowerTop, cabRoof = topY + .18;
     armor(loft([
-      [cabBottom, section(cabW / 2, L / 2 - .04, cabRear, [.10, .11], [.08, .08], cabX)],
+      [lowerTop, section(W * .47, cabRear + .18, -L / 2 + .08,
+        [.14, .12], [.10, .12])],
+      [topY, section(W * .43, cabRear - .08, -L / 2 + .20,
+        [.12, .10], [.08, .10])]
+    ]), 'Rear artillery compartment');
+    armor(loft([
+      [cabBottom, section(cabW * .50, L / 2 - .04, cabRear, [.10, .11], [.08, .08], cabX)],
       [cabRoof, section(cabW * .46, L / 2 - .42, cabRear + .05, [.09, .09], [.07, .07], cabX)]
     ]), 'Armoured cab');
     const cabMidY = (cabBottom + cabRoof) / 2;
@@ -1286,6 +1294,10 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
     const deckY = lowerTop + .12;
     armor(box(W * .88, .12, deckLength), 'Open vehicle deck', 0, deckY, deckZ);
     if (name === 'T5-52 Condor') {
+      const mountBottom = deckY + .06;
+      const mountHeight = topY + .04 - mountBottom;
+      armor(new THREE.CylinderGeometry(W * .38, W * .42, mountHeight, 16),
+        'Elevated artillery mount', 0, mountBottom + mountHeight / 2, M.tur.z);
       [-1, 1].forEach((side) => {
         add(box(.055, .23, deckLength * .88), c.acc,
           side * W * .46, deckY + .15, deckZ);
@@ -1328,8 +1340,6 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
     [-1, 1].forEach((side) => {
       for (let i = 0; i < 3; i++) sideWindow(side, L * .20 - i * .72, .42, .24, topY - .25);
     });
-    add(box(W * .52, .48, .045), c.acc, 0, topY - .25, -L / 2 + .035);
-    add(box(W * .30, .27, .025), DARK, 0, topY - .25, -L / 2 + .06);
   } else if (name === 'Skokiaan' || name === 'T6 Turret') {
     [-1, 1].forEach((side) => {
       add(box(.09, .12, L * .74), c.acc, side * (W / 2 + .045), lowerTop + .08, 0);
@@ -2021,7 +2031,7 @@ function buildReworkedPrototypeTurret(c, tu, w, l, h, mm) {
     add(box(w * .38, h * .16, .25), c.acc, 0, h * .32, -l * .48);
   } else if (c.name === 'Concept 3') {
     hatch(-w * .22, -l * .12, .20);
-    add(box(w * .26, h * .15, .20), c.acc, w * .26, h * .75, -l * .30);
+    add(box(w * .32, h * .12, .20), c.acc, 0, h * .34, -l * .48);
   } else if (c.name === 'Skokiaan') {
     hatch(-w * .24, -l * .14, .25);
     hatch(w * .24, -l * .12, .20);
@@ -2043,16 +2053,15 @@ function buildReworkedPrototypeTurret(c, tu, w, l, h, mm) {
     const podLength = l * .82, podWidth = w * .39;
     for (const side of [-1, 1]) {
       const podX = side * w * .25, podY = h * .42;
-      plate(box(podWidth, h * .58, podLength), 'Missile canister bank',
-        podX, podY, -l * .04);
       for (let row = 0; row < 2; row++) {
         for (let col = 0; col < 2; col++) {
           const x = podX + (col - .5) * podWidth * .42;
           const y = podY + (row - .5) * h * .26;
-          const radius = Math.min(.09, w * .045);
-          add(cylZ(radius, radius, podLength * .88, 12), DARK, x, y, .02);
+          const radius = Math.min(.085, podWidth * .14);
+          plate(cylZ(radius, radius, podLength * .88, 10), 'Missile canister',
+            x, y, -l * .04, c.acc);
           add(new THREE.TorusGeometry(radius * 1.15, .014, 6, 12), STEEL,
-            x, y, podLength * .44 + .02);
+            x, y, podLength * .44 - l * .04);
         }
       }
     }
