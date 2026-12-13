@@ -1127,11 +1127,11 @@ const ZA_REBUILT_HULL_PROFILES = Object.freeze({
   'Concept 2':        { lower: .96, shoulder: 1.00, roof: .96, lf: .04, sf: .10, rf: .16, lr: .04, sr: .06, rr: .11, rise: .64 },
   'Concept 3':        { lower: .86, shoulder: .96, roof: .90, lf: .06, sf: .08, rf: .12, lr: .03, sr: .24, rr: .34, rise: .72 },
   'Skokiaan':         { lower: .96, shoulder: 1.00, roof: .78, lf: .06, sf: .20, rf: .31, lr: .08, sr: .13, rr: .21, rise: .54 },
-  'G6 Rhino':         { lower: .96, shoulder: 1.00, roof: .85, lf: .03, sf: .14, rf: .28, lr: .06, sr: .09, rr: .15, rise: .68 },
+  'G6 Rhino':         { lower: .96, shoulder: 1.00, roof: .85, lf: .03, sf: .01, rf: .28, lr: .06, sr: .09, rr: .15, rise: .68 },
   'T6 Turret':        { lower: .94, shoulder: 1.00, roof: .72, lf: .06, sf: .20, rf: .34, lr: .07, sr: .12, rr: .19, rise: .54 },
   'T5-52 Condor':     { lower: .91, shoulder: 1.00, roof: .87, lf: .05, sf: .08, rf: .12, lr: .06, sr: .80, rr: .82, rise: .65 },
-  'Cactus':           { lower: .88, shoulder: .97, roof: .82, lf: .08, sf: .11, rf: .15, lr: .06, sr: .72, rr: .74, rise: .62 },
-  'Ystervark':        { lower: .89, shoulder: .97, roof: .84, lf: .09, sf: .12, rf: .16, lr: .06, sr: .74, rr: .76, rise: .61 },
+  'Cactus':           { lower: .88, shoulder: .97, roof: .82, lf: .08, sf: .11, rf: .15, lr: .06, sr: .12, rr: .14, rise: .62 },
+  'Ystervark':        { lower: .89, shoulder: .97, roof: .84, lf: .09, sf: .12, rf: .16, lr: .06, sr: .14, rr: .16, rise: .61 },
   'ZA-35':            { lower: .95, shoulder: 1.00, roof: .88, lf: .05, sf: .13, rf: .24, lr: .05, sr: .08, rr: .13, rise: .66 }
 });
 
@@ -1291,7 +1291,7 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
 
     const deckLength = cabRear + L / 2 - .10;
     const deckZ = (cabRear - L / 2 + .10) / 2;
-    const deckY = lowerTop + .12;
+    const deckY = lowerTop + (name === 'Cactus' || name === 'Ystervark' ? .06 : .12);
     armor(box(W * .88, .12, deckLength), 'Open vehicle deck', 0, deckY, deckZ);
     if (name === 'T5-52 Condor') {
       const mountBottom = deckY + .06;
