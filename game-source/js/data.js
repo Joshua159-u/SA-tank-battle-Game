@@ -1017,7 +1017,7 @@ const makeZAArcadeVehicle = (name, template, spec) => {
 const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   {
     name: 'SARC Mk VI', template: 'Marmon-Herrington Mk IV', col: 0, rank: 1,
-    br: 1.5, parent: null, rp: 1400, sl: 2500, year: 1940,
+    br: 1.7, parent: null, rp: 2400, sl: 3500, year: 1940,
     type: 'Reconnaissance car',
     desc: 'South African Reconnaissance Car from the Marmon-Herrington family.',
     mass: 8, fuel: 220, power: 185, vmax: 78, vrev: 20, trav: 18, impact: 52,
@@ -1029,7 +1029,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'Cheetah Mk.I', template: 'Rooikat 76', col: 0, rank: 2,
-    br: 2.2, parent: 'SARC Mk VI', rp: 4200, sl: 8200, year: 1982,
+    br: 4.7, parent: 'SARC Mk VI', rp: 12000, sl: 19000, year: 1982,
     type: 'Armoured-car prototype',
     desc: 'Cheetah armoured-car prototype from South Africa’s reconnaissance-vehicle development history.',
     mass: 19, fuel: 420, power: 360, vmax: 92, vrev: 25, trav: 24, impact: 78,
@@ -1041,7 +1041,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'Cheetah Mk.II', template: 'Rooikat 76', col: 0, rank: 3,
-    br: 3.0, parent: 'Cheetah Mk.I', rp: 9800, sl: 18500, year: 1984,
+    br: 6.3, parent: 'Cheetah Mk.I', rp: 42000, sl: 120000, year: 1984,
     type: 'Armoured-car prototype',
     desc: 'Later Cheetah prototype in the same South African armoured-car development family.',
     mass: 22, fuel: 460, power: 420, vmax: 96, vrev: 27, trav: 27, impact: 96,
@@ -1053,7 +1053,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'Bismarck', template: 'Rooikat 76', col: 0, rank: 4,
-    br: 3.9, parent: 'Cheetah Mk.II', rp: 22000, sl: 43000, year: 1983,
+    br: 7.7, parent: 'Cheetah Mk.II', rp: 110000, sl: 300000, year: 1983,
     type: 'Heavy armoured-car prototype',
     desc: 'Heavy armoured-car prototype from the vehicle-development competition that preceded the Rooikat.',
     mass: 31, fuel: 620, power: 560, vmax: 82, vrev: 22, trav: 28, impact: 125,
@@ -1065,7 +1065,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'MTTD', template: 'Rooikat 76', col: 0, rank: 5,
-    br: 4.8, parent: 'Bismarck', rp: 36000, sl: 72000, year: 1990,
+    br: 8.7, parent: 'Bismarck', rp: 210000, sl: 560000, year: 1990,
     type: 'Turret technology demonstrator',
     desc: 'Medium Turret Technology Demonstrator associated with the Rooikat development family.',
     mass: 29, fuel: 600, power: 540, vmax: 88, vrev: 24, trav: 32, impact: 148,
@@ -1077,7 +1077,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'Concept 1', template: 'Rooikat 76', col: 0, rank: 1,
-    br: 1.7, parent: null, rp: 1500, sl: 2800, year: 1976,
+    br: 1.8, parent: null, rp: 2400, sl: 3500, year: 1976,
     type: 'Armoured-car programme concept',
     desc: 'First displayed 8×8 concept from the New Generation Armoured Car programme.',
     mass: 18, fuel: 380, power: 330, vmax: 90, vrev: 24, trav: 24, impact: 62,
@@ -1089,7 +1089,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'Concept 2', template: 'Rooikat 76', col: 0, rank: 2,
-    br: 2.3, parent: 'Concept 1', rp: 4300, sl: 8500, year: 1977,
+    br: 4.7, parent: 'Concept 1', rp: 12000, sl: 19000, year: 1977,
     type: 'Armoured-car programme concept',
     desc: 'Second 8×8 concept in the New Generation Armoured Car programme.',
     mass: 19, fuel: 390, power: 350, vmax: 93, vrev: 25, trav: 26, impact: 80,
@@ -1101,7 +1101,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'Concept 3', template: 'Rooikat 76', col: 0, rank: 3,
-    br: 2.9, parent: 'Concept 2', rp: 9200, sl: 17800, year: 1979,
+    br: 6.7, parent: 'Concept 2', rp: 42000, sl: 120000, year: 1979,
     type: 'Armoured-car programme concept',
     desc: 'Third concept from the New Generation Armoured Car programme, associated with the Saracen family.',
     mass: 20, fuel: 410, power: 365, vmax: 94, vrev: 26, trav: 27, impact: 94,
@@ -1113,7 +1113,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'Skokiaan', template: 'Semel', col: 2, rank: 1,
-    br: 2.5, parent: null, rp: 2100, sl: 3900, year: 1973,
+    br: 4.3, parent: null, rp: 2400, sl: 3500, year: 1973,
     type: 'Tracked modernisation prototype',
     desc: 'Centurion modernisation project represented by a distinct tracked vehicle design.',
     mass: 48, fuel: 900, power: 690, vmax: 48, vrev: 12, trav: 20, impact: 88,
@@ -1126,7 +1126,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'G6 Rhino', template: 'Rooikat 76', col: 3, rank: 1,
-    br: 3.1, parent: null, rp: 2600, sl: 4800, year: 1980,
+    br: 4.7, parent: null, rp: 2400, sl: 3500, year: 1980,
     type: 'Self-propelled artillery vehicle',
     desc: 'South African wheeled self-propelled artillery vehicle.',
     mass: 34, fuel: 720, power: 600, vmax: 74, vrev: 18, trav: 26, impact: 112,
@@ -1138,7 +1138,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'T6 Turret', template: 'Semel', col: 3, rank: 2,
-    br: 3.8, parent: 'G6 Rhino', rp: 7800, sl: 14800, year: 1990,
+    br: 6.7, parent: 'G6 Rhino', rp: 12000, sl: 19000, year: 1990,
     type: 'Turret technology demonstrator',
     desc: 'Turret development project mounted on a tracked test chassis.',
     mass: 37, fuel: 760, power: 640, vmax: 58, vrev: 14, trav: 26, impact: 128,
@@ -1151,7 +1151,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'T5-52 Condor', template: 'Rooikat 76', col: 3, rank: 3,
-    br: 4.5, parent: 'T6 Turret', rp: 14200, sl: 27500, year: 2018,
+    br: 7.7, parent: 'T6 Turret', rp: 42000, sl: 120000, year: 2018,
     type: 'Truck-mounted artillery project',
     desc: 'Truck-mounted artillery-system project on a wheeled carrier platform.',
     mass: 28, fuel: 680, power: 570, vmax: 82, vrev: 20, trav: 28, impact: 145,
@@ -1163,7 +1163,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'Cactus', template: 'Bosvark AA', col: 3, rank: 1,
-    br: 1.8, parent: null, rp: 1700, sl: 3100, year: 1971,
+    br: 4.0, parent: null, rp: 2400, sl: 3500, year: 1971,
     type: 'Air-defence support vehicle',
     desc: 'Air-defence system support vehicle on a compact wheeled platform.',
     mass: 12, fuel: 300, power: 230, vmax: 72, vrev: 18, trav: 22, impact: 62,
@@ -1175,7 +1175,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'Ystervark', template: 'Bosvark AA', col: 3, rank: 2,
-    br: 2.5, parent: 'Cactus', rp: 4700, sl: 9100, year: 1980,
+    br: 4.3, parent: 'Cactus', rp: 12000, sl: 19000, year: 1980,
     type: 'Air-defence support vehicle',
     desc: 'Locally adapted mobile support vehicle associated with air-defence units.',
     mass: 15, fuel: 350, power: 285, vmax: 76, vrev: 20, trav: 24, impact: 82,
@@ -1187,7 +1187,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   },
   {
     name: 'ZA-35', template: 'Rooikat 76', col: 3, rank: 3,
-    br: 3.4, parent: 'Ystervark', rp: 10600, sl: 20500, year: 1990,
+    br: 6.7, parent: 'Ystervark', rp: 42000, sl: 120000, year: 1990,
     type: 'Air-defence development vehicle',
     desc: 'South African air-defence development associated with the Rooikat-family platform.',
     mass: 27, fuel: 570, power: 510, vmax: 88, vrev: 24, trav: 30, impact: 106,
