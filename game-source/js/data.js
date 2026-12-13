@@ -27,7 +27,7 @@ export const CATS = [
   { id: 'coast', name: 'Coastal fleet', icon: '⛴' },
 ];
 
-export const RANKS = ['', 'I', 'II', 'III', 'IV', 'V'];
+export const RANKS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
 
 // Shell behaviour per type. v = in-game muzzle velocity (m/s), ric = ricochet
 // angle from the plate normal, frag/cone = spall fragments after penetration.
@@ -1955,6 +1955,17 @@ if (false) for (const spec of ZA_TANK_CONCEPTS) {
 // Keep every named South African tank in the Tanks research column.
  // These twenty designs are intentionally game-only concepts and each has a
 // dedicated hull recipe in models.js.
+const rankForGroundBattleRating = (br) =>
+  br <= 2 ? 1
+    : br < 4 ? 2
+      : br < 6 ? 3
+        : br < 8 ? 4
+          : br < 10 ? 5 : 6;
+
+for (const vehicle of Object.values(VEH)) {
+  if (vehicle.cat === 'army') vehicle.rank = rankForGroundBattleRating(Number(vehicle.br));
+}
+
 // Research integrity: explicit parents must exist in the same nation and category.
 for (const [name, vehicle] of Object.entries(VEH)) {
   if (vehicle.nat === 'ZA' && vehicle.cat === 'army' && vehicle.parent && VEH[vehicle.parent] && VEH[vehicle.parent].col !== vehicle.col) {

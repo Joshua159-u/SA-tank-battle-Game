@@ -921,7 +921,7 @@ function renderTree() {
   $('treeInfo').innerHTML = nationFlagImage(treeNation, 'nation-flag tree-flag') + ' ' + treeNation.name + ' · one active vehicle in each tree (Army, Air and Helicopters)';
   const list = Object.keys(VEH).filter((n) => VEH[n].nat === nat && VEH[n].cat === treeCat);
   if (!cols.length || !list.length) { $('treeBody').innerHTML = '<div class="tempty">No ' + CATS.find((c) => c.id === treeCat).name.toLowerCase() + ' vessels or aircraft are available for this nation yet.<br><small>The preset for it is already set up and will hold them when they are added.</small></div>'; return; }
-  const ranks = [1, 2, 3, 4, 5].filter((r) => r <= Math.max(4, ...list.map((n) => VEH[n].rank)));
+  const ranks = [1, 2, 3, 4, 5, 6].filter((r) => r <= Math.max(4, ...list.map((n) => VEH[n].rank)));
   let h = '<div class="tgrid" style="grid-template-columns:40px repeat(' + cols.length + ', 180px)"><div></div>' + cols.map((c) => '<div class="tcolh">' + c + '</div>').join('');
   for (const r of ranks) {
     h += '<div class="trank">' + RANKS[r] + '</div>';
