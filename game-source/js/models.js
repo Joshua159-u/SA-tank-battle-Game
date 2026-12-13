@@ -902,10 +902,11 @@ c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
   // Truck-carried systems sit on the bed; tracked and armoured-car turrets
   // remain on the upper hull roof.
   const openTruckDeck = ['T5-52 Condor', 'Cactus', 'Ystervark'].includes(c.name);
+  const ystervarkMount = c.name === 'Ystervark';
   const turretBaseY = st === 'bosvark'
-    ? lowerTop + (openTruckDeck ? .20 : .12)
+    ? lowerTop + (ystervarkMount ? .50 : openTruckDeck ? .20 : .12)
     : topY - (isBmp ? .025 : 0);
-  tu.position.set(T.x || 0, turretBaseY, T.z);
+  tu.position.set(T.x || 0, turretBaseY, (T.z || 0) - (ystervarkMount ? .45 : 0));
   hull.add(tu); c.tu = tu;
   const th = T.h * (isBmp ? .92 : 1), tl = T.l, tw2 = T.w;
   const isBosvarkAA = c.name === 'Bosvark AA';
@@ -1115,27 +1116,28 @@ const ZA_REBUILT_PROTOTYPES = new Set([
 ]);
 
 const ZA_REBUILT_HULL_PROFILES = Object.freeze({
-  'SARC Mk VI':       { lower: .82, shoulder: .96, roof: .77, lf: .08, sf: .14, rf: .28, lr: .10, sr: .10, rr: .15, rise: .58 },
-  'Cheetah Mk.I':     { lower: .84, shoulder: .96, roof: .74, lf: .07, sf: .16, rf: .30, lr: .08, sr: .10, rr: .18, rise: .56 },
-  'Cheetah Mk.II':    { lower: .88, shoulder: 1.00, roof: .81, lf: .06, sf: .14, rf: .27, lr: .08, sr: .10, rr: .15, rise: .60 },
-  'Bismarck':         { lower: .94, shoulder: 1.00, roof: .87, lf: .05, sf: .12, rf: .23, lr: .06, sr: .08, rr: .13, rise: .62 },
-  'MTTD':             { lower: .88, shoulder: .98, roof: .82, lf: .08, sf: .17, rf: .29, lr: .08, sr: .10, rr: .15, rise: .72 },
-  'Concept 1':        { lower: .82, shoulder: .94, roof: .66, lf: .05, sf: .19, rf: .36, lr: .08, sr: .12, rr: .22, rise: .52 },
-  'Concept 2':        { lower: .91, shoulder: 1.00, roof: .83, lf: .06, sf: .12, rf: .17, lr: .05, sr: .08, rr: .15, rise: .62 },
-  'Concept 3':        { lower: .84, shoulder: .96, roof: .88, lf: .07, sf: .10, rf: .13, lr: .04, sr: .06, rr: .10, rise: .70 },
-  'Skokiaan':         { lower: .91, shoulder: .98, roof: .84, lf: .08, sf: .17, rf: .25, lr: .09, sr: .13, rr: .18, rise: .58 },
-  'G6 Rhino':         { lower: .91, shoulder: 1.00, roof: .87, lf: .04, sf: .12, rf: .25, lr: .07, sr: .09, rr: .14, rise: .64 },
-  'T6 Turret':        { lower: .90, shoulder: .98, roof: .80, lf: .08, sf: .16, rf: .25, lr: .08, sr: .11, rr: .16, rise: .60 },
+  'SARC Mk VI':       { lower: .74, shoulder: .88, roof: .62, lf: .07, sf: .18, rf: .39, lr: .08, sr: .12, rr: .20, rise: .48 },
+  'Cheetah Mk.I':     { lower: .88, shoulder: .97, roof: .71, lf: .05, sf: .22, rf: .41, lr: .06, sr: .09, rr: .16, rise: .50 },
+  'Cheetah Mk.II':    { lower: .94, shoulder: 1.00, roof: .91, lf: .04, sf: .12, rf: .20, lr: .05, sr: .07, rr: .12, rise: .62 },
+  'Bismarck':         { lower: .99, shoulder: 1.00, roof: .98, lf: .04, sf: .08, rf: .15, lr: .05, sr: .06, rr: .10, rise: .66 },
+  'MTTD':             { lower: .84, shoulder: .93, roof: .70, lf: .06, sf: .20, rf: .36, lr: .08, sr: .10, rr: .15, rise: .76 },
+  'Concept 1':        { lower: .70, shoulder: .85, roof: .55, lf: .04, sf: .27, rf: .48, lr: .08, sr: .13, rr: .24, rise: .44 },
+  'Concept 2':        { lower: .96, shoulder: 1.00, roof: .96, lf: .04, sf: .10, rf: .16, lr: .04, sr: .06, rr: .11, rise: .64 },
+  'Concept 3':        { lower: .86, shoulder: .96, roof: .90, lf: .06, sf: .08, rf: .12, lr: .03, sr: .24, rr: .34, rise: .72 },
+  'Skokiaan':         { lower: .96, shoulder: 1.00, roof: .78, lf: .06, sf: .20, rf: .31, lr: .08, sr: .13, rr: .21, rise: .54 },
+  'G6 Rhino':         { lower: .96, shoulder: 1.00, roof: .85, lf: .03, sf: .14, rf: .28, lr: .06, sr: .09, rr: .15, rise: .68 },
+  'T6 Turret':        { lower: .94, shoulder: 1.00, roof: .72, lf: .06, sf: .20, rf: .34, lr: .07, sr: .12, rr: .19, rise: .54 },
   'T5-52 Condor':     { lower: .91, shoulder: 1.00, roof: .87, lf: .05, sf: .08, rf: .12, lr: .06, sr: .80, rr: .82, rise: .65 },
   'Cactus':           { lower: .88, shoulder: .97, roof: .82, lf: .08, sf: .11, rf: .15, lr: .06, sr: .72, rr: .74, rise: .62 },
   'Ystervark':        { lower: .89, shoulder: .97, roof: .84, lf: .09, sf: .12, rf: .16, lr: .06, sr: .74, rr: .76, rise: .61 },
-  'ZA-35':            { lower: .91, shoulder: .99, roof: .82, lf: .08, sf: .17, rf: .27, lr: .07, sr: .10, rr: .15, rise: .67 }
+  'ZA-35':            { lower: .95, shoulder: 1.00, roof: .88, lf: .05, sf: .13, rf: .24, lr: .05, sr: .08, rr: .13, rise: .66 }
 });
 
 function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
   const M = c.spec.m, name = c.name, L = M.L, W = M.W;
   const clr = Number.isFinite(M.clr) ? M.clr : .46;
   const profile = ZA_REBUILT_HULL_PROFILES[name];
+  const utilityTruck = ['T5-52 Condor', 'Cactus', 'Ystervark'].includes(name);
   const add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) =>
     c.mesh(hull, geo, mat, x, y, z, rx, ry, rz);
   const armor = (geo, label, x = 0, y = 0, z = 0, mat = c.body) =>
@@ -1159,14 +1161,16 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
   ]), 'Reworked lower hull');
 
   const shoulderY = lowerTop + (topY - lowerTop) * profile.rise;
-  armor(loft([
-    [lowerTop, section(W * .47, L / 2 - L * profile.sf,
-      -L / 2 + L * profile.sr, [.18, .16], [.12, .12])],
-    [shoulderY, section(W * profile.shoulder * .50, L / 2 - L * profile.sf,
-      -L / 2 + L * profile.sr, [.20, .17], [.14, .13])],
-    [topY, section(W * profile.roof * .50, L / 2 - L * profile.rf,
-      -L / 2 + L * profile.rr, [.14, .11], [.10, .10])]
-  ]), 'Reworked upper hull');
+  if (!utilityTruck) {
+    armor(loft([
+      [lowerTop, section(W * .47, L / 2 - L * profile.sf,
+        -L / 2 + L * profile.sr, [.18, .16], [.12, .12])],
+      [shoulderY, section(W * profile.shoulder * .50, L / 2 - L * profile.sf,
+        -L / 2 + L * profile.sr, [.20, .17], [.14, .13])],
+      [topY, section(W * profile.roof * .50, L / 2 - L * profile.rf,
+        -L / 2 + L * profile.rr, [.14, .11], [.10, .10])]
+    ]), 'Reworked upper hull');
+  }
 
   const frontBase = L / 2 - L * profile.sf;
   const frontRoof = L / 2 - L * profile.rf;
@@ -1192,11 +1196,11 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
     add(box(.045, .045, L * .70), c.acc, side * (W / 2 + .02), lowerTop + .035, 0);
   });
 
-  if (name === 'G6 Rhino' || name === 'T5-52 Condor' || name === 'Cactus' || name === 'Ystervark') {
-    const cabW = W * .72, cabD = Math.min(L * .28, name === 'G6 Rhino' ? 1.65 : 1.55);
-    const cabX = name === 'G6 Rhino' ? -W * .06 : 0;
+  if (name === 'G6 Rhino') {
+    const cabW = W * .72, cabD = Math.min(L * .28, 1.65);
+    const cabX = -W * .06;
     const cabRear = L / 2 - cabD;
-    const cabBottom = lowerTop + .02, cabRoof = topY + (name === 'G6 Rhino' ? .18 : .08);
+    const cabBottom = lowerTop + .02, cabRoof = topY + .18;
     armor(loft([
       [cabBottom, section(cabW / 2, L / 2 - .04, cabRear, [.10, .11], [.08, .08], cabX)],
       [cabRoof, section(cabW * .46, L / 2 - .42, cabRear + .05, [.09, .09], [.07, .07], cabX)]
@@ -1216,43 +1220,85 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
         GLASS, sideX + side * .01, cabMidY, cabRear + cabD * .48, 0, side * Math.PI / 2);
     });
     add(box(W * .42, .04, .10), DARK, cabX, cabRoof + .025, L / 2 - .16);
-    if (name === 'G6 Rhino') {
-      add(box(W * .94, .18, .24), DARK, 0, clr + .17, L / 2 + .12);
-      [-1, 1].forEach((side) => {
-        add(box(.20, .14, .06), GLASS, side * W * .38, lowerTop + .20, L / 2 + .06);
-        add(box(.045, .18, .28), c.acc, side * W * .48, lowerTop + .12, L / 2 + .12);
-      });
-    } else {
-      const grilleY = lowerTop + .23, grilleZ = L / 2 + .035;
-      add(box(cabW * .42, .24, .04), DARK, cabX, grilleY, grilleZ);
-      for (let i = 0; i < 5; i++) {
-        add(box(cabW * .38, .018, .02), STEEL, cabX, grilleY - .09 + i * .045, grilleZ + .025);
-      }
-      add(box(W * .96, .16, .22), DARK, 0, clr + .12, L / 2 + .14);
-      [-1, 1].forEach((side) => {
-        add(box(.15, .12, .05), GLASS, side * W * .40, lowerTop + .23, L / 2 + .06);
-        add(box(.035, .025, .32), DARK, side * (cabW / 2 + .10), cabMidY, L / 2 - .25);
-        add(box(.10, .14, .07), DARK, side * (cabW / 2 + .16), cabMidY, L / 2 - .08);
-      });
-    }
+    add(box(W * .94, .18, .24), DARK, 0, clr + .17, L / 2 + .12);
+    [-1, 1].forEach((side) => {
+      add(box(.20, .14, .06), GLASS, side * W * .38, lowerTop + .20, L / 2 + .06);
+      add(box(.045, .18, .28), c.acc, side * W * .48, lowerTop + .12, L / 2 + .12);
+    });
+  } else if (utilityTruck) {
+    const cabD = Math.min(L * .24, 1.55);
+    const cabW = W * .74;
+    const cabFront = L / 2 - .50;
+    const cabRear = cabFront - cabD;
+    const cabBottom = lowerTop + .025;
+    const cabRoof = topY + .045;
+    const cabFrontTop = cabFront - .34;
+    const cabRearTop = cabRear + .10;
+    const cabHeight = cabRoof - cabBottom;
+    const cabMidY = (cabBottom + cabRoof) / 2;
+    const cabMidZ = (cabFront + cabRear) / 2;
+    const windshieldPitch = Math.atan2(cabFront - cabFrontTop, cabHeight);
+    armor(loft([
+      [cabBottom, section(cabW * .49, cabFront, cabRear, [.12, .10], [.08, .08])],
+      [cabRoof, section(cabW * .44, cabFrontTop, cabRearTop, [.10, .09], [.07, .07])]
+    ]), 'Armoured truck cab');
+    [-1, 1].forEach((side) => {
+      const sideX = side * (cabW * .465 + .025);
+      add(box(cabD * .42, cabHeight * .34, .035), DARK,
+        sideX, cabMidY, cabMidZ, 0, side * Math.PI / 2);
+      add(box(cabD * .36, cabHeight * .28, .04), GLASS,
+        sideX + side * .025, cabMidY, cabMidZ, 0, side * Math.PI / 2);
+    });
+    const frontGlassY = cabBottom + cabHeight * .80;
+    const frontGlassZ = cabFront + (cabFrontTop - cabFront) * .80 + .18;
+    [-1, 1].forEach((side) => {
+      const x = side * cabW * .15;
+      add(box(cabW * .30, cabHeight * .38, .035), DARK,
+        x, frontGlassY, frontGlassZ, -windshieldPitch);
+      add(box(cabW * .265, cabHeight * .33, .04), GLASS,
+        x, frontGlassY, frontGlassZ + .025, -windshieldPitch);
+      add(box(.035, .045, .12), DARK, side * (cabW * .50 + .015),
+        cabBottom + cabHeight * .42, cabRear + cabD * .27);
+      add(box(.035, .025, .32), DARK, side * (cabW * .50 + .12),
+        cabBottom + cabHeight * .50, cabFront - .15);
+      add(box(.09, .12, .08), DARK, side * (cabW * .50 + .16),
+        cabBottom + cabHeight * .50, cabFront - .08);
+    });
 
-    if (name !== 'G6 Rhino') {
-      const cabD = Math.min(L * .28, 1.55);
-      const deckLength = L - cabD - .10, deckZ = -cabD / 2, deckY = lowerTop + .14;
-      armor(box(W * .88, .12, deckLength), 'Open vehicle deck', 0, deckY, deckZ);
-      if (name === 'T5-52 Condor') {
-        [-1, 1].forEach((side) => {
-          add(box(.07, .36, deckLength), c.acc, side * W * .46, deckY + .22, deckZ);
-          for (let i = 0; i < 4; i++) {
-            add(box(.09, .40, .07), STEEL, side * W * .46, deckY + .22,
-              deckZ - deckLength * .42 + i * deckLength * .28);
-          }
-        });
-      } else if (name === 'Ystervark') {
-        [-1, 1].forEach((side) => {
-          add(box(.045, .22, deckLength * .92), c.acc, side * W * .46, deckY + .14, deckZ);
-        });
-      }
+    const hoodTop = cabBottom + .34;
+    armor(loft([
+      [lowerTop + .015, section(W * .40, L / 2 + .02, cabFront - .02, [.10, .10], [.07, .08])],
+      [hoodTop, section(W * .35, L / 2 - .16, cabFront + .10, [.08, .08], [.06, .06])]
+    ]), 'Sloped engine bonnet');
+    const grilleY = hoodTop - .13;
+    add(box(cabW * .40, .20, .04), DARK, 0, grilleY, L / 2 + .035);
+    for (let i = 0; i < 5; i++) {
+      add(box(cabW * .36, .014, .02), STEEL, 0,
+        grilleY - .075 + i * .037, L / 2 + .06);
+    }
+    add(box(W * .94, .14, .20), DARK, 0, clr + .12, L / 2 + .12);
+    [-1, 1].forEach((side) => {
+      add(box(.15, .12, .05), GLASS, side * W * .39, hoodTop - .08, L / 2 + .06);
+    });
+
+    const deckLength = cabRear + L / 2 - .10;
+    const deckZ = (cabRear - L / 2 + .10) / 2;
+    const deckY = lowerTop + .12;
+    armor(box(W * .88, .12, deckLength), 'Open vehicle deck', 0, deckY, deckZ);
+    if (name === 'T5-52 Condor') {
+      [-1, 1].forEach((side) => {
+        add(box(.055, .23, deckLength * .88), c.acc,
+          side * W * .46, deckY + .15, deckZ);
+        for (let i = 0; i < 4; i++) {
+          add(box(.07, .28, .06), STEEL, side * W * .46, deckY + .15,
+            deckZ - deckLength * .40 + i * deckLength * .27);
+        }
+      });
+    } else if (name === 'Ystervark') {
+      [-1, 1].forEach((side) => {
+        add(box(.045, .20, deckLength * .74), c.acc,
+          side * W * .46, deckY + .14, deckZ - deckLength * .10);
+      });
     }
   } else {
     windowAt(-1, W * .20, .20, .76);
@@ -2015,10 +2061,17 @@ function buildReworkedPrototypeTurret(c, tu, w, l, h, mm) {
     add(box(w * .50, h * .38, .08), STEEL, 0, h * 1.48, mastZ);
     add(box(w * .40, h * .28, .035), DARK, 0, h * 1.48, mastZ + .05);
   } else if (c.name === 'Ystervark') {
-    add(new THREE.CylinderGeometry(w * .34, w * .38, .12, 14), DARK, 0, .18, -l * .06);
-    add(box(w * .72, h * .34, .08), c.acc, 0, h * .42, -l * .22);
-    add(box(.08, h * .26, .10), STEEL, -w * .32, h * .53, -l * .18);
-    add(box(.08, h * .26, .10), STEEL, w * .32, h * .53, -l * .18);
+    add(new THREE.CylinderGeometry(w * .34, w * .38, .12, 16), DARK, 0, .12, 0);
+    plate(box(w * .56, h * .20, .07), 'Low front gun shield',
+      0, h * .18, l * .34);
+    [-1, 1].forEach((side) => {
+      plate(box(.055, h * .28, l * .42), 'Open side gun shield',
+        side * w * .40, h * .23, -l * .02);
+      add(box(w * .22, .10, l * .18), c.body,
+        side * w * .24, h * .12, -l * .25);
+    });
+    add(box(w * .30, .16, .16), c.acc, 0, h * .18, -l * .36);
+    add(box(.09, .12, .12), STEEL, 0, h * .34, -l * .34);
   } else if (c.name === 'ZA-35') {
     const radarZ = -l * .22;
     add(new THREE.CylinderGeometry(.06, .08, h * .82, 10), DARK, 0, h * .90, radarZ);
