@@ -1240,7 +1240,7 @@ const ZA_ADDITIONAL_ARMAMENTS = Object.freeze({
     gun: (impact) => ({
       name: 'Cactus short-range SAM launcher (game interpretation)',
       reload: 7,
-      mag: 6,
+      mag: 4,
       rof: 1,
       dep: [-8, 85],
       ammo: [{ t: 'ATGM', n: 'Cactus SAM (game interpretation)', pen: impact, c: 12 }]
