@@ -1010,7 +1010,7 @@ export class Unit {
     // and no target selection or tracking.
     const local = clamp(
       playerMechanicalAim ? p : p - hp,
-      G.hi ? .5 : Math.max(lo, this.minPitch(rel)),
+      Math.max(lo, this.minPitch(rel)),
       hi
     );
     if (playerMechanicalAim) {

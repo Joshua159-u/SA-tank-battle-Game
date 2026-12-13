@@ -30,7 +30,7 @@ const minSightPitch = (unit, yaw) => {
   const clearance = typeof unit.minPitch === 'function' ? unit.minPitch(rel) : lo;
   // Match the gun's own depression/clearance rule so the sight cannot be
   // dragged below the lowest angle the barrel can physically follow.
-  const localMin = G.hi ? .5 : Math.max(lo, clearance);
+  const localMin = Math.max(lo, clearance);
   const hullPitch = (-unit.g.rotation.x) * Math.cos(rel) + unit.g.rotation.z * Math.sin(rel);
   return clamp(localMin + hullPitch, -limit, limit);
 };
