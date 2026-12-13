@@ -769,8 +769,9 @@ function renderInfo() {
   let h = '<div class="ih"><button type="button" data-info-collapse title="Hide vehicle information" aria-label="Hide vehicle information">◀</button><span>' + nationFlagImage(nat, 'nation-flag info-flag') + ' ' + sel + '</span></div><div class="sub"><span>Rank: <b>' + RANKS[V.rank] + '</b></span><span>Battle rating: <b>' + brStr(V.br) + '</b></span></div>';
   const R = (k, v) => '<div class="r"><span>' + k + ':</span><span>' + v + '</span></div>';
   if (V.gameOnlyStats && V.cat === 'army') {
-    h += '<div class="grp"><div class="w">Guns</div>' +
-      '<div style="color:#9fb0c0">Specifications not provided</div></div>';
+    h += '<div class="grp"><div class="w">Guns <span style="font-size:9px;color:#9fb0c0">· GAME VALUES</span></div>' +
+      '<div class="w">' + G.name + ' (Ammo: ' + shells + ')</div>' +
+      '<div style="color:#9fb0c0">' + ammo.map((a) => a.n + ' · ' + a.pen + ' mm').join('<br>') + '</div></div>';
   } else if (V.gameOnlyStats) {
     h += '<div class="grp"><div class="w">Vehicle system</div>' +
       '<div style="color:#9fb0c0">Simplified in-game vehicle representation</div></div>';
@@ -785,25 +786,7 @@ function renderInfo() {
             '<div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration</div>' : '')) +
       '</div>';
   }
-  if (V.gameOnlyStats && V.cat === 'army') {
-    h += '<div class="grp">' +
-      R('Turret rotation speed', 'Not provided') +
-      R('Vertical guidance', 'Not provided') +
-      R('Reloading rate', 'Not provided') +
-      '</div>';
-    h += '<div class="grp">' +
-      R('Hull armor', 'Not provided') +
-      R('Turret armor', 'Not provided') +
-      R('Max penetration', 'Not provided') +
-      '</div>';
-    h += '<div class="grp">' +
-      R('Crew', (V.crew || []).length + ' (' + (V.crew || []).join(', ') + ')') +
-      R('Mass', Number.isFinite(Number(V.mass)) ? V.mass + ' t' : '—') +
-      R('Engine power', engineOutput) +
-      R('Max speed', V.vmax + ' / ' + V.vrev + ' km/h') +
-      R('Type', (V.type || 'Vehicle') + ' · ' + (V.year || '—')) +
-      '</div>';
-  } else if (V.gameOnlyStats) {
+  if (V.gameOnlyStats && V.cat !== 'army') {
     h += '<div class="grp">' +
       R('Turret movement', V.trav + ' °/s') +
       R('Vehicle system cooldown', G.reload + ' s') +
