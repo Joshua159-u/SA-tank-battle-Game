@@ -1130,7 +1130,7 @@ const ZA_REBUILT_HULL_PROFILES = Object.freeze({
   'G6 Rhino':         { lower: .96, shoulder: 1.00, roof: .85, lf: .03, sf: .01, rf: .28, lr: .06, sr: .09, rr: .15, rise: .68 },
   'T6 Turret':        { lower: .94, shoulder: 1.00, roof: .72, lf: .06, sf: .20, rf: .34, lr: .07, sr: .12, rr: .19, rise: .54 },
   'T5-52 Condor':     { lower: .91, shoulder: 1.00, roof: .87, lf: .05, sf: .08, rf: .12, lr: .06, sr: .80, rr: .82, rise: .65 },
-  'Cactus':           { lower: .88, shoulder: .97, roof: .82, lf: .08, sf: .11, rf: .15, lr: .06, sr: .12, rr: .14, rise: .62 },
+  'Cactus':           { lower: .88, shoulder: .97, roof: .82, lf: .02, sf: .02, rf: .15, lr: .06, sr: .12, rr: .14, rise: .62 },
   'Ystervark':        { lower: .89, shoulder: .97, roof: .84, lf: .09, sf: .12, rf: .16, lr: .06, sr: .14, rr: .16, rise: .61 },
   'ZA-35':            { lower: .95, shoulder: 1.00, roof: .88, lf: .05, sf: .13, rf: .24, lr: .05, sr: .08, rr: .13, rise: .66 }
 });
@@ -1193,8 +1193,10 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
 
   [-1, 1].forEach((side) => {
     const x = side * (W / 2 - .06);
-    add(box(.12, .09, .16), DARK, x, lowerTop + .14, L / 2 - .22);
-    add(box(.085, .055, .025), GLASS, x, lowerTop + .14, L / 2 - .13);
+    if (name !== 'Cactus') {
+      add(box(.12, .09, .16), DARK, x, lowerTop + .14, L / 2 - .22);
+      add(box(.085, .055, .025), GLASS, x, lowerTop + .14, L / 2 - .13);
+    }
     add(box(.045, .045, L * .70), c.acc, side * (W / 2 + .02), lowerTop + .035, 0);
   });
 
@@ -1258,7 +1260,7 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
         sideX + side * .025, cabMidY, cabMidZ, 0, side * Math.PI / 2);
     });
     const frontGlassY = cabBottom + cabHeight * .80;
-    const frontGlassZ = cabFront + (cabFrontTop - cabFront) * .80 + .18;
+    const frontGlassZ = cabFront + (cabFrontTop - cabFront) * .80 + .018;
     [-1, 1].forEach((side) => {
       const x = side * cabW * .15;
       add(box(cabW * .30, cabHeight * .38, .035), DARK,
@@ -1278,16 +1280,36 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
       [lowerTop + .015, section(W * .40, L / 2 + .02, cabFront - .02, [.10, .10], [.07, .08])],
       [hoodTop, section(W * .35, L / 2 - .16, cabFront + .10, [.08, .08], [.06, .06])]
     ]), 'Sloped engine bonnet');
+    const hoodBottom = lowerTop + .015;
+    const hoodPitch = Math.atan2(.18, hoodTop - hoodBottom);
+    const hoodFrontAt = (y) => L / 2 + .02 - .18 * ((y - hoodBottom) / (hoodTop - hoodBottom));
     const grilleY = hoodTop - .13;
-    add(box(cabW * .40, .20, .04), DARK, 0, grilleY, L / 2 + .035);
+    add(box(cabW * .40, .20, .04), DARK, 0, grilleY,
+      hoodFrontAt(grilleY) + .025, -hoodPitch);
     for (let i = 0; i < 5; i++) {
-      add(box(cabW * .36, .014, .02), STEEL, 0,
-        grilleY - .075 + i * .037, L / 2 + .06);
+      const barY = grilleY - .075 + i * .037;
+      add(box(cabW * .36, .014, .02), STEEL, 0, barY,
+        hoodFrontAt(barY) + .052, -hoodPitch);
     }
-    add(box(W * .94, .14, .20), DARK, 0, clr + .12, L / 2 + .12);
     [-1, 1].forEach((side) => {
-      add(box(.15, .12, .05), GLASS, side * W * .39, hoodTop - .08, L / 2 + .06);
+      const lampY = hoodTop - .08;
+      const lampX = side * W * .29;
+      const lampZ = hoodFrontAt(lampY);
+      add(box(.19, .15, .06), DARK, lampX, lampY, lampZ + .03, -hoodPitch);
+      add(box(.13, .10, .025), GLASS, lampX, lampY, lampZ + .068, -hoodPitch);
     });
+    if (name === 'Cactus') {
+      const bumperY = lowerTop - .09;
+      const bottomFront = L / 2 - L * profile.lf;
+      const topFront = L / 2 - L * profile.sf;
+      const hullPitch = Math.atan2(bottomFront - topFront, lowerTop - clr);
+      const hullFrontAt = (y) => bottomFront -
+        (bottomFront - topFront) * ((y - clr) / (lowerTop - clr));
+      add(box(W * .84, .12, .14), DARK, 0, bumperY,
+        hullFrontAt(bumperY) + .035, -hullPitch);
+    } else {
+      add(box(W * .94, .14, .20), DARK, 0, clr + .12, L / 2 + .12);
+    }
 
     const deckLength = cabRear + L / 2 - .10;
     const deckZ = (cabRear - L / 2 + .10) / 2;
@@ -1708,7 +1730,7 @@ function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
       frontWindow(1, .26, .17, .78);
       [-1, 1].forEach(side => {
         sideLocker(side, -L * .18, .58, .26, lowerTop + .26);
-        add(box(.06, .09, .48), DARK, side * (W / 2 + .12), lowerTop + .42, -.12);
+        add(box(.06, .09, .48), DARK, side * (W / 2 + .02), lowerTop + .42, -.12);
       });
       add(box(W * .44, .035, .26), DARK, 0, lowerTop + .19, -L * .34);
     } else if (c.name === 'Ystervark') {
@@ -2053,16 +2075,13 @@ function buildReworkedPrototypeTurret(c, tu, w, l, h, mm) {
     const podLength = l * .82, podWidth = w * .39;
     for (const side of [-1, 1]) {
       const podX = side * w * .25, podY = h * .42;
-      for (let row = 0; row < 2; row++) {
-        for (let col = 0; col < 2; col++) {
-          const x = podX + (col - .5) * podWidth * .42;
-          const y = podY + (row - .5) * h * .26;
-          const radius = Math.min(.085, podWidth * .14);
-          plate(cylZ(radius, radius, podLength * .88, 10), 'Missile canister',
-            x, y, -l * .04, c.acc);
-          add(new THREE.TorusGeometry(radius * 1.15, .014, 6, 12), STEEL,
-            x, y, podLength * .44 - l * .04);
-        }
+      for (let col = 0; col < 3; col++) {
+        const x = podX + (col - 1) * podWidth * .30;
+        const radius = Math.min(.085, podWidth * .14);
+        plate(cylZ(radius, radius, podLength * .88, 10), 'Missile canister',
+          x, podY, -l * .04, c.acc);
+        add(new THREE.TorusGeometry(radius * 1.15, .014, 6, 12), STEEL,
+          x, podY, podLength * .44 - l * .04);
       }
     }
     const mastZ = -l * .39;
