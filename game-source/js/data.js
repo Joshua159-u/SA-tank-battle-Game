@@ -1243,7 +1243,7 @@ const ZA_ADDITIONAL_ARMAMENTS = Object.freeze({
       mag: 6,
       rof: 1,
       dep: [-8, 85],
-      ammo: [{ t: 'ATGM', n: 'Cactus SAM (game interpretation)', pen: impact, c: 6 }]
+      ammo: [{ t: 'ATGM', n: 'Cactus SAM (game interpretation)', pen: impact, c: 12 }]
     }),
     note: 'Game-interpreted missile launcher; no secondary machine gun is assigned.'
   },

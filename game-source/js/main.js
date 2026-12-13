@@ -821,7 +821,7 @@ function renderInfo() {
     } else {
       h += '<div class="grp">' + R('Turret rotation speed', V.trav + ' °/s') + R('Vertical guidance', G.dep[0] + ' / ' + G.dep[1] + '°') + R('Reloading rate', primaryMGOnly
           ? fmt(V.mg.rof || 12) + ' rounds/s'
-          : (G.mag ? G.reload + ' s (belt of ' + G.mag + ')' : G.reload + ' s')) + '</div>';
+          : (G.mag ? G.reload + ' s (' + (V.name === 'Cactus' ? 'magazine' : 'belt') + ' of ' + G.mag + ')' : G.reload + ' s')) + '</div>';
       h += '<div class="grp">' +
         R('Hull armor', armorStr(V.armor && V.armor.h)) +
         R('Turret armor', armorStr(V.armor && V.armor.t)) +
