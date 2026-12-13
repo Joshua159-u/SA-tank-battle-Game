@@ -768,15 +768,13 @@ function renderInfo() {
     : engine.hp ? fmt(engine.hp) + ' hp' : '—';
   let h = '<div class="ih"><button type="button" data-info-collapse title="Hide vehicle information" aria-label="Hide vehicle information">◀</button><span>' + nationFlagImage(nat, 'nation-flag info-flag') + ' ' + sel + '</span></div><div class="sub"><span>Rank: <b>' + RANKS[V.rank] + '</b></span><span>Battle rating: <b>' + brStr(V.br) + '</b></span></div>';
   const R = (k, v) => '<div class="r"><span>' + k + ':</span><span>' + v + '</span></div>';
-  if (V.gameOnlyStats && V.cat === 'army') {
-    h += '<div class="grp"><div class="w">Guns <span style="font-size:9px;color:#9fb0c0">· GAME VALUES</span></div>' +
-      '<div class="w">' + G.name + ' (Ammo: ' + shells + ')</div>' +
-      '<div style="color:#9fb0c0">' + ammo.map((a) => a.n + ' · ' + a.pen + ' mm').join('<br>') + '</div></div>';
-  } else if (V.gameOnlyStats) {
+  const gameOnlyGround = V.gameOnlyStats && V.cat === 'army';
+  if (V.gameOnlyStats && V.cat !== 'army') {
     h += '<div class="grp"><div class="w">Vehicle system</div>' +
       '<div style="color:#9fb0c0">Simplified in-game vehicle representation</div></div>';
   } else {
-    h += '<div class="grp"><div class="w">Guns</div>' +
+    h += '<div class="grp"><div class="w">Guns' +
+      (gameOnlyGround ? '<span style="font-size:9px;color:#9fb0c0"> · GAME VALUES</span>' : '') + '</div>' +
       (primaryMGOnly
         ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div><div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration · Main weapon (LMB)</div>'
         : '<div class="w">' + G.name + ' (Ammo: ' + shells + ')</div>' +
@@ -784,6 +782,7 @@ function renderInfo() {
           '<div style="color:#9fb0c0">' + ammo.map((a) => a.n + ' · ' + a.pen + ' mm').join('<br>') + '</div>' +
           (V.mg ? '<div class="w">' + V.mg.name + ' (Ammo: ' + fmt(V.mg.c) + ')</div>' +
             '<div style="color:#9fb0c0">' + V.mg.calibre + ' · ' + V.mg.pen + ' mm penetration</div>' : '')) +
+      (gameOnlyGround && V.armamentNote ? '<div style="color:#9fb0c0;font-size:10px">' + V.armamentNote + '</div>' : '') +
       '</div>';
   }
   if (V.gameOnlyStats && V.cat !== 'army') {

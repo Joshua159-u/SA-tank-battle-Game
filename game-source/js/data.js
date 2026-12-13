@@ -387,6 +387,7 @@ export const VEH = {
     engine: { name: 'Bosvark V8 diesel (game unit)', hp: 620, rpm: 2200 }, trans: { name: 'Automatic gearbox', gears: '6F / 1R' }, fuel: 620,
     vmax: 68, vrev: 18, trav: 70, armor: { h: [55, 35, 25, 18, 15], t: [35, 28, 22, 18] },
     gun: { name: 'Twin-barrel AA battery', reload: 5.0, dep: [-8, 85], mag: 50, rof: 22, ammo: [{ t: 'AC_AP', n: 'Arcade AA AP belt', pen: 42, c: 900 }, { t: 'AC_HE', n: 'Arcade AA HE belt', pen: 6, c: 1000 }] },
+    mg: MG('7.62 mm commander machine gun (game interpretation)', '7.62 mm', 10, 500, 10, 'roof'),
     m: { kind: 'wheeled', L: 7.55, W: 2.55, H: 1.90, clr: .46, axles: [-2.25, -1.15, 2.35], wr: .61, engine: 'front', nose: 1.25,
       tur: { shape: 'marmon', z: -2.0, w: 1.1, l: 1.25, h: .36 }, gun: { len: 2.0, r: .022, brake: 0, dual: 1, mant: 'none' }, style: 'bosvark' },
   }),
@@ -1199,8 +1200,102 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   }
 ];
 
+const ZA_ADDITIONAL_ARMAMENTS = Object.freeze({
+  'SARC Mk VI': { basis: 'Marmon-Herrington Mk IV' },
+  'Cheetah Mk.I': { basis: 'Rooikat 76' },
+  'Cheetah Mk.II': { basis: 'Rooikat 76' },
+  'Bismarck': { basis: 'Rooikat 76' },
+  'MTTD': { basis: 'Rooikat 76' },
+  'Concept 1': { basis: 'Rooikat 76' },
+  'Concept 2': { basis: 'Rooikat 76' },
+  'Concept 3': { basis: 'Rooikat 76' },
+  'Skokiaan': { basis: 'Semel' },
+  'G6 Rhino': {
+    basis: 'G6-45 / G5-45',
+    gun: (impact) => ({
+      name: '155 mm G5-45 self-propelled howitzer',
+      reload: 10,
+      dep: [-5, 70],
+      hi: 1,
+      ammo: [{ t: 'HE', n: '155 mm HE shell', pen: impact, blastRadius: 7.5, blastDamage: 125, c: 18 }]
+    }),
+    mg: MG('7.62 mm commander machine gun', '7.62 mm', 12, 1000, 12, 'roof'),
+    note: '155 mm armament; ammunition performance is game-balanced.'
+  },
+  'T6 Turret': { basis: 'Semel' },
+  'T5-52 Condor': {
+    basis: 'T5-52 / G5-2000',
+    gun: (impact) => ({
+      name: '155 mm G5-2000/52 howitzer',
+      reload: 9,
+      dep: [-5, 70],
+      hi: 1,
+      ammo: [{ t: 'HE', n: '155 mm HE shell', pen: impact, blastRadius: 8, blastDamage: 140, c: 18 }]
+    }),
+    mg: MG('7.62 mm machine gun (game interpretation)', '7.62 mm', 10, 800, 10, 'roof'),
+    note: '155 mm armament; secondary weapon and ammunition performance are game interpretations.'
+  },
+  'Cactus': {
+    basis: 'Cactus-style short-range air-defence system',
+    gun: (impact) => ({
+      name: 'Cactus short-range SAM launcher (game interpretation)',
+      reload: 7,
+      dep: [-8, 85],
+      ammo: [{ t: 'ATGM', n: 'Cactus SAM (game interpretation)', pen: impact, c: 12 }]
+    }),
+    mg: MG('7.62 mm machine gun (game interpretation)', '7.62 mm', 10, 500, 10, 'roof'),
+    note: 'Missile and machine-gun fit are game interpretations for this support-vehicle concept.'
+  },
+  'Ystervark': {
+    basis: 'Bosvark AA',
+    gun: (impact) => ({
+      name: 'Twin 20 mm AA autocannons (game interpretation)',
+      reload: 4.5,
+      dep: [-8, 85],
+      mag: 40,
+      rof: 12,
+      ammo: [
+        { t: 'AC_AP', n: '20 mm AP-T', pen: impact, c: 240 },
+        { t: 'AC_HE', n: '20 mm HEI', pen: 4, c: 360 }
+      ]
+    }),
+    mg: MG('7.62 mm machine gun (game interpretation)', '7.62 mm', 10, 500, 10, 'roof'),
+    note: 'Gun and machine-gun fit are game interpretations based on the AA-vehicle role.'
+  },
+  'ZA-35': {
+    basis: 'Rooikat 76',
+    gun: (impact) => ({
+      name: 'Twin 35 mm Oerlikon GDF autocannons',
+      reload: 5,
+      dep: [-5, 85],
+      mag: 40,
+      rof: 8,
+      ammo: [
+        { t: 'AC_AP', n: '35 mm AP-T', pen: impact, c: 260 },
+        { t: 'AC_HE', n: '35 mm HEI', pen: 6, c: 340 }
+      ]
+    }),
+    note: '35 mm armament; coaxial machine gun follows the Rooikat basis, and ammunition performance is game-balanced.'
+  }
+});
+
+const cloneBalancedGun = (gun, impact) => {
+  const maxPen = Math.max(1, ...gun.ammo.map((ammo) => Number(ammo.pen) || 0));
+  const penScale = impact / maxPen;
+  return {
+    ...gun,
+    dep: [...gun.dep],
+    ammo: gun.ammo.map((ammo) => ({
+      ...ammo,
+      pen: Math.round((Number(ammo.pen) || 0) * penScale)
+    }))
+  };
+};
+
 for (const spec of ZA_ADDITIONAL_ARCADE_VEHICLES) {
   const { name, template, impact, ...fields } = spec;
+  const armament = ZA_ADDITIONAL_ARMAMENTS[name];
+  if (!armament) throw new Error('Missing South African armament profile: ' + name);
   makeZAArcadeVehicle(name, template, {
     ...fields,
     cat: 'army',
@@ -1209,15 +1304,17 @@ for (const spec of ZA_ADDITIONAL_ARCADE_VEHICLES) {
     trans: { name: 'Arcade driving simulation', gears: 'Game-only drivetrain' }
   });
   const vehicle = VEH[name];
-  vehicle.gun = {
-    name: 'Arcade pulse emitter',
-    reload: 3.4,
-    dep: [-10, 25],
-    ammo: [{ t: 'ARC', n: 'Arcade pulse charge', pen: impact, c: 40 }]
-  };
-  vehicle.mg = null;
+  const basis = VEH[armament.basis] || VEH[template];
+  vehicle.gun = armament.gun
+    ? armament.gun(impact)
+    : cloneBalancedGun(basis.gun, impact);
+  vehicle.mg = armament.mg
+    ? { ...armament.mg }
+    : basis.mg ? { ...basis.mg } : MG('7.62 mm machine gun (game interpretation)', '7.62 mm', 10, 500, 10, 'roof');
   vehicle.sec = null;
-  vehicle.desc += ' All movement, protection and pulse values are fictional arcade balance values.';
+  vehicle.armamentNote = armament.note ||
+    'Armament is a game interpretation based on ' + armament.basis + '; performance values are balance-tuned.';
+  vehicle.desc += ' Movement, protection and weapon performance are game-balance values. ' + vehicle.armamentNote;
 }
 
 // Original ground-vehicle concepts. Their exterior recipes use the
