@@ -1448,29 +1448,43 @@ if (false) for (const spec of ZA_GROUND_CONCEPTS) {
 // first requires the exact vehicle immediately before it in that branch.
 // Root vehicles are the first entries of independent research lines.
 const ZA_ARMY_RESEARCH_LINES = Object.freeze([
-  // Exact visible branch sequence from the research-tree connector arrows.
-  ['Marmon-Herrington Mk IV', 'Eland 20', 'Eland-90', 'Rooikat 76', 'Cheetah Mk.II', 'Concept 3', 'Rooikat 105'],
-  ['Marmon-Herrington Mk IV', 'SARC Mk VI', 'Cheetah Mk.I'],
-  ['SARC Mk VI', 'Concept 1', 'Concept 2'],
+  ['Marmon-Herrington Mk IV', 'Eland 20', 'Eland-90', 'Rooikat 76', 'Rooikat 105'],
+  ['SARC Mk VI', 'Cheetah Mk.I', 'Cheetah Mk.II', 'Bismarck', 'MTTD'],
+  ['Concept 1', 'Concept 2', 'Concept 3'],
   ['Eland 60', 'Ratel 60', 'Ratel 20', 'Ratel-90', 'Ratel ZT3', 'Badger Fire Support'],
   ['Skokiaan', 'Semel', 'Olifant Mk1A', 'Olifant Mk1B', 'Olifant Mk2', 'TTD'],
-  ['G6 Rhino', 'T6 Turret'],
+  ['G6 Rhino', 'T6 Turret', 'T5-52 Condor'],
   ['Cactus', 'Ystervark'],
-  ['Bosvark AA', 'T5-52 Condor', 'ZA-35']
+  ['Bosvark AA', 'ZA-35']
 ]);
 
-for (const line of ZA_ARMY_RESEARCH_LINES) {
+for (const [column, line] of ZA_ARMY_RESEARCH_LINES.entries()) {
+  const root = VEH[line[0]];
+  if (!root || root.nat !== 'ZA' || root.cat !== 'army') {
+    throw new Error('Missing South African Army research-line root: ' + line[0]);
+  }
+  root.col = column;
+  root.parent = null;
   for (let i = 1; i < line.length; i++) {
     const previousName = line[i - 1];
     const currentName = line[i];
     const previous = VEH[previousName];
     const current = VEH[currentName];
     if (!previous || !current) throw new Error('Missing South African Army research-line vehicle: ' + previousName + ' -> ' + currentName);
-    if (previous.nat !== 'ZA' || current.nat !== 'ZA' || previous.cat !== 'army' || current.cat !== 'army' || previous.col !== current.col) {
+    if (previous.nat !== 'ZA' || current.nat !== 'ZA' || previous.cat !== 'army' || current.cat !== 'army') {
       throw new Error('Invalid South African Army research-line link: ' + previousName + ' -> ' + currentName);
     }
+    current.col = column;
     current.parent = previousName;
   }
+}
+
+const placedZAArmyVehicles = new Set(ZA_ARMY_RESEARCH_LINES.flat());
+const unplacedZAArmyVehicles = Object.keys(VEH).filter((name) =>
+  VEH[name].nat === 'ZA' && VEH[name].cat === 'army' && !placedZAArmyVehicles.has(name)
+);
+if (unplacedZAArmyVehicles.length) {
+  throw new Error('South African Army vehicles missing from the research tree: ' + unplacedZAArmyVehicles.join(', '));
 }
 
 // Aircraft design helper: visual silhouettes come from the procedural plane
@@ -1938,24 +1952,6 @@ if (false) for (const spec of ZA_TANK_CONCEPTS) {
 }
 
 
-// Keep South African Army requirements identical to the exact visible order in the research tree.
-// renderTree groups by column, then rank, while preserving VEH insertion order inside each rank.
-// Each vehicle therefore requires the immediately preceding card shown above it in that column.
-const zaArmyTreeOrder = Object.keys(VEH)
-  .map((name, index) => ({ name, index }))
-  .filter(({ name }) => VEH[name].nat === 'ZA' && VEH[name].cat === 'army')
-  .sort((a, b) =>
-    VEH[a.name].col - VEH[b.name].col ||
-    VEH[a.name].rank - VEH[b.name].rank ||
-    a.index - b.index
-  );
-const zaArmyPreviousByColumn = new Map();
-for (const { name } of zaArmyTreeOrder) {
-  const vehicle = VEH[name];
-  vehicle.parent = zaArmyPreviousByColumn.get(vehicle.col) || null;
-  zaArmyPreviousByColumn.set(vehicle.col, name);
-}
-
 // Keep every named South African tank in the Tanks research column.
  // These twenty designs are intentionally game-only concepts and each has a
 // dedicated hull recipe in models.js.
@@ -1993,7 +1989,8 @@ for (const n of ALL) VEH[n].n = n;
 export const TREE = {
   ZA: {
     army: [
-      'Armoured cars & scouts', 'Ratel & IFVs', 'Tanks', 'Air defence & artillery'
+      'Armoured cars', 'SARC / Cheetah prototypes', 'Armoured-car concepts',
+      'Ratel / IFVs', 'Tanks', 'Artillery', 'Air defence', 'SPAA'
     ],
     air: ['SAAF aircraft'],
     heli: ['SAAF helicopters'],

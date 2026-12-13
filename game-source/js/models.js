@@ -1328,6 +1328,31 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
             deckZ - deckLength * .40 + i * deckLength * .27);
         }
       });
+    } else if (name === 'Cactus') {
+      const cabDepth = Math.min(L * .24, 1.55);
+      const cabRear = L / 2 - .50 - cabDepth;
+      const grilleZ = cabRear - .48;
+      [-1, 1].forEach((side) => {
+        const x = side * (W * .47 + .025);
+        add(box(.05, .58, .86), DARK, x, lowerTop + .35, grilleZ);
+        add(box(.055, .045, .92), c.acc, x, lowerTop + .66, grilleZ);
+        add(box(.055, .045, .92), c.acc, x, lowerTop + .04, grilleZ);
+        for (let i = 0; i < 7; i++) {
+          add(box(.025, .018, .78), STEEL, x + side * .03,
+            lowerTop + .12 + i * .075, grilleZ);
+        }
+      });
+      const rearZ = deckZ - deckLength / 2 + .025;
+      [-1, 1].forEach((side) => {
+        const x = side * W * .20;
+        add(box(W * .29, .46, .05), DARK, x, lowerTop + .33, rearZ);
+        add(box(W * .32, .055, .08), c.acc, x, lowerTop + .59, rearZ);
+        add(box(W * .32, .055, .08), c.acc, x, lowerTop + .07, rearZ);
+        for (let i = 0; i < 4; i++) {
+          add(box(W * .25, .018, .025), STEEL, x,
+            lowerTop + .15 + i * .09, rearZ + .035);
+        }
+      });
     } else if (name === 'Ystervark') {
       [-1, 1].forEach((side) => {
         add(box(.045, .20, deckLength * .74), c.acc,
@@ -2072,9 +2097,11 @@ function buildReworkedPrototypeTurret(c, tu, w, l, h, mm) {
     add(box(w * .72, .12, .18), DARK, 0, h * .14, -l * .48);
     hatch(-w * .28, -l * .20, .21);
   } else if (c.name === 'Cactus') {
-    const podLength = l * .82, podY = h * .42;
-    const podZ = -l * .04, rackWidth = w * .78, rackHeight = h * .64;
-    const rackLength = podLength * .92, rail = .07;
+    const vehicleM = c.spec.m;
+    const podLength = Math.max(l * .82, vehicleM.L * .54), podY = h * .58;
+    const podZ = -l * .04, rackWidth = Math.min(w * 1.35, vehicleM.W * .84);
+    const rackHeight = Math.max(h * .64, .78);
+    const rackLength = podLength * .92, rail = .085;
     add(box(rail, rackHeight, rackLength), c.acc,
       -rackWidth / 2, podY, podZ);
     add(box(rail, rackHeight, rackLength), c.acc,
@@ -2083,21 +2110,35 @@ function buildReworkedPrototypeTurret(c, tu, w, l, h, mm) {
       0, podY + rackHeight / 2, podZ);
     add(box(rackWidth, rail, rackLength), c.acc,
       0, podY - rackHeight / 2, podZ);
-    add(box(rackWidth, rackHeight, rail), DARK,
+    add(box(rackWidth, rackHeight, rail), c.acc,
       0, podY, podZ - rackLength / 2);
     const tubeLayout = [[-.18, .15], [.18, .15], [-.18, -.15], [.18, -.15]];
     for (const [xOffset, yOffset] of tubeLayout) {
       const x = w * xOffset, y = podY + h * yOffset;
-      const radius = Math.min(.085, w * .055);
-      plate(cylZ(radius, radius, podLength * .88, 10), 'Missile canister',
+      const radius = Math.min(.14, vehicleM.W * .06);
+      const bodyLength = podLength * .78;
+      const bodyFront = podZ + bodyLength / 2;
+      const bodyRear = podZ - bodyLength / 2;
+      const noseLength = radius * 2.8;
+      plate(cylZ(radius, radius, bodyLength, 12), 'Missile canister',
         x, y, podZ, c.acc);
-      add(new THREE.TorusGeometry(radius * 1.15, .014, 6, 12), STEEL,
-        x, y, podLength * .44 + podZ);
+      const nose = new THREE.ConeGeometry(radius, noseLength, 12);
+      nose.rotateX(Math.PI / 2);
+      add(nose, c.acc, x, y, bodyFront + noseLength * .45);
+      add(new THREE.TorusGeometry(radius * 1.08, .018, 6, 12), STEEL,
+        x, y, bodyFront);
+      add(cylZ(radius * .72, radius * .72, .025, 12), DARK,
+        x, y, bodyRear - .02);
     }
-    const mastZ = -l * .39;
-    add(new THREE.CylinderGeometry(.055, .075, h * 1.10, 10), DARK, 0, h * .86, mastZ);
-    add(box(w * .50, h * .38, .08), STEEL, 0, h * 1.48, mastZ);
-    add(box(w * .40, h * .28, .035), DARK, 0, h * 1.48, mastZ + .05);
+    const mastZ = podZ - rackLength * .52;
+    add(new THREE.CylinderGeometry(.065, .085, h * .88, 10),
+      DARK, 0, podY + h * .62, mastZ);
+    add(new THREE.CylinderGeometry(.47, .47, .055, 20),
+      STEEL, 0, podY + h * 1.08, mastZ, Math.PI / 2);
+    add(box(.055, h * .60, .035), c.acc,
+      0, podY + h * 1.08, mastZ - .035);
+    add(box(w * .54, .08, .18), c.acc,
+      0, podY - rackHeight * .56, podZ);
   } else if (c.name === 'Ystervark') {
     add(new THREE.CylinderGeometry(w * .34, w * .38, .12, 16), DARK, 0, .12, 0);
     plate(box(w * .56, h * .20, .07), 'Low front gun shield',

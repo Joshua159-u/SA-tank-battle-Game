@@ -219,6 +219,9 @@ export class Unit {
     knockedOut.crewSwitchStartedAtReal = 0;
     this.crewSwitches = this.crewSwitches || {};
     this.crewSwitches[role] = { from: originalRole, crewId: knockedOut.id, time: this.time };
+    if (role === 'Driver' && this.mods('engine').some((m) => m.hp > 0) && this.ok('trans')) {
+      this.locked = false;
+    }
     return true;
   }
   hasCrewRole(role) {
