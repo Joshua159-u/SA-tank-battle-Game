@@ -901,7 +901,10 @@ c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
   const tu = new THREE.Group();
   // Truck-carried systems sit on the bed; tracked and armoured-car turrets
   // remain on the upper hull roof.
-  const turretBaseY = st === 'bosvark' ? lowerTop + .12 : topY - (isBmp ? .025 : 0);
+  const openTruckDeck = ['T5-52 Condor', 'Cactus', 'Ystervark'].includes(c.name);
+  const turretBaseY = st === 'bosvark'
+    ? lowerTop + (openTruckDeck ? .20 : .12)
+    : topY - (isBmp ? .025 : 0);
   tu.position.set(T.x || 0, turretBaseY, T.z);
   hull.add(tu); c.tu = tu;
   const th = T.h * (isBmp ? .92 : 1), tl = T.l, tw2 = T.w;
@@ -1123,9 +1126,9 @@ const ZA_REBUILT_HULL_PROFILES = Object.freeze({
   'Skokiaan':         { lower: .91, shoulder: .98, roof: .84, lf: .08, sf: .17, rf: .25, lr: .09, sr: .13, rr: .18, rise: .58 },
   'G6 Rhino':         { lower: .91, shoulder: 1.00, roof: .87, lf: .04, sf: .12, rf: .25, lr: .07, sr: .09, rr: .14, rise: .64 },
   'T6 Turret':        { lower: .90, shoulder: .98, roof: .80, lf: .08, sf: .16, rf: .25, lr: .08, sr: .11, rr: .16, rise: .60 },
-  'T5-52 Condor':     { lower: .91, shoulder: 1.00, roof: .87, lf: .05, sf: .08, rf: .12, lr: .06, sr: .07, rr: .09, rise: .65 },
-  'Cactus':           { lower: .88, shoulder: .97, roof: .82, lf: .08, sf: .11, rf: .15, lr: .06, sr: .08, rr: .12, rise: .62 },
-  'Ystervark':        { lower: .89, shoulder: .97, roof: .84, lf: .09, sf: .12, rf: .16, lr: .06, sr: .08, rr: .11, rise: .61 },
+  'T5-52 Condor':     { lower: .91, shoulder: 1.00, roof: .87, lf: .05, sf: .08, rf: .12, lr: .06, sr: .80, rr: .82, rise: .65 },
+  'Cactus':           { lower: .88, shoulder: .97, roof: .82, lf: .08, sf: .11, rf: .15, lr: .06, sr: .72, rr: .74, rise: .62 },
+  'Ystervark':        { lower: .89, shoulder: .97, roof: .84, lf: .09, sf: .12, rf: .16, lr: .06, sr: .74, rr: .76, rise: .61 },
   'ZA-35':            { lower: .91, shoulder: .99, roof: .82, lf: .08, sf: .17, rf: .27, lr: .07, sr: .10, rr: .15, rise: .67 }
 });
 
@@ -1234,7 +1237,8 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
     }
 
     if (name !== 'G6 Rhino') {
-      const deckLength = L * .48, deckZ = -L * .25, deckY = lowerTop + .14;
+      const cabD = Math.min(L * .28, 1.55);
+      const deckLength = L - cabD - .10, deckZ = -cabD / 2, deckY = lowerTop + .14;
       armor(box(W * .88, .12, deckLength), 'Open vehicle deck', 0, deckY, deckZ);
       if (name === 'T5-52 Condor') {
         [-1, 1].forEach((side) => {
