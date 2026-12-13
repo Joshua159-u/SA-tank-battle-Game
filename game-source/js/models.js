@@ -2072,17 +2072,18 @@ function buildReworkedPrototypeTurret(c, tu, w, l, h, mm) {
     add(box(w * .72, .12, .18), DARK, 0, h * .14, -l * .48);
     hatch(-w * .28, -l * .20, .21);
   } else if (c.name === 'Cactus') {
-    const podLength = l * .82, podWidth = w * .39;
-    for (const side of [-1, 1]) {
-      const podX = side * w * .25, podY = h * .42;
-      for (let col = 0; col < 3; col++) {
-        const x = podX + (col - 1) * podWidth * .30;
-        const radius = Math.min(.085, podWidth * .14);
-        plate(cylZ(radius, radius, podLength * .88, 10), 'Missile canister',
-          x, podY, -l * .04, c.acc);
-        add(new THREE.TorusGeometry(radius * 1.15, .014, 6, 12), STEEL,
-          x, podY, podLength * .44 - l * .04);
-      }
+    const podLength = l * .82, podY = h * .42;
+    const tubeLayout = [
+      [-.35, .15], [-.17, .15], [.17, .15], [.35, .15],
+      [-.35, -.15], [.35, -.15]
+    ];
+    for (const [xOffset, yOffset] of tubeLayout) {
+      const x = w * xOffset, y = podY + h * yOffset;
+      const radius = Math.min(.085, w * .055);
+      plate(cylZ(radius, radius, podLength * .88, 10), 'Missile canister',
+        x, y, -l * .04, c.acc);
+      add(new THREE.TorusGeometry(radius * 1.15, .014, 6, 12), STEEL,
+        x, y, podLength * .44 - l * .04);
     }
     const mastZ = -l * .39;
     add(new THREE.CylinderGeometry(.055, .075, h * 1.10, 10), DARK, 0, h * .86, mastZ);
