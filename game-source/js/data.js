@@ -1024,7 +1024,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [24, 17, 12, 8, 7], t: [26, 18, 13, 8] },
     m: { kind: 'wheeled', L: 5.2, W: 2.28, H: 1.08, clr: .40,
       axles: [-1.55, 0, 1.55], wr: .43, engine: 'front', nose: .9,
-      tur: { shape: 'eland', z: -.25, w: 1.3, l: 1.45, h: .55 },
+      tur: { shape: 'sarcMkVI', z: -.18, w: 1.28, l: 1.38, h: .50 },
       gun: { len: 1.95, r: 0.045, brake: 0, mant: 'flat' }, style: 'eland' }
   },
   {
@@ -1036,7 +1036,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [32, 22, 15, 9, 8], t: [34, 23, 16, 10] },
     m: { kind: 'wheeled', L: 6.35, W: 2.62, H: 1.20, clr: .46,
       axles: [-1.95, 0, 1.95], wr: .53, engine: 'rear', nose: 1.25,
-      tur: { shape: 'rooikat', z: .10, w: 1.85, l: 2.15, h: .66 },
+      tur: { shape: 'cheetahMkI', z: .08, w: 1.82, l: 2.08, h: .66 },
       gun: { len: 2.80, r: 0.050, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
@@ -1048,7 +1048,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [38, 25, 17, 10, 9], t: [40, 27, 18, 11] },
     m: { kind: 'wheeled', L: 6.65, W: 2.72, H: 1.25, clr: .47,
       axles: [-2.05, 0, 2.05], wr: .55, engine: 'rear', nose: 1.3,
-      tur: { shape: 'rooikat', z: .12, w: 1.96, l: 2.3, h: .70 },
+      tur: { shape: 'cheetahMkII', z: .12, w: 1.96, l: 2.30, h: .68 },
       gun: { len: 3.00, r: 0.052, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
@@ -1060,7 +1060,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [48, 31, 20, 12, 10], t: [50, 34, 22, 13] },
     m: { kind: 'wheeled', L: 7.3, W: 2.95, H: 1.38, clr: .50,
       axles: [-2.35, -.78, .78, 2.35], wr: .58, engine: 'rear', nose: 1.42,
-      tur: { shape: 'rooikat', z: .20, w: 2.18, l: 2.48, h: .76 },
+      tur: { shape: 'bismarck', z: .12, w: 2.24, l: 2.56, h: .88 },
       gun: { len: 3.35, r: 0.058, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
@@ -1072,7 +1072,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [52, 34, 22, 13, 11], t: [58, 38, 25, 15] },
     m: { kind: 'wheeled', L: 7.1, W: 2.9, H: 1.34, clr: .49,
       axles: [-2.28, -.76, .76, 2.28], wr: .57, engine: 'rear', nose: 1.4,
-      tur: { shape: 'ttd', z: .18, w: 2.42, l: 2.78, h: .82 },
+      tur: { shape: 'mttdTurret', z: .18, w: 2.42, l: 2.78, h: .78 },
       gun: { len: 3.55, r: 0.058, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
@@ -1084,7 +1084,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [27, 19, 13, 8, 7], t: [28, 20, 14, 9] },
     m: { kind: 'wheeled', L: 6.55, W: 2.62, H: 1.24, clr: .46,
       axles: [-2.1, -.7, .7, 2.1], wr: .52, engine: 'rear', nose: 1.2,
-      tur: { shape: 'rooikat', z: .05, w: 1.76, l: 2.06, h: .64 },
+      tur: { shape: 'concept1', z: .05, w: 1.76, l: 2.06, h: .62 },
       gun: { len: 2.65, r: 0.048, brake: 0, mant: 'flat' }, style: 'concept1' }
   },
   {
@@ -1096,7 +1096,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [32, 22, 15, 9, 8], t: [34, 23, 16, 10] },
     m: { kind: 'wheeled', L: 6.65, W: 2.66, H: 1.28, clr: .46,
       axles: [-2.12, -.71, .71, 2.12], wr: .53, engine: 'rear', nose: 1.22,
-      tur: { shape: 'rooikat', z: .02, w: 1.82, l: 2.12, h: .66 },
+      tur: { shape: 'concept2', z: .02, w: 1.82, l: 2.12, h: .66 },
       gun: { len: 2.80, r: 0.049, brake: 0, mant: 'flat' }, style: 'concept2' }
   },
   {
@@ -1108,7 +1108,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [36, 24, 16, 10, 9], t: [38, 25, 17, 11] },
     m: { kind: 'wheeled', L: 7.0, W: 2.72, H: 1.38, clr: .47,
       axles: [-2.24, -.75, .75, 2.24], wr: .54, engine: 'rear', nose: 1.27,
-      tur: { shape: 'rooikat', z: .0, w: 1.92, l: 2.22, h: .72 },
+      tur: { shape: 'concept3', z: .0, w: 1.92, l: 2.22, h: .70 },
       gun: { len: 2.95, r: 0.050, brake: 0, mant: 'flat' }, style: 'concept3' }
   },
   {
@@ -1121,7 +1121,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'tracked', L: 7.15, W: 3.18, H: 1.16, clr: .46,
       rw: 6, wr: .34, tw: .55, sus: 'horstmann', spr: 'rear', rr: 3, sr: .32,
       engine: 'rear', skirt: 1,
-      tur: { shape: 'centurion', z: .18, w: 2.34, l: 2.95, h: .86 },
+      tur: { shape: 'skokiaan', z: .18, w: 2.34, l: 2.95, h: .86 },
       gun: { len: 4.25, r: 0.062, brake: 0, mant: 'box' }, style: 'centurion' }
   },
   {
@@ -1146,7 +1146,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     m: { kind: 'tracked', L: 6.9, W: 3.18, H: 1.2, clr: .46,
       rw: 6, wr: .35, tw: .56, sus: 'horstmann', spr: 'rear', rr: 3, sr: .32,
       engine: 'rear', skirt: 1,
-      tur: { shape: 'centurion', z: .12, w: 2.52, l: 3.05, h: .92 },
+      tur: { shape: 't6Turret', z: .12, w: 2.52, l: 3.05, h: .88 },
       gun: { len: 4.15, r: 0.062, brake: 0, mant: 'box' }, style: 'centurion' }
   },
   {
