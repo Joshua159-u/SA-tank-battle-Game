@@ -387,7 +387,6 @@ export const VEH = {
     engine: { name: 'Bosvark V8 diesel (game unit)', hp: 620, rpm: 2200 }, trans: { name: 'Automatic gearbox', gears: '6F / 1R' }, fuel: 620,
     vmax: 68, vrev: 18, trav: 70, armor: { h: [55, 35, 25, 18, 15], t: [35, 28, 22, 18] },
     gun: { name: 'Twin-barrel AA battery', reload: 5.0, dep: [-8, 85], mag: 50, rof: 22, ammo: [{ t: 'AC_AP', n: 'Arcade AA AP belt', pen: 42, c: 900 }, { t: 'AC_HE', n: 'Arcade AA HE belt', pen: 6, c: 1000 }] },
-    mg: MG('7.62 mm commander machine gun (game interpretation)', '7.62 mm', 10, 500, 10, 'roof'),
     m: { kind: 'wheeled', L: 7.55, W: 2.55, H: 1.90, clr: .46, axles: [-2.25, -1.15, 2.35], wr: .61, engine: 'front', nose: 1.25,
       tur: { shape: 'marmon', z: -2.0, w: 1.1, l: 1.25, h: .36 }, gun: { len: 2.0, r: .022, brake: 0, dual: 1, mant: 'none' }, style: 'bosvark' },
   }),
@@ -1225,6 +1224,7 @@ const ZA_ADDITIONAL_ARMAMENTS = Object.freeze({
   'T6 Turret': { basis: 'Semel' },
   'T5-52 Condor': {
     basis: 'T5-52 / G5-2000',
+    mg: null,
     gun: (impact) => ({
       name: '155 mm G5-2000/52 howitzer',
       reload: 9,
@@ -1232,22 +1232,22 @@ const ZA_ADDITIONAL_ARMAMENTS = Object.freeze({
       hi: 1,
       ammo: [{ t: 'HE', n: '155 mm HE shell', pen: impact, blastRadius: 8, blastDamage: 140, c: 18 }]
     }),
-    mg: MG('7.62 mm machine gun (game interpretation)', '7.62 mm', 10, 800, 10, 'roof'),
-    note: '155 mm armament; secondary weapon and ammunition performance are game interpretations.'
+    note: '155 mm armament; no secondary machine gun is assigned, and ammunition performance is game-balanced.'
   },
   'Cactus': {
     basis: 'Cactus-style short-range air-defence system',
+    mg: null,
     gun: (impact) => ({
       name: 'Cactus short-range SAM launcher (game interpretation)',
       reload: 7,
       dep: [-8, 85],
       ammo: [{ t: 'ATGM', n: 'Cactus SAM (game interpretation)', pen: impact, c: 12 }]
     }),
-    mg: MG('7.62 mm machine gun (game interpretation)', '7.62 mm', 10, 500, 10, 'roof'),
-    note: 'Missile and machine-gun fit are game interpretations for this support-vehicle concept.'
+    note: 'Game-interpreted missile launcher; no secondary machine gun is assigned.'
   },
   'Ystervark': {
     basis: 'Bosvark AA',
+    mg: null,
     gun: (impact) => ({
       name: 'Twin 20 mm AA autocannons (game interpretation)',
       reload: 4.5,
@@ -1259,11 +1259,11 @@ const ZA_ADDITIONAL_ARMAMENTS = Object.freeze({
         { t: 'AC_HE', n: '20 mm HEI', pen: 4, c: 360 }
       ]
     }),
-    mg: MG('7.62 mm machine gun (game interpretation)', '7.62 mm', 10, 500, 10, 'roof'),
-    note: 'Gun and machine-gun fit are game interpretations based on the AA-vehicle role.'
+    note: 'The autocannon fit is a game interpretation; no secondary machine gun is assigned.'
   },
   'ZA-35': {
     basis: 'Rooikat 76',
+    mg: null,
     gun: (impact) => ({
       name: 'Twin 35 mm Oerlikon GDF autocannons',
       reload: 5,
@@ -1275,7 +1275,7 @@ const ZA_ADDITIONAL_ARMAMENTS = Object.freeze({
         { t: 'AC_HE', n: '35 mm HEI', pen: 6, c: 340 }
       ]
     }),
-    note: '35 mm armament; coaxial machine gun follows the Rooikat basis, and ammunition performance is game-balanced.'
+    note: '35 mm armament; no secondary machine gun is assigned, and ammunition performance is game-balanced.'
   }
 });
 
@@ -1308,9 +1308,9 @@ for (const spec of ZA_ADDITIONAL_ARCADE_VEHICLES) {
   vehicle.gun = armament.gun
     ? armament.gun(impact)
     : cloneBalancedGun(basis.gun, impact);
-  vehicle.mg = armament.mg
-    ? { ...armament.mg }
-    : basis.mg ? { ...basis.mg } : MG('7.62 mm machine gun (game interpretation)', '7.62 mm', 10, 500, 10, 'roof');
+  vehicle.mg = armament.mg !== undefined
+    ? armament.mg ? { ...armament.mg } : null
+    : basis.mg ? { ...basis.mg } : null;
   vehicle.sec = null;
   vehicle.armamentNote = armament.note ||
     'Armament is a game interpretation based on ' + armament.basis + '; performance values are balance-tuned.';
