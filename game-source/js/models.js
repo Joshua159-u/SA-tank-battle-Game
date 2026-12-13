@@ -569,6 +569,12 @@ const TUR = {
   ratel: { n: 2, rows: [[0, .95, .72, 1, .5, .4, .2, .2], [1, .8, .45, .9, .45, .35, .2, .2]], gz: .62 },
   eland: { n: 2, rows: [[0, .95, .8, 1, .55, .45, .25, .2], [.6, 1, .8, 1, .6, .5, .25, .2], [1, .88, .55, .95, .55, .4, .25, .2]], gz: .7 },
   badger: { n: 2, rows: [[0, .95, .72, 1, .5, .4, .1, .1], [1, .82, .38, .95, .45, .3, .1, .1]], gz: .6 },
+  g6Howitzer: { n: 4, rows: [[0, .98, .82, 1, .25, .18, .16, .12], [.18, 1, .86, 1, .28, .20, .17, .12], [.78, .92, .72, .96, .24, .16, .15, .10], [1, .70, .48, .82, .18, .12, .12, .08]], gz: .7 },
+  t5Howitzer: { n: 4, rows: [[0, .96, .82, 1, .22, .16, .15, .10], [.20, 1, .88, 1, .24, .18, .15, .10], [.76, .94, .80, .96, .20, .14, .14, .09], [1, .72, .54, .82, .16, .10, .12, .08]], gz: .68 },
+  cactusLauncher: { n: 4, rows: [[0, .94, .78, .94, .18, .13, .12, .08], [.26, 1, .82, .98, .20, .14, .12, .08], [.82, .88, .72, .90, .16, .11, .11, .07], [1, .66, .48, .68, .12, .08, .08, .05]], gz: .62 },
+  ystervarkAA: { n: 6, rows: [[0, .98, .80, .96, .55, .38, .42, .30], [.18, 1, .84, .98, .58, .40, .44, .31], [.74, .94, .70, .88, .54, .36, .40, .28], [1, .72, .44, .65, .42, .28, .31, .22]], gz: .72 },
+  za35Radar: { n: 4, rows: [[0, .98, .82, .98, .26, .18, .20, .14], [.20, 1, .86, 1, .28, .19, .21, .14], [.78, .92, .72, .92, .24, .16, .18, .12], [1, .72, .48, .74, .18, .11, .15, .09]], gz: .7 },
+  bosvarkAA: { n: 6, rows: [[0, .94, .82, .92, .58, .52, .48, .44], [.30, 1, .88, .96, .62, .55, .50, .46], [.76, .86, .72, .84, .68, .60, .58, .52], [1, .58, .46, .60, .76, .68, .68, .60]], gz: .76 },
   marmon: { n: 2, rows: [[0, 1, .85, 1, .45, .45, .45, .45], [1, .88, .74, .9, .4, .4, .4, .4]], gz: .75 },
   shilka: { n: 2, rows: [[0, 1, .96, 1, .12, .12, .08, .08], [1, .95, .86, .98, .12, .12, .08, .08]], gz: .9 },
   amx13: { n: 2, rows: [[0, .75, .5, .6, .3, .3, .3, .3], [.3, .85, .62, 1, .35, .35, .2, .2], [1, .7, .42, .98, .35, .3, .2, .2]], gz: .5 },
@@ -882,26 +888,14 @@ c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
   // ── turret ──
   const T = M.tur, isBmp = st === 'bmp' || st === 'bmp2';
   const tu = new THREE.Group();
-  // Bosvark's existing game turret group sits down on the rear flatbed.
-  // Its height follows the same deck level used by the visual flatbed.
+  // Truck-carried systems sit on the bed; tracked and armoured-car turrets
+  // remain on the upper hull roof.
   const turretBaseY = st === 'bosvark' ? lowerTop + .12 : topY - (isBmp ? .025 : 0);
   tu.position.set(T.x || 0, turretBaseY, T.z);
   hull.add(tu); c.tu = tu;
   const th = T.h * (isBmp ? .92 : 1), tl = T.l, tw2 = T.w;
-  const rec = st === 'bosvark'
-    ? {
-        // Abstract low-profile faceted housing; deliberately not a replica
-        // of a real turret or its working components.
-        n: 6,
-        rows: [
-          [0, .94, .82, .90, .58, .55, .52, .52],
-          [.24, 1, .88, .94, .60, .58, .56, .56],
-          [.68, .84, .72, .86, .70, .68, .68, .66],
-          [1, .58, .50, .62, .80, .78, .78, .76]
-        ],
-        gz: .75
-      }
-    : st === 'm55'
+  const isBosvarkAA = c.name === 'Bosvark AA';
+  const rec = st === 'm55'
       ? {
           // Square plan-view casemate: all cross-sections keep identical
           // width and length; bevels affect only the corners, not the footprint.
@@ -918,7 +912,16 @@ c.armorM(hull, loft(upperLevels), c.body, hullMM, 'Upper hull');
   const lv = rec.rows.map(([yf, hf, ff, rf, a, b, cc, d]) => { const hw = tw2 / 2 * hf; return [yf * th, sec(hw, tl / 2 * ff, -tl / 2 * rf, [a * hw, b * tl / 2], [cc * hw, d * tl / 2], rec.n)]; });
   // turret ring collar
   c.mesh(tu, new THREE.CylinderGeometry(Math.min(tw2, tl) * .42, Math.min(tw2, tl) * .44, .08, 20), DARK, 0, .03, 0);
-  c.armorM(tu, loft(lv), c.body, turMM, 'Turret', 'turret');
+  if (isBosvarkAA) {
+    c.armorM(tu, new THREE.CylinderGeometry(tw2 * .31, tw2 * .34, .12, 16),
+      c.body, turMM, 'Open gun platform', 'turret', 0, .08, 0);
+    [-1, 1].forEach((side) => {
+      c.armorM(tu, box(.07, th * .72, tl * .78), c.acc, turMM,
+        'Gun shield', 'turret', side * (tw2 / 2 - .035), th * .42, -.02);
+    });
+    c.armorM(tu, box(tw2 * .82, th * .56, .07), c.acc, turMM,
+      'Rear gun shield', 'turret', 0, th * .34, -tl * .45);
+  } else c.armorM(tu, loft(lv), c.body, turMM, 'Turret', 'turret');
   if (rec.bustle) { const [w, l0, l1, y0, y1] = rec.bustle; c.armorM(tu, prism(sec(tw2 / 2 * w, -tl / 2 * l0, -tl / 2 * l1, .05, .08, 2), sec(tw2 / 2 * w * .92, -tl / 2 * l0, -tl / 2 * l1 * .96, .05, .08, 2), th * y0, th * y1), c.body, turMM, 'Turret bustle', 'turret'); }
   turretDeco(c, tu, st, tw2, tl, th, turMM);
   addZAConceptTankFinish(c, hull, tu, topY, lowerTop, th, tl, tw2);
@@ -1316,13 +1319,13 @@ function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
     add(box(W * .32, .38, .035), DARK, 0, topY - .32, -L / 2 + .05);
     add(box(W * .74, .08, .18), c.acc, 0, lowerTop + .1, L * .34);
   }
-  if (st === 'bosvark') {
+  if (c.name === 'Bosvark AA' || c.name === 'T5-52 Condor') {
     bosvarkTruckDeco(c, hull, topY, lowerTop, mm, front, gl, glA);
   }
 
-  // Reference-led, non-functional exterior details for the fifteen newer vehicles.
-  // Everything added here is hull/body decoration only: no weapon parts, hitboxes,
-  // armour values, collision shapes, vehicle handling or firing behaviour are changed.
+  // Vehicle-specific body details. Cosmetic fittings stay visual-only; structural
+  // hull additions use armorM so the hit geometry follows the visible silhouette.
+  // This section does not alter weapon parts, armor values, handling or firing.
   if (S.nat === 'ZA' && S.gameOnlyStats === true) {
     const sidePanel = (side, z, width, height, y, material = c.acc) =>
       add(box(.055, height, width), material, side * (W / 2 + .045), y, z);
@@ -1386,9 +1389,22 @@ function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
         add(box(W * .16, .025, .28), c.acc, side * W * .23, topY + .025, -L * .34);
       });
     } else if (c.name === 'G6 Rhino') {
-      // Six-wheel artillery-carrier body: broad sloped cab glazing and a distinct front bumper.
-      frontWindow(-1, .34, .25, .72);
-      frontWindow(1, .34, .25, .72);
+      // The G6 has a distinct forward crew cab and a rear artillery turret.
+      const cabW = W * .66, cabH = .58, cabD = 1.05;
+      const cabZ = L / 2 - cabD / 2 - .18, cabY = topY - cabH / 2;
+      c.armorM(hull, box(cabW, cabH, cabD), c.body, mm,
+        'Armoured crew cab', 'hull', 0, cabY, cabZ);
+      const cabFront = cabZ + cabD / 2 + .012;
+      [-1, 1].forEach((side) => {
+        add(new THREE.PlaneGeometry(cabW * .42, cabH * .52), DARK,
+          side * cabW * .24, cabY + .02, cabFront);
+        add(new THREE.PlaneGeometry(cabW * .36, cabH * .42), GLASS,
+          side * cabW * .24, cabY + .02, cabFront + .008);
+        add(new THREE.PlaneGeometry(cabD * .56, cabH * .48), DARK,
+          side * (cabW / 2 + .012), cabY + .02, cabZ, 0, side * Math.PI / 2);
+        add(new THREE.PlaneGeometry(cabD * .44, cabH * .38), GLASS,
+          side * (cabW / 2 + .022), cabY + .02, cabZ, 0, side * Math.PI / 2);
+      });
       add(box(W * .88, .15, .16), DARK, 0, clr + .18, L / 2 + .045);
       [-1, 1].forEach(side => {
         sideLocker(side, -L * .23, .78, .32, lowerTop + .28);
@@ -1411,6 +1427,8 @@ function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
       });
     } else if (c.name === 'Cactus') {
       // Compact utility 4x4 body with simple storage cases on the rear service deck.
+      frontWindow(-1, .26, .17, .78);
+      frontWindow(1, .26, .17, .78);
       [-1, 1].forEach(side => {
         sideLocker(side, -L * .18, .58, .26, lowerTop + .26);
         add(box(.06, .09, .48), DARK, side * (W / 2 + .12), lowerTop + .42, -.12);
@@ -1418,6 +1436,8 @@ function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
       add(box(W * .44, .035, .26), DARK, 0, lowerTop + .19, -L * .34);
     } else if (c.name === 'Ystervark') {
       // Utility carrier body: taller blank equipment lockers and reinforced side steps.
+      frontWindow(-1, .27, .18, .76);
+      frontWindow(1, .27, .18, .76);
       [-1, 1].forEach(side => {
         sideLocker(side, -L * .20, .72, .34, lowerTop + .30);
         add(box(.30, .06, .38), STEEL, side * (W / 2 + .15), clr + .18, .18);
@@ -1694,11 +1714,49 @@ function bosvarkTruckDeco(c, hull, topY, lowerTop, mm, front, gl, glA) {
   });
 }
 function turretDeco(c, tu, st, w, l, h, mm) {
-  // Bosvark uses a simple fictional outer shell; omit generic periscopes,
-  // antennae and hatch clutter so the housing reads as one clean shape.
-  if (st === 'bosvark') return;
   const add = (geo, mat, x, y, z, rx, ry, rz) => c.mesh(tu, geo, mat, x, y, z, rx, ry, rz);
   const T = c.spec.m.tur, shape = T.shape, small = w < 1.7, bmpStyle = st === 'bmp' || st === 'bmp2';
+  if (c.name === 'Bosvark AA') {
+    [-1, 1].forEach((side) => {
+      add(box(.28, .18, .42), c.acc, side * w * .28, .12, -l * .28);
+      add(box(.30, .025, .04), STEEL, side * w * .28, .22, -l * .28);
+    });
+    return;
+  }
+  if (c.name === 'Cactus') {
+    const rackLength = l * .72, tubeRadius = Math.min(.07, w * .045);
+    add(box(w * .92, h * .48, rackLength), c.acc, 0, h * .62, -.02);
+    for (const row of [-1, 1]) {
+      for (let col = 0; col < 4; col++) {
+        const x = (col - 1.5) * w * .21;
+        const y = h * .62 + row * h * .16;
+        add(cylZ(tubeRadius, tubeRadius, rackLength * .90, 12), DARK,
+          x, y, .03, -.10);
+        add(new THREE.TorusGeometry(tubeRadius * 1.18, .012, 6, 12), STEEL,
+          x, y, rackLength * .45 + .03, -.10);
+      }
+    }
+    add(new THREE.CylinderGeometry(.035, .045, .46, 10), DARK, -w * .30, h + .28, -l * .30);
+    add(box(.58, .38, .06), STEEL, -w * .30, h + .67, -l * .30);
+    add(box(.46, .26, .035), DARK, -w * .30, h + .67, -l * .26);
+    return;
+  }
+  if (c.name === 'T5-52 Condor') {
+    add(box(w * .82, h * .22, .18), DARK, 0, h * .77, -l * .22);
+    [-1, 1].forEach((side) => {
+      add(cylZ(.055, .055, l * .42, 10), STEEL, side * w * .31, h * .58, -l * .06);
+      add(box(.10, .08, .42), DARK, side * w * .31, h * .58, -l * .32);
+    });
+    add(box(w * .56, .06, .12), STEEL, 0, h * .91, -l * .37);
+    return;
+  }
+  if (c.name === 'Ystervark') {
+    add(box(w * .72, h * .23, .12), DARK, 0, h * .76, -l * .20);
+    add(box(.22, .16, .20), STEEL, -w * .30, h * .95, -l * .18);
+    add(box(.18, .10, .18), DARK, -w * .30, h * 1.10, -l * .18);
+    return;
+  }
+  if (st === 'bosvark') return;
   if (st === 'm55') {
     // Static, cosmetic details give the vehicle a tall rear casemate silhouette.
     // The top recess, side shields and barrel are display geometry only.
@@ -1823,6 +1881,21 @@ function turretDeco(c, tu, st, w, l, h, mm) {
   if (shape === 'eland' || shape === 'ratel') { add(cylZ(.025, .025, .9, 6), DARK, w * .28, h + .12, l * .15); [-1, 1].forEach((s) => add(cylZ(.04, .04, .18, 8), DARK, s * w * .4, h * .8, l * .25, -.5, s * .5)); }
   if (shape === 'rooikat') add(box(.4, .3, .45), DARK, w * .25, h + .15, l * .15);
   if (shape === 'badger') { add(box(.4, .4, .45), DARK, w * .2, h + .2, l * .05); add(box(w * .8, h * .6, .25), c.acc, 0, h * .4, -l / 2 - .1); }
+  if (c.name === 'G6 Rhino') {
+    add(box(w * .68, h * .18, .22), DARK, 0, h * .82, -l * .30);
+    [-1, 1].forEach((side) => {
+      add(cylZ(.035, .035, l * .34, 8), STEEL, side * w * .29, h * .58, -l * .16);
+    });
+  }
+  if (c.name === 'ZA-35') {
+    const mastZ = -l * .24;
+    add(new THREE.CylinderGeometry(.055, .075, .52, 12), DARK, 0, h + .25, mastZ);
+    add(box(w * .46, .44, .07), STEEL, 0, h + .70, mastZ);
+    add(box(w * .36, .29, .025), DARK, 0, h + .70, mastZ + .045);
+    [-1, 1].forEach((side) => {
+      add(box(.13, .08, .30), DARK, side * w * .34, h * .88, l * .18);
+    });
+  }
   if (st === 'zt3') {
     // Original rectangular display housing retained, with the three display ports
     // extended along its length. All parts are fixed visual props only.

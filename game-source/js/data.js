@@ -388,7 +388,7 @@ export const VEH = {
     vmax: 68, vrev: 18, trav: 70, armor: { h: [55, 35, 25, 18, 15], t: [35, 28, 22, 18] },
     gun: { name: 'Twin-barrel AA battery', reload: 5.0, dep: [-8, 85], mag: 50, rof: 22, ammo: [{ t: 'AC_AP', n: 'Arcade AA AP belt', pen: 42, c: 900 }, { t: 'AC_HE', n: 'Arcade AA HE belt', pen: 6, c: 1000 }] },
     m: { kind: 'wheeled', L: 7.55, W: 2.55, H: 1.90, clr: .46, axles: [-2.25, -1.15, 2.35], wr: .61, engine: 'front', nose: 1.25,
-      tur: { shape: 'marmon', z: -2.0, w: 1.1, l: 1.25, h: .36 }, gun: { len: 2.0, r: .022, brake: 0, dual: 1, mant: 'none' }, style: 'bosvark' },
+      tur: { shape: 'bosvarkAA', x: -.34, z: .38, w: 1.1, l: 1.25, h: .36 }, gun: { len: 2.0, r: .022, brake: 0, dual: 1, mant: 'none' }, style: 'bosvark' },
   }),
 
   // ───────────────────────── South Africa · helicopters ─────────────────────────
@@ -1072,7 +1072,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [52, 34, 22, 13, 11], t: [58, 38, 25, 15] },
     m: { kind: 'wheeled', L: 7.1, W: 2.9, H: 1.34, clr: .49,
       axles: [-2.28, -.76, .76, 2.28], wr: .57, engine: 'rear', nose: 1.4,
-      tur: { shape: 'rooikat', z: .18, w: 2.42, l: 2.78, h: .82 },
+      tur: { shape: 'ttd', z: .18, w: 2.42, l: 2.78, h: .82 },
       gun: { len: 3.55, r: 0.058, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
@@ -1133,8 +1133,8 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [45, 30, 20, 11, 10], t: [48, 32, 22, 12] },
     m: { kind: 'wheeled', L: 8.0, W: 3.35, H: 1.55, clr: .52,
       axles: [-2.4, 0, 2.4], wr: .62, engine: 'front', nose: 1.45,
-      tur: { shape: 'badger', z: -.18, w: 2.30, l: 2.72, h: .96 },
-      gun: { len: 3.80, r: 0.060, brake: 0, mant: 'box' }, style: 'rooikat' }
+      tur: { shape: 'g6Howitzer', z: -.68, w: 2.52, l: 3.18, h: 1.08 },
+      gun: { len: 5.7, r: 0.082, brake: 2, fume: .62, mant: 'box' }, style: 'rooikat' }
   },
   {
     name: 'T6 Turret', template: 'Semel', col: 3, rank: 2,
@@ -1158,8 +1158,8 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [42, 28, 18, 10, 9], t: [46, 30, 20, 11] },
     m: { kind: 'wheeled', L: 7.8, W: 2.82, H: 1.72, clr: .54,
       axles: [-2.35, -.78, .78, 2.35], wr: .58, engine: 'front', nose: 1.35,
-      tur: { shape: 'badger', z: -.22, w: 2.0, l: 2.5, h: 1.12 },
-      gun: { len: 3.75, r: 0.058, brake: 0, mant: 'box' }, style: 'bosvark' }
+      tur: { shape: 't5Howitzer', z: -.34, w: 2.0, l: 2.5, h: 1.12 },
+      gun: { len: 6.0, r: 0.080, brake: 2, fume: .62, mant: 'box' }, style: 'bosvark' }
   },
   {
     name: 'Cactus', template: 'Bosvark AA', col: 3, rank: 1,
@@ -1170,8 +1170,8 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [26, 18, 12, 8, 7], t: [28, 19, 13, 9] },
     m: { kind: 'wheeled', L: 5.55, W: 2.44, H: 1.24, clr: .43,
       axles: [-1.65, 1.65], wr: .48, engine: 'front', nose: 1.05,
-      tur: { shape: 'badger', z: .15, w: 1.42, l: 1.65, h: .66 },
-      gun: { len: 1.95, r: 0.044, brake: 0, mant: 'flat' }, style: 'bosvark' }
+      tur: { shape: 'cactusLauncher', z: -.36, w: 1.48, l: 1.7, h: .72 },
+      gun: { len: 0, r: 0.044, brake: 0, mant: 'none' }, style: 'bosvark' }
   },
   {
     name: 'Ystervark', template: 'Bosvark AA', col: 3, rank: 2,
@@ -1182,8 +1182,8 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [31, 21, 14, 9, 8], t: [34, 23, 15, 10] },
     m: { kind: 'wheeled', L: 5.85, W: 2.5, H: 1.38, clr: .44,
       axles: [-1.75, 1.75], wr: .50, engine: 'front', nose: 1.08,
-      tur: { shape: 'badger', z: .12, w: 1.58, l: 1.82, h: .78 },
-      gun: { len: 2.15, r: 0.046, brake: 0, mant: 'flat' }, style: 'bosvark' }
+      tur: { shape: 'ystervarkAA', z: .12, w: 1.72, l: 1.94, h: .78 },
+      gun: { len: 2.15, r: 0.046, brake: 0, dual: 1, mant: 'flat' }, style: 'bosvark' }
   },
   {
     name: 'ZA-35', template: 'Rooikat 76', col: 3, rank: 3,
@@ -1194,8 +1194,8 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
     armor: { h: [42, 28, 19, 11, 9], t: [46, 31, 21, 12] },
     m: { kind: 'wheeled', L: 7.0, W: 2.88, H: 1.58, clr: .50,
       axles: [-2.25, -.75, .75, 2.25], wr: .57, engine: 'rear', nose: 1.35,
-      tur: { shape: 'badger', z: .08, w: 2.05, l: 2.32, h: 1.04 },
-      gun: { len: 3.35, r: 0.058, brake: 0, mant: 'box' }, style: 'rooikat' }
+      tur: { shape: 'za35Radar', z: -.12, w: 2.22, l: 2.52, h: 1.08 },
+      gun: { len: 3.55, r: 0.070, brake: 1, dual: 1, mant: 'box' }, style: 'rooikat' }
   }
 ];
 
