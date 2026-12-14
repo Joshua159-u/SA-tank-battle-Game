@@ -1113,8 +1113,8 @@ function trackGear(c, hull, M, W, tw, topMax) {
 
 const ZA_REBUILT_PROTOTYPES = new Set([
   'SARC Mk VI', 'Cheetah Mk.I', 'Cheetah Mk.II', 'Bismarck', 'MTTD',
-  'Concept 1', 'Concept 2', 'Concept 3', 'Skokiaan', 'G6 Rhino',
-  'T6 Turret', 'T5-52 Condor', 'Cactus', 'Ystervark', 'ZA-35'
+  'Skokiaan', 'G6 Rhino', 'T6 Turret', 'T5-52 Condor', 'Cactus',
+  'Ystervark', 'ZA-35'
 ]);
 
 const ZA_REBUILT_HULL_PROFILES = Object.freeze({
@@ -1123,9 +1123,6 @@ const ZA_REBUILT_HULL_PROFILES = Object.freeze({
   'Cheetah Mk.II':    { lower: .94, shoulder: 1.00, roof: .91, lf: .04, sf: .12, rf: .20, lr: .05, sr: .07, rr: .12, rise: .62 },
   'Bismarck':         { lower: .99, shoulder: 1.00, roof: .98, lf: .04, sf: .08, rf: .15, lr: .05, sr: .06, rr: .10, rise: .66 },
   'MTTD':             { lower: .84, shoulder: .93, roof: .70, lf: .06, sf: .20, rf: .36, lr: .08, sr: .10, rr: .15, rise: .76 },
-  'Concept 1':        { lower: .70, shoulder: .85, roof: .55, lf: .04, sf: .27, rf: .48, lr: .08, sr: .13, rr: .24, rise: .44 },
-  'Concept 2':        { lower: .96, shoulder: 1.00, roof: .96, lf: .04, sf: .10, rf: .16, lr: .04, sr: .06, rr: .11, rise: .64 },
-  'Concept 3':        { lower: .86, shoulder: .96, roof: .90, lf: .06, sf: .08, rf: .12, lr: .03, sr: .24, rr: .34, rise: .72 },
   'Skokiaan':         { lower: .96, shoulder: 1.00, roof: .78, lf: .06, sf: .20, rf: .31, lr: .08, sr: .13, rr: .21, rise: .54 },
   'G6 Rhino':         { lower: .96, shoulder: 1.00, roof: .85, lf: .03, sf: .01, rf: .28, lr: .06, sr: .09, rr: .15, rise: .68 },
   'T6 Turret':        { lower: .94, shoulder: 1.00, roof: .72, lf: .06, sf: .20, rf: .34, lr: .07, sr: .12, rr: .19, rise: .54 },
