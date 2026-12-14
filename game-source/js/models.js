@@ -485,7 +485,6 @@ const ZA_CONCEPT_WHEELED_HULLS = Object.freeze({
   'Cheetah Mk.I': { ...WHULL.rooikat, bw: .75, bf: 1.22, br: .50, lt: .49, wf: .08, wr: .07, cf: [.62, .55], cr: [.21, .18], tf: 1.42, tr: .26, ss: .28 },
   'Cheetah Mk.II': { ...WHULL.rooikat, bw: .78, bf: 1.30, br: .48, lt: .50, wf: .06, wr: .06, cf: [.68, .60], cr: [.20, .18], tf: 1.50, tr: .24, ss: .29 },
   'Bismarck': { ...WHULL.rooikat, bw: .84, bf: 1.34, br: .53, lt: .52, wf: .05, wr: .06, cf: [.70, .64], cr: [.22, .20], tf: 1.52, tr: .27, ss: .27 },
-  'MTTD': { ...WHULL.rooikat, bw: .82, bf: 1.31, br: .55, lt: .51, wf: .06, wr: .06, cf: [.67, .62], cr: [.23, .20], tf: 1.48, tr: .28, ss: .28 },
   'Concept 1': { ...WHULL.concept1, bw: .74, bf: .76, br: .44, lt: .46, wf: .12, wr: .05, cf: [.42, .38], cr: [.12, .10], tf: 1.28, tr: .22, ss: .22 },
   'Concept 2': { ...WHULL.concept2, bw: .70, bf: .92, br: .48, lt: .49, wf: .04, wr: .05, cf: [.62, .58], cr: [.22, .18], tf: 1.05, tr: .28, ss: .29 },
   'Concept 3': { ...WHULL.concept3, bw: .80, bf: .76, br: .40, lt: .52, wf: .18, wr: .04, cf: [.30, .28], cr: [.10, .10], tf: 1.42, tr: .18, ss: .13 },
@@ -1112,7 +1111,7 @@ function trackGear(c, hull, M, W, tw, topMax) {
 }
 
 const ZA_REBUILT_PROTOTYPES = new Set([
-  'SARC Mk VI', 'Cheetah Mk.I', 'Cheetah Mk.II', 'Bismarck', 'MTTD',
+  'SARC Mk VI', 'Cheetah Mk.I', 'Cheetah Mk.II', 'Bismarck',
   'Skokiaan', 'G6 Rhino', 'T6 Turret', 'T5-52 Condor', 'Cactus',
   'Ystervark', 'ZA-35'
 ]);
@@ -1122,7 +1121,6 @@ const ZA_REBUILT_HULL_PROFILES = Object.freeze({
   'Cheetah Mk.I':     { lower: .88, shoulder: .97, roof: .71, lf: .05, sf: .22, rf: .41, lr: .06, sr: .09, rr: .16, rise: .50 },
   'Cheetah Mk.II':    { lower: .94, shoulder: 1.00, roof: .91, lf: .04, sf: .12, rf: .20, lr: .05, sr: .07, rr: .12, rise: .62 },
   'Bismarck':         { lower: .99, shoulder: 1.00, roof: .98, lf: .04, sf: .08, rf: .15, lr: .05, sr: .06, rr: .10, rise: .66 },
-  'MTTD':             { lower: .84, shoulder: .93, roof: .70, lf: .06, sf: .20, rf: .36, lr: .08, sr: .10, rr: .15, rise: .76 },
   'Skokiaan':         { lower: .96, shoulder: 1.00, roof: .78, lf: .06, sf: .20, rf: .31, lr: .08, sr: .13, rr: .21, rise: .54 },
   'G6 Rhino':         { lower: .96, shoulder: 1.00, roof: .85, lf: .03, sf: .01, rf: .28, lr: .06, sr: .09, rr: .15, rise: .68 },
   'T6 Turret':        { lower: .94, shoulder: 1.00, roof: .72, lf: .06, sf: .20, rf: .34, lr: .07, sr: .12, rr: .19, rise: .54 },

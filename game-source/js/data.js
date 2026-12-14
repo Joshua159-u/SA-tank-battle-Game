@@ -1066,12 +1066,12 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
   {
     name: 'MTTD', template: 'Rooikat 76', col: 0, rank: 5,
     br: 8.7, parent: 'Bismarck', rp: 210000, sl: 560000, year: 1990,
-    type: 'Turret technology demonstrator',
-    desc: 'Medium Turret Technology Demonstrator associated with the Rooikat development family.',
+    type: 'Rooikat Medium Turret Technology Demonstrator',
+    desc: 'Rooikat-based Medium Turret Technology Demonstrator, pairing the Rooikat 8×8 chassis with its experimental medium turret.',
     mass: 29, fuel: 600, power: 540, vmax: 88, vrev: 24, trav: 32, impact: 148,
     armor: { h: [52, 34, 22, 13, 11], t: [58, 38, 25, 15] },
-    m: { kind: 'wheeled', L: 7.1, W: 2.9, H: 1.34, clr: .49,
-      axles: [-2.28, -.76, .76, 2.28], wr: .57, engine: 'rear', nose: 1.4,
+    m: { kind: 'wheeled', L: 7.1, W: 2.9, H: 1.2, clr: .5,
+      axles: [-2.45, -1.15, 1.0, 2.3], wr: .6, engine: 'rear', nose: 1.5,
       tur: { shape: 'mttdTurret', z: .18, w: 2.42, l: 2.78, h: .78 },
       gun: { len: 3.55, r: 0.058, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
