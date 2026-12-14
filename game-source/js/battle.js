@@ -21,19 +21,6 @@ const isBomberAircraft = (name) => {
     || /^(light|medium|heavy|strategic) bomber$/.test(type) || type === 'bomber';
 };
 const fwdOf = (ay, p) => new THREE.Vector3(Math.sin(ay) * Math.cos(p), Math.sin(p), Math.cos(ay) * Math.cos(p));
-const minSightPitch = (unit, yaw) => {
-  const limit = Math.PI / 2 - .02;
-  if (!unit || unit.air || !unit.spec?.gun?.dep) return -limit;
-  const G = unit.spec.gun;
-  const rel = wrapA(yaw - unit.hd);
-  const lo = G.dep[0] * Math.PI / 180;
-  const clearance = typeof unit.minPitch === 'function' ? unit.minPitch(rel) : lo;
-  // Match the gun's own depression/clearance rule so the sight cannot be
-  // dragged below the lowest angle the barrel can physically follow.
-  const localMin = Math.max(lo, clearance);
-  const hullPitch = (-unit.g.rotation.x) * Math.cos(rel) + unit.g.rotation.z * Math.sin(rel);
-  return clamp(localMin + hullPitch, -limit, limit);
-};
 const geoT = new THREE.CylinderGeometry(.05, .05, 1.6, 5).rotateX(Math.PI / 2);
 const trMat = [new THREE.MeshBasicMaterial({ color: 0xfde047 }), new THREE.MeshBasicMaterial({ color: 0xff6a2a })];
 const ammoBulletMats = {
@@ -946,17 +933,9 @@ export class Battle {
       const scale = this.zoom ? .0009 : .0028;
       // Keep horizontal sight rotation within a clean -180° to +180° range.
       this.ay = wrapA(this.ay - dx * scale);
-      const plane = this.pl && this.pl.air === 'plane';
       const verticalLimit = Math.PI / 2 - .02;
-      let cameraMin = plane ? -1.4 : -verticalLimit;
-      let cameraMax = plane ? 1.4 : verticalLimit;
-      // Free look remains independent; zoomed aiming follows the gun's limits.
-      if (this.zoom && this.pl && !this.pl.air) {
-        const rel = this.ay - this.pl.hd;
-        const hullPitch = (-this.pl.g.rotation.x) * Math.cos(rel) + this.pl.g.rotation.z * Math.sin(rel);
-        cameraMin = Math.max(cameraMin, minSightPitch(this.pl, this.ay));
-        cameraMax = Math.min(cameraMax, this.pl.spec.gun.dep[1] * Math.PI / 180 + hullPitch);
-      }
+      const cameraMin = this.pl && this.pl.air === 'plane' ? -1.4 : -verticalLimit;
+      const cameraMax = this.pl && this.pl.air === 'plane' ? 1.4 : verticalLimit;
       this.cpn = clamp(this.cpn - dy * scale, cameraMin, cameraMax);
     });
     addEventListener('wheel', (e) => {

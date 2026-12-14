@@ -1064,7 +1064,7 @@ const ZA_ADDITIONAL_ARCADE_VEHICLES = [
       gun: { len: 3.35, r: 0.058, brake: 0, mant: 'box' }, style: 'rooikat' }
   },
   {
-    name: 'MTTD', template: 'Rooikat 76', col: 0, rank: 5,
+    name: 'Rooikat MTTD', template: 'Rooikat 76', col: 0, rank: 5,
     br: 8.7, parent: 'Bismarck', rp: 210000, sl: 560000, year: 1990,
     type: 'Rooikat Medium Turret Technology Demonstrator',
     desc: 'Rooikat-based Medium Turret Technology Demonstrator, pairing the Rooikat 8×8 chassis with its experimental medium turret.',
@@ -1204,7 +1204,7 @@ const ZA_ADDITIONAL_ARMAMENTS = Object.freeze({
   'Cheetah Mk.I': { basis: 'Rooikat 76' },
   'Cheetah Mk.II': { basis: 'Rooikat 76' },
   'Bismarck': { basis: 'Rooikat 76' },
-  'MTTD': { basis: 'Rooikat 76' },
+  'Rooikat MTTD': { basis: 'Rooikat 76' },
   'Concept 1': { basis: 'Rooikat 76' },
   'Concept 2': { basis: 'Rooikat 76' },
   'Concept 3': { basis: 'Rooikat 76' },
@@ -1449,7 +1449,7 @@ if (false) for (const spec of ZA_GROUND_CONCEPTS) {
 // Root vehicles are the first entries of independent research lines.
 const ZA_ARMY_RESEARCH_LINES = Object.freeze([
   { column: 0, vehicles: ['Marmon-Herrington Mk IV', 'Eland 20', 'Eland-90', 'Rooikat 76', 'Rooikat 105'] },
-  { column: 1, vehicles: ['SARC Mk VI', 'Cheetah Mk.I', 'Cheetah Mk.II', 'Bismarck', 'MTTD'] },
+  { column: 1, vehicles: ['SARC Mk VI', 'Cheetah Mk.I', 'Cheetah Mk.II', 'Bismarck', 'Rooikat MTTD'] },
   { column: 1, vehicles: ['Concept 1', 'Concept 2', 'Concept 3'] },
   { column: 2, vehicles: ['Eland 60', 'Ratel 60', 'Ratel 20', 'Ratel-90', 'Ratel ZT3', 'Badger Fire Support'] },
   { column: 3, vehicles: ['Skokiaan', 'Semel', 'Olifant Mk1A', 'Olifant Mk1B', 'Olifant Mk2', 'TTD'] },

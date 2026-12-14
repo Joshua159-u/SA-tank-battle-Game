@@ -42,6 +42,44 @@ export const S = {
       const N = this.nations[n.id], mine = (v) => VEH[v] && VEH[v].nat === n.id;
       N.rp = N.rp && typeof N.rp === 'object' && !Array.isArray(N.rp) ? N.rp : {};
 
+      if (n.id === 'ZA') {
+        const oldName = 'MTTD', newName = 'Rooikat MTTD';
+        if (N.rp[oldName] != null) {
+          N.rp[newName] = Math.max(Number(N.rp[newName]) || 0, Number(N.rp[oldName]) || 0);
+          delete N.rp[oldName];
+        }
+        if (Array.isArray(N.owned) && N.owned.includes(oldName)) {
+          if (!N.owned.includes(newName)) N.owned.push(newName);
+          N.owned = N.owned.filter((vehicleName) => vehicleName !== oldName);
+        }
+        if (N.target === oldName) N.target = newName;
+        if (N.targets && typeof N.targets === 'object' && !Array.isArray(N.targets)) {
+          for (const category of Object.keys(N.targets)) {
+            if (N.targets[category] === oldName) N.targets[category] = newName;
+          }
+        }
+        if (Array.isArray(N.presets)) {
+          for (const preset of N.presets) {
+            if (Array.isArray(preset.slots)) {
+              preset.slots = preset.slots.map((vehicleName) =>
+                vehicleName === oldName ? newName : vehicleName
+              );
+            }
+          }
+        }
+        if (N.camo && typeof N.camo === 'object' && !Array.isArray(N.camo) && N.camo[oldName] != null) {
+          N.camo[newName] = N.camo[oldName];
+          delete N.camo[oldName];
+        }
+        if (Array.isArray(N.camoOwned)) {
+          N.camoOwned = N.camoOwned.map((key) =>
+            typeof key === 'string' && key.startsWith(oldName + ':')
+              ? newName + key.slice(oldName.length)
+              : key
+          );
+        }
+      }
+
       // Migrate the former Skokiaan display-only research progress into the
       // normal playable vehicle tree before retiring the separate archive track.
       const legacySkokiaanRP = Math.max(0, Number(N.archiveRP && N.archiveRP.skokiaan) || 0);

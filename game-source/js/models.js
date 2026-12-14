@@ -300,7 +300,7 @@ const ZA_CONCEPT_TANK_FINISH = Object.freeze({
   'Cheetah Mk.I': 'scout',
   'Cheetah Mk.II': 'scout',
   'Bismarck': 'heavy',
-  'MTTD': 'demonstrator',
+  'Rooikat MTTD': 'demonstrator',
   'Concept 1': 'armoured-car',
   'Concept 2': 'armoured-car',
   'Concept 3': 'carrier',
@@ -1362,8 +1362,8 @@ function buildReworkedPrototypeHull(c, hull, topY, lowerTop, mm) {
   if (name === 'SARC Mk VI') {
     add(box(W * .62, .28, L * .24), c.body, 0, lowerTop + .18, L * .27);
     add(box(W * .70, .08, .12), DARK, 0, lowerTop + .06, L / 2 + .03);
-  } else if (name === 'Bismarck' || name === 'MTTD') {
-    const ventLength = name === 'MTTD' ? .72 : .58;
+  } else if (name === 'Bismarck' || name === 'Rooikat MTTD') {
+    const ventLength = name === 'Rooikat MTTD' ? .72 : .58;
     add(box(W * .30, .025, ventLength), DARK, 0, topY + .016, -L * .35);
     for (let i = 0; i < 5; i++) {
       add(box(W * .27, .018, .035), STEEL, 0, topY + .034,
@@ -1688,7 +1688,7 @@ function hullDeco(c, hull, st, topY, lowerTop, mm, hullProfile = st) {
         }
         sideLocker(side, -L * .25, .72, .22, lowerTop + .29);
       });
-    } else if (c.name === 'MTTD') {
+    } else if (c.name === 'Rooikat MTTD') {
       // Demonstrator hull: removable-looking service covers and a restrained rear deck grille.
       [-1, 1].forEach(side => {
         sideLocker(side, -L * .18, .72, .24, lowerTop + .30);
@@ -2059,7 +2059,7 @@ function buildReworkedPrototypeTurret(c, tu, w, l, h, mm) {
     });
     hatch(-w * .24, -l * .12, .25);
     add(box(w * .36, h * .20, .34), c.acc, 0, h * .34, -l * .52);
-  } else if (c.name === 'MTTD') {
+  } else if (c.name === 'Rooikat MTTD') {
     hatch(-w * .24, -l * .18, .22);
     add(box(w * .22, .18, .28), DARK, w * .25, h + .12, -l * .15);
     add(box(w * .16, .14, .20), STEEL, w * .25, h + .28, -l * .15);
