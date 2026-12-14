@@ -97,7 +97,7 @@ addEventListener('resize', resize); resize();
 
 const GRAPHICS_KEY = 'tankBattleGraphicsQuality_v1';
 const GRAPHICS = {
-  low:    { pixelRatio: 0.85, shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 512 },
+  low:    { pixelRatio: 0.65, shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 512 },
   medium: { pixelRatio: 1.00, shadows: true,  shadowType: THREE.BasicShadowMap, shadowSize: 1024 },
   high:   { pixelRatio: 1.50, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1536 },
   ultra:  { pixelRatio: 2.00, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 2048 },
@@ -2238,10 +2238,9 @@ function bank(showNotice = true) {
 
 // ───────────── loop ─────────────
 let last = performance.now();
-const LOW_QUALITY_FRAME_MS = 1000 / 30;
+const LOW_QUALITY_FRAME_MS = 1000 / 45;
 function loop(t) {
-  // Low mode caps rendering at about 30 FPS. This reduces GPU/CPU load on
-  // Chromebook-class hardware while keeping vehicle simulation time-based.
+  // Keep Low mode's GPU workload small without making input feel capped at 30 FPS.
   if (graphicsQuality === 'low' && t - last < LOW_QUALITY_FRAME_MS) {
     requestAnimationFrame(loop);
     return;

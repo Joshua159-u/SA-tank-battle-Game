@@ -21,6 +21,7 @@ const isBomberAircraft = (name) => {
     || /^(light|medium|heavy|strategic) bomber$/.test(type) || type === 'bomber';
 };
 const fwdOf = (ay, p) => new THREE.Vector3(Math.sin(ay) * Math.cos(p), Math.sin(p), Math.cos(ay) * Math.cos(p));
+const upOf = (ay, p) => new THREE.Vector3(-Math.sin(ay) * Math.sin(p), Math.cos(p), -Math.cos(ay) * Math.sin(p));
 const geoT = new THREE.CylinderGeometry(.05, .05, 1.6, 5).rotateX(Math.PI / 2);
 const trMat = [new THREE.MeshBasicMaterial({ color: 0xfde047 }), new THREE.MeshBasicMaterial({ color: 0xff6a2a })];
 const ammoBulletMats = {
@@ -933,10 +934,7 @@ export class Battle {
       const scale = this.zoom ? .0009 : .0028;
       // Keep horizontal sight rotation within a clean -180° to +180° range.
       this.ay = wrapA(this.ay - dx * scale);
-      const verticalLimit = Math.PI / 2 - .02;
-      const cameraMin = this.pl && this.pl.air === 'plane' ? -1.4 : -verticalLimit;
-      const cameraMax = this.pl && this.pl.air === 'plane' ? 1.4 : verticalLimit;
-      this.cpn = clamp(this.cpn - dy * scale, cameraMin, cameraMax);
+      this.cpn = wrapA(this.cpn - dy * scale);
     });
     addEventListener('wheel', (e) => {
       if (!this.active) return;
@@ -3158,12 +3156,13 @@ export class Battle {
       // follow the wreck if it is still rolling (or a dead aircraft falling)
       if (K0.look) K0.look.set(p.x, p.y + 1, p.z);
       const cpo = K0.look.clone().add(new THREE.Vector3(Math.sin(K0.yaw) * Math.cos(K0.pit), Math.sin(K0.pit), Math.cos(K0.yaw) * Math.cos(K0.pit)).multiplyScalar(K0.dist));
-      cpo.y = Math.max(cpo.y, hf(cpo.x, cpo.z) + 1); this.cam.position.lerp(cpo, Math.min(1, K0.real < .3 ? K0.real * 4 : dt * 40)); this.cam.lookAt(K0.look);
+      cpo.y = Math.max(cpo.y, hf(cpo.x, cpo.z) + 1); this.cam.position.lerp(cpo, Math.min(1, K0.real < .3 ? K0.real * 4 : dt * 40));
+      this.cam.up.copy(upOf(K0.yaw, K0.pit)); this.cam.lookAt(K0.look);
       this.cam.fov += (55 - this.cam.fov) * .15;
       this.stepKillLines();
     } else if (sniper) {
       const tp = new THREE.Vector3(); p.v.tu.getWorldPosition(tp); tp.y += p.spec.m.tur.h + .25;
-      this.cam.position.copy(tp); this.cam.lookAt(tp.clone().add(cf));
+      this.cam.position.copy(tp); this.cam.up.copy(upOf(this.ay, this.cpn)); this.cam.lookAt(tp.clone().add(cf));
       this.cam.fov += (14 - this.cam.fov) * Math.min(1, dt * 10);
     } else {
       // Keep the mouse-controlled camera direction (cf). The spectator target only
@@ -3173,6 +3172,7 @@ export class Battle {
       const cp = focus.clone().addScaledVector(cf, -dist); cp.y += spectator.air === 'plane' ? 3.5 : 1.4;
       cp.y = Math.max(cp.y, hf(cp.x, cp.z) + 1.2);
       this.cam.position.lerp(cp, spectator.air === 'plane' ? Math.min(1, dt * 12) : 1);
+      this.cam.up.copy(upOf(this.ay, this.cpn));
       this.cam.lookAt(this.cam.position.clone().add(cf));
       this.cam.fov += (62 - this.cam.fov) * Math.min(1, dt * 10);
     }

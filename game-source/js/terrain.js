@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const TERRAIN_SEGMENT_SCALE = { low: .34, medium: .58, high: 1, ultra: 1.15 };
+const TERRAIN_SEGMENT_SCALE = { low: .28, medium: .58, high: 1, ultra: 1.15 };
 const TERRAIN_CHUNK_COUNT = { low: 1, medium: 2, high: 3, ultra: 4 };
 let terrainSegmentScale = TERRAIN_SEGMENT_SCALE.high;
 let terrainChunkCount = TERRAIN_CHUNK_COUNT.high;
@@ -734,7 +734,7 @@ function makeVariantMap(spec) {
     if (!spec.airOnly) h = flatten(h, x, z, depot0.x, depot0.z, 10, 24, 0);
     return h;
   };
-  const hfMap = (x, z) => {
+  const hfMapBase = (x, z) => {
     let h = rawHeight(x, z);
     const far = sm(150, 260, Math.max(Math.abs(x), Math.abs(z)));
     h = spec.airOnly ? h * (1 - far) + (12 + 24 * Math.sin(x * .006 + seed) * Math.cos(z * .006)) * far
@@ -742,6 +742,17 @@ function makeVariantMap(spec) {
     if (['mediterranean', 'harbor', 'north_sea'].includes(spec.biome)) {
       const sea = sm(82, 120, -z + 7 * Math.sin(x * .025 + seed));
       h = h * (1 - sea) - 2.8 * sea;
+    }
+    return h;
+  };
+  const bridgeDeckY = spec.id === 'frozen_river' ? hfMapBase(0, 0) + 1 : null;
+  const hfMap = (x, z) => {
+    let h = hfMapBase(x, z);
+    if (bridgeDeckY !== null) {
+      const alongBridge = 1 - sm(17, 47, Math.abs(x));
+      const acrossBridge = 1 - sm(4.5, 9, Math.abs(z));
+      const blend = alongBridge * acrossBridge;
+      h += (bridgeDeckY - h) * blend;
     }
     return h;
   };
@@ -1019,10 +1030,12 @@ function makeVariantMap(spec) {
       roof.castShadow = true; group.add(roof);
       obs.push({ x, z, r: Math.max(w, d) * .58, hp: 1, k: 'bld', h: h + 1, ms: [body, roof] });
     });
-    // Distinctive central bridge or causeway on river profiles.
+    // Frozen River's terrain height field makes the bridge deck traversable.
+    // Other river maps retain their original blocking bridge behavior.
     if (spec.shape === 'river') {
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(34, .8, 9), lam(0x777b7b)); bridge.position.set(0, hf(0, 0) + .6, 0); bridge.castShadow = bridge.receiveShadow = true; scene.add(bridge);
-      obs.push({ x: 0, z: 0, r: 8, hp: 1, k: 'wall', h: 1.1, ms: [bridge] });
+      const bridgeBaseY = spec.id === 'frozen_river' ? hfMapBase(0, 0) : hf(0, 0);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(34, .8, 9), lam(0x777b7b)); bridge.position.set(0, bridgeBaseY + (spec.id === 'frozen_river' ? .61 : .6), 0); bridge.castShadow = bridge.receiveShadow = true; scene.add(bridge);
+      if (spec.id !== 'frozen_river') obs.push({ x: 0, z: 0, r: 8, hp: 1, k: 'wall', h: 1.1, ms: [bridge] });
       const water = new THREE.Mesh(new THREE.PlaneGeometry(18, 300), new THREE.MeshStandardMaterial({ color: 0x31586b, roughness: .35, metalness: .08, transparent: true, opacity: .72 }));
       water.rotation.x = -Math.PI / 2; water.position.set(24, -2.7, 0); scene.add(water);
     }

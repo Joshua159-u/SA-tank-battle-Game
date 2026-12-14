@@ -495,10 +495,10 @@ export class Unit {
     const grade = (hF - hB) / (2 * k);
     let a = -GRAV * grade / Math.sqrt(1 + grade * grade);
     const v0 = this.spd;
-    const trac = tracked ? 3.2 : 2.6;
+    const trac = (tracked ? 3.2 : 2.6) * 1.15;
     if (thr > 0) a += this.spd < vF ? Math.min(trac, P / (mass * Math.max(1.5, Math.abs(this.spd)))) * thr * (this.spd < -.3 ? 2 : 1) : -1.5;
-    else if (thr < 0) a += this.spd > .3 ? -6.5 * -thr : this.spd > -vR ? -Math.min(trac * .7, P / (mass * Math.max(1.5, Math.abs(this.spd)))) * -thr : 1.5;
-    if (inp.brake || (!canDrive && thr === 0 && inp.thr < 0)) a -= Math.sign(this.spd) * 7;
+    else if (thr < 0) a += this.spd > .3 ? -7.8 * -thr : this.spd > -vR ? -Math.min(trac * .7, P / (mass * Math.max(1.5, Math.abs(this.spd)))) * -thr : 1.5;
+    if (inp.brake || (!canDrive && thr === 0 && inp.thr < 0)) a -= Math.sign(this.spd) * 8.4;
     this.spd += a * dt;
     // Rolling resistance (plus engine drag when coasting dead).
     const res = (tracked ? .55 : .3) + (!canDrive ? .45 : 0) + .0008 * this.spd * this.spd;
@@ -517,16 +517,16 @@ export class Unit {
     // Steering
     let yt;
     if (tracked) {
-      const turnMax = clamp(.35 + S.engine.hp / S.mass * .012, .45, .9);
+      const turnMax = clamp((.35 + S.engine.hp / S.mass * .012) * 1.15, .45, 1.04);
       yt = steer * turnMax * (1 - .45 * Math.min(1, Math.abs(this.spd) / Math.max(1, vF))) * (canDrive || (bL !== bR) ? 1 : 0);
       if (!canDrive) yt *= 0;
     } else {
       const wb = Math.max(1.5, M.axles[M.axles.length - 1] - M.axles[0]);
-      this.steerA = steer * .55 * (1 - .55 * Math.min(1, Math.abs(this.spd) / 25));
+      this.steerA = steer * .63 * (1 - .55 * Math.min(1, Math.abs(this.spd) / 25));
       yt = this.spd / wb * Math.tan(this.steerA);
       yt += (this.lost[1] - this.lost[-1]) * .02 * this.spd; // dragging a missing wheel pulls the car
     }
-    this.yr += (yt - this.yr) * Math.min(1, dt * 4);
+    this.yr += (yt - this.yr) * Math.min(1, dt * 5);
     this.hd += this.yr * dt;
     this.move(dt, world, L, W);
 
