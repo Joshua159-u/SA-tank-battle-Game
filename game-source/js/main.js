@@ -2317,9 +2317,9 @@ let perfUiLast = 0;
 function loop(t) {
   const frameWorkStartedAt = performance.now();
   RN.info.reset();
-  // Low already reduces render resolution and disables shadows. Do not skip
-  // requestAnimationFrame callbacks: a 45 ms-style threshold on 60 Hz displays
-  // creates uneven frame pacing and can make Low feel less smooth than Medium.
+  // Keep native display resolution and never cap the frame rate. Low improves
+  // performance through geometry batching, simpler distant terrain and no shadows.
+  // Skipping requestAnimationFrame callbacks would create uneven frame pacing.
   const dt = Math.min(.05, (t - last) / 1000); last = t;
   try {
     if (mode === 'battle') {
