@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { VEH, SHELL, MOD } from './data.js';
-import { buildVehicle } from './models.js';
+import { buildVehicle, batchVehicleArmorRenderMeshes } from './models.js';
 import { hf, ARENA, AIR, onRunway } from './terrain.js';
 
 // Aircraft fly at a compressed scale so they fit the battlefield; the HUD converts back to real km/h.
@@ -23,7 +23,16 @@ export class Unit {
   constructor(name, scene, o = {}) {
     this.name = name; this.isPlayer = o.player === true; this.spec = VEH[name]; this.scene = scene;
     this.camo = Number.isFinite(Number(o.camo)) ? Math.max(0, Math.floor(Number(o.camo))) : 0;
-    this.v = buildVehicle(name, this.camo); this.g = this.v.root; scene.add(this.g);
+    this.v = buildVehicle(name, this.camo);
+    if (!this.isPlayer) {
+      batchVehicleArmorRenderMeshes(this.v);
+      // Non-player vehicles keep receiving scene shadows, but do not add a second
+      // full set of vehicle meshes to the directional light's shadow render pass.
+      this.v.root.traverse((object) => {
+        if (object.isMesh) object.castShadow = false;
+      });
+    }
+    this.g = this.v.root; scene.add(this.g);
     this.team = o.team || 0; this.x = o.x || 0; this.z = o.z || 0; this.hd = o.hd || 0;
     this.sAlive = true; // Lets the battle loop catch deaths even on the first frame after spawning.
     this.y = hf(this.x, this.z); this.spd = 0; this.yr = 0; this.pv = 0; this.rv = 0; this.acc = 0;
