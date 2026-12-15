@@ -3636,10 +3636,12 @@ export class Battle {
     }
     this.RN.render(this.scene, renderCamera);
     p.g.visible = !p.exploded && (p.alive || !!this.kc) && !this.awaitingSpawn;
-    if (!this.kc && $('hitcam').style.display !== 'none' && this.hc.rep) {
-      // Render the inset after the main scene on every frame so the following
-      // main-scene clear never erases it and causes visible flicker. The damage
-      // overlay refresh remains time-sliced separately in stepHitcam().
+    const hitcamRenderNow = performance.now();
+    if (!this.kc && $('hitcam').style.display !== 'none' && this.hc.rep &&
+        hitcamRenderNow - (this.hitcamLastRenderAt || 0) >= 100) {
+      // The X-ray inset is presentation-only. Refresh it at 10 Hz instead of
+      // rendering a second complete 3D scene on every main-scene frame.
+      this.hitcamLastRenderAt = hitcamRenderNow;
       const r = $('hcview').getBoundingClientRect(), cr = this.RN.domElement.getBoundingClientRect();
       const x = r.left - cr.left, y = cr.bottom - r.bottom;
       this.RN.setScissorTest(true); this.RN.setScissor(x, y, r.width, r.height); this.RN.setViewport(x, y, r.width, r.height);
