@@ -1,6 +1,6 @@
 // Deployment rebuild marker: 2026-12-12 public republish.
 import * as THREE from 'three';
-import { SPAWNS, ENEMY_SPAWNS, MAP_NAME, MAP_LIST, MAP_SPAN, AIR, runway, enemyRunway, mapPreview, mapPreviewAsync, setTerrainQuality } from './terrain.js';
+import { SPAWNS, ENEMY_SPAWNS, MAP_NAME, MAP_LIST, MAP_SPAN, AIR, runway, enemyRunway, mapPreview, mapPreviewAsync, setTerrainQuality, setEnvironmentBubbleEnabled } from './terrain.js';
 import { Sound, engineOff, music } from './sound.js';
 import { VEH, NATIONS, CATS, PRESET_CATS, TREE, RANKS, CAMO, SHELL, MAX_SLOTS, isAir } from './data.js';
 import { S, brStr, modeName, setProfileStorageKey } from './state.js';
@@ -96,6 +96,13 @@ const resize = () => { VW = innerWidth; VH = innerHeight; RN.setSize(VW, VH, fal
 addEventListener('resize', resize); resize();
 
 const GRAPHICS_KEY = 'tankBattleGraphicsQuality_v1';
+const ENVIRONMENT_RENDER_MODE_KEY = 'tankBattleEnvironmentRenderMode_v1';
+let environmentRenderMode = 'chunks';
+try {
+  if (localStorage.getItem(ENVIRONMENT_RENDER_MODE_KEY) === 'bubble') environmentRenderMode = 'bubble';
+} catch (_) {}
+setEnvironmentBubbleEnabled(environmentRenderMode === 'bubble');
+
 const GRAPHICS = {
   low:    { pixelRatio: 0.85, shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 512 },
   medium: { pixelRatio: 1.00, shadows: true,  shadowType: THREE.BasicShadowMap, shadowSize: 1024 },
@@ -316,7 +323,19 @@ function applyGraphicsQuality(level, persist = true) {
   const pauseSelect = $('pQualitySelect');
   if (pauseSelect) pauseSelect.value = graphicsQuality;
 }
+function applyEnvironmentRenderMode(mode, persist = true) {
+  environmentRenderMode = mode === 'bubble' ? 'bubble' : 'chunks';
+  setEnvironmentBubbleEnabled(environmentRenderMode === 'bubble');
+  if (persist) {
+    try { localStorage.setItem(ENVIRONMENT_RENDER_MODE_KEY, environmentRenderMode); } catch (_) {}
+  }
+  const select = $('renderModeSelect');
+  if (select) select.value = environmentRenderMode;
+  const pauseSelect = $('pRenderModeSelect');
+  if (pauseSelect) pauseSelect.value = environmentRenderMode;
+}
 applyGraphicsQuality(graphicsQuality, false);
+applyEnvironmentRenderMode(environmentRenderMode, false);
  if (location.hash === '#debug') { window.__battle = battle; window.__start = (n) => startBattle(n, { test: true }); window.__match = (n) => { match = { preset: S.N.cur, started: true }; dead.clear(); startBattle(n, {}); }; }
 let mode = 'hangar', sel = null, assign = false, catView = null, treeCat = 'army', treeOpen = false;
 let dead = new Set(); let match = null;
@@ -2330,5 +2349,11 @@ $('qualitySelect').onclick = (e) => e.stopPropagation();
 $('pQualitySelect').value = graphicsQuality;
 $('pQualitySelect').onchange = (e) => applyGraphicsQuality(e.target.value);
 $('pQualitySelect').onclick = (e) => e.stopPropagation();
+$('renderModeSelect').value = environmentRenderMode;
+$('renderModeSelect').onchange = (e) => applyEnvironmentRenderMode(e.target.value);
+$('renderModeSelect').onclick = (e) => e.stopPropagation();
+$('pRenderModeSelect').value = environmentRenderMode;
+$('pRenderModeSelect').onchange = (e) => applyEnvironmentRenderMode(e.target.value);
+$('pRenderModeSelect').onclick = (e) => e.stopPropagation();
 $('pSound').onclick = () => { Sound.toggleMute(); sndUi(); };
 sndUi();
