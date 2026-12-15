@@ -3271,7 +3271,7 @@ export class Battle {
     // on the exact same screen-centre direction.
     const sightDirection = this.cam.getWorldDirection(new THREE.Vector3()).normalize();
     // Stream only scenery visuals around the camera-follow target; units, AI and capture points remain resident.
-    updateEnvironmentBubble(this.obs, spectator, sightDirection, sniper);
+    updateEnvironmentBubble(this.obs, spectator, sightDirection, this.zoom && !this.kc && !this.localPlayerOut);
     const ah = this.rayWorld(this.cam.position.clone(), sightDirection, 800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
