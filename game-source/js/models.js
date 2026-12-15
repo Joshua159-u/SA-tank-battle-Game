@@ -93,6 +93,35 @@ const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness:
 const DARK = std(0x22262b, { roughness: .9 }), RUBBER = std(0x16181b, { roughness: .95 }), STEEL = std(0x5c636b, { metalness: .5, roughness: .5 }),
   GLASS = std(0x22384a, { roughness: .1, metalness: .3, transparent: true, opacity: .8 });
 
+// Materials created independently with identical render properties can share a
+// geometry batch. Texture identity and shader-affecting flags remain part of the key.
+function vehicleMaterialBatchKey(material) {
+  const colorKey = (value) => value && typeof value.getHex === 'function' ? value.getHex() : '';
+  const textureKey = (name) => material[name]?.uuid || '';
+  const vectorKey = (name) => {
+    const value = material[name];
+    return value && Number.isFinite(value.x) && Number.isFinite(value.y)
+      ? value.x + ',' + value.y : '';
+  };
+  return [
+    material.type,
+    colorKey(material.color), colorKey(material.emissive), colorKey(material.specular),
+    material.roughness, material.metalness, material.emissiveIntensity,
+    material.envMapIntensity, material.opacity, material.transparent,
+    material.alphaTest, material.side, material.blending,
+    material.blendSrc, material.blendDst, material.blendEquation,
+    material.depthTest, material.depthWrite, material.colorWrite,
+    material.vertexColors, material.flatShading, material.wireframe,
+    material.wireframeLinewidth, material.toneMapped, material.dithering,
+    material.polygonOffset, material.polygonOffsetFactor, material.polygonOffsetUnits,
+    material.premultipliedAlpha, material.alphaToCoverage,
+    vectorKey('normalScale'), vectorKey('clearcoatNormalScale'),
+    ...['map', 'alphaMap', 'aoMap', 'lightMap', 'emissiveMap', 'bumpMap',
+      'normalMap', 'displacementMap', 'roughnessMap', 'metalnessMap',
+      'envMap', 'specularMap'].map(textureKey)
+  ].map((value) => value === undefined || value === null ? '' : String(value)).join('|');
+}
+
 let trackTex;
 function getTrackTex() {
   if (trackTex) return trackTex;
@@ -133,6 +162,56 @@ class Ctx {
     buildModuleVis(vis, kind, size, mat, this.name);
     const mod = { id: this.modules.length, kind, nm, hp: def.hp * (extra.hpMul || 1), max: def.hp * (extra.hpMul || 1), hb, vis, mat, specs, size, pos, parent, ...extra };
     hb.userData.mod = mod; this.modules.push(mod); return mod;
+  }
+}
+
+
+function mergeModuleVisualMeshes(group, material) {
+  const meshes = group.children.filter((object) =>
+    object && object.isMesh && object.geometry && object.material === material &&
+    !object.isSkinnedMesh && !object.isInstancedMesh
+  );
+  if (meshes.length < 2) return;
+
+  const geometries = [];
+  let merged = null;
+  try {
+    for (const source of meshes) {
+      source.updateMatrix();
+      const geometry = source.geometry.clone();
+      geometry.applyMatrix4(source.matrix);
+      geometries.push(geometry);
+    }
+    merged = mergeGeometries(geometries, false);
+  } catch (error) {
+    console.warn('Could not merge internal module visuals:', error);
+  }
+  if (!merged) {
+    for (const geometry of geometries) geometry.dispose();
+    return;
+  }
+
+  for (const geometry of geometries) geometry.dispose();
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  const visual = new THREE.Mesh(merged, material);
+  visual.name = 'Merged internal module visual';
+  visual.castShadow = false;
+  visual.receiveShadow = false;
+  visual.raycast = () => {};
+  for (const source of meshes) group.remove(source);
+  group.add(visual);
+
+  const stillUsed = new Set();
+  group.traverse((object) => {
+    if (object.isMesh && object.geometry) stillUsed.add(object.geometry);
+  });
+  const disposed = new Set();
+  for (const source of meshes) {
+    if (!stillUsed.has(source.geometry) && !disposed.has(source.geometry)) {
+      source.geometry.dispose();
+      disposed.add(source.geometry);
+    }
   }
 }
 
@@ -188,6 +267,9 @@ function buildModuleVis(g, kind, [w, h, d], mat, vehicleName) {
   } else if (kind === 'rotor') {
     add(new THREE.CylinderGeometry(w * .3, w * .4, h, 12));
   } else add(new THREE.BoxGeometry(w, h, d));
+  // A single module keeps its individual damage colour while drawing all of its
+  // decorative sub-parts in one mesh (especially useful for large ammo racks).
+  mergeModuleVisualMeshes(g, mat);
 }
 
 // ─────────────── ground vehicles ───────────────
@@ -3106,7 +3188,7 @@ function batchVehicleCosmeticMeshes(c) {
     }
 
     const key = [
-      mesh.parent.uuid, material.uuid, attributeKey(geometry),
+      mesh.parent.uuid, vehicleMaterialBatchKey(material), attributeKey(geometry),
       mesh.castShadow ? 1 : 0, mesh.receiveShadow ? 1 : 0,
       mesh.renderOrder || 0, mesh.layers.mask, mesh.frustumCulled ? 1 : 0
     ].join('::');
@@ -3222,7 +3304,7 @@ export function batchVehicleArmorRenderMeshes(v) {
     }
 
     const key = [
-      mesh.parent.uuid, material.uuid, attributeKey(geometry),
+      mesh.parent.uuid, vehicleMaterialBatchKey(material), attributeKey(geometry),
       mesh.castShadow ? 1 : 0, mesh.receiveShadow ? 1 : 0,
       mesh.renderOrder || 0, mesh.layers.mask, mesh.frustumCulled ? 1 : 0
     ].join('::');
@@ -3363,15 +3445,28 @@ export function buildVehicle(name, camo = 0) {
 
 // Armor thickness at a hit, using the face normal expressed in the plate's frame.
 export function armorAt(mesh, nFrame) {
-  const a = mesh.userData.armor; if (typeof a.mm === 'number') return { mm: a.mm, nm: a.nm };
-  const m = a.mm, ax = Math.abs(nFrame.x);
-  const pre = a.frame === 'turret' ? 'Turret' : a.nm.includes('Lower') ? 'Lower hull' : a.nm.includes('cab') ? 'Driver cab' : 'Upper hull';
-  if (nFrame.y > .95) return { mm: m.t, nm: pre + ' roof' };
-  if (nFrame.y < -.8) return { mm: m.b, nm: pre + ' belly' };
-  if (ax > .6) return { mm: m.s, nm: pre + ' side' };
-  if (nFrame.z > .12) return { mm: m.f, nm: (a.frame === 'turret' ? 'Turret front' : nFrame.y > .35 ? pre.replace(' hull', '') + ' front plate (glacis)' : pre + ' front plate') };
-  if (nFrame.z < -.12) return { mm: m.r, nm: pre + ' rear' };
-  return { mm: nFrame.y > 0 ? m.t : m.b, nm: pre + (nFrame.y > 0 ? ' roof' : ' belly') };
+  const a = mesh?.userData?.armor;
+  if (!a) return { mm: 15, nm: 'Armour plate' };
+  const name = String(a.nm || 'Armour plate');
+  if (Number.isFinite(a.mm)) return { mm: a.mm, nm: name };
+
+  // Older / incomplete vehicle records may not contain an armour object.
+  // Use a harmless fallback instead of throwing on m.t or m.s.
+  const m = a.mm && typeof a.mm === 'object' ? a.mm : null;
+  if (!m) return { mm: 15, nm: name };
+  const normal = nFrame && Number.isFinite(nFrame.x) && Number.isFinite(nFrame.y) && Number.isFinite(nFrame.z)
+    ? nFrame : { x: 0, y: 0, z: 1 };
+  const ax = Math.abs(normal.x);
+  const pre = a.frame === 'turret' ? 'Turret'
+    : /lower/i.test(name) ? 'Lower hull'
+      : /cab/i.test(name) ? 'Driver cab' : 'Upper hull';
+  const thickness = (value) => Number.isFinite(value) ? value : 15;
+  if (normal.y > .95) return { mm: thickness(m.t), nm: pre + ' roof' };
+  if (normal.y < -.8) return { mm: thickness(m.b), nm: pre + ' belly' };
+  if (ax > .6) return { mm: thickness(m.s), nm: pre + ' side' };
+  if (normal.z > .12) return { mm: thickness(m.f), nm: a.frame === 'turret' ? 'Turret front' : normal.y > .35 ? pre.replace(' hull', '') + ' front plate (glacis)' : pre + ' front plate' };
+  if (normal.z < -.12) return { mm: thickness(m.r), nm: pre + ' rear' };
+  return { mm: thickness(normal.y > 0 ? m.t : m.b), nm: pre + (normal.y > 0 ? ' roof' : ' belly') };
 }
 export function frameOf(v, mesh) { return mesh.userData.armor.frame === 'turret' ? v.tu : v.hull; }
 
