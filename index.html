@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tank Battle – South African Forces</title>
-  <script type="module" crossorigin src="/SA-tank-battle-Game/assets/main-CwFouw4K.js"></script>
+  <script type="module" crossorigin src="/SA-tank-battle-Game/assets/main-CVO2Z8Ax.js"></script>
   <link rel="modulepreload" crossorigin href="/SA-tank-battle-Game/assets/supabaseClient-C4gRWU_b.js">
   <link rel="stylesheet" crossorigin href="/SA-tank-battle-Game/assets/main-BFw82Z-z.css">
 </head>
@@ -121,6 +121,7 @@
   <button data-m="sound" id="sndBtn">🔊 Sound: on</button>
   <label class="vol">Volume <input type="range" id="sndVol" min="0" max="100"></label>
   <label class="quality">Graphics quality <select id="qualitySelect"><option value="low">Low · performance</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra · demanding</option></select></label>
+  <label class="quality">World rendering <select id="renderModeSelect"><option value="chunks">Chunk Mode · previous</option><option value="bubble">Bubble Mode · moving bubble</option></select></label>
 </div>
 
 <!-- inspection (double-click the vehicle) -->
@@ -186,7 +187,7 @@
   <div id="hitcam"><div class="hch"><b>HIT CAMERA · X-RAY</b><span id="hcname"></span></div><div id="hcview"></div><div id="hctxt"></div></div>
   <div id="fullmap"><canvas id="fullc" width="900" height="900"></canvas></div>
   <div id="over"><b id="oreason"></b><span id="osum"></span><div class="row"><button id="oNext" class="pb">Choose another vehicle</button><button id="oHangar" class="pb">Return to hangar</button></div></div>
-  <div id="pause" class="panel"><b>Paused</b><button id="pResume" class="pb">Resume (click)</button><button id="pSound" class="pb">🔊 Sound: on</button><label class="vol">Volume <input type="range" id="pVol" min="0" max="100"></label><label class="quality">Graphics quality <select id="pQualitySelect"><option value="low">Low · performance</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra · demanding</option></select></label><button id="pHangar" class="pb">Leave battle → hangar</button></div>
+  <div id="pause" class="panel"><b>Paused</b><button id="pResume" class="pb">Resume (click)</button><button id="pSound" class="pb">🔊 Sound: on</button><label class="vol">Volume <input type="range" id="pVol" min="0" max="100"></label><label class="quality">Graphics quality <select id="pQualitySelect"><option value="low">Low · performance</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra · demanding</option></select></label><label class="quality">World rendering <select id="pRenderModeSelect"><option value="chunks">Chunk Mode · previous</option><option value="bubble">Bubble Mode · moving bubble</option></select></label><button id="pHangar" class="pb">Leave battle → hangar</button></div>
   <div id="bkeys">LMB main weapon · Space secondary machine gun (if fitted) · RMB/Shift sight · 1-4 shells · Ctrl missiles · F repair (hold to stop) · 6 extinguish · M map · G gear · N sound · Esc pause</div>
 </div>
 
