@@ -299,6 +299,9 @@ function groundMesh(size, segs, drop, inner) {
 export function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
+// One shared plane and material render every runway dash as GPU instances.
+const RUNWAY_MARKING_GEOMETRY = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const RUNWAY_MARKING_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xe8e8e8 });
 
 // Build large distant forests as spatial cells. Per-tree references keep the
 // existing falling-tree animation working while whole scenery cells stream in/out.
@@ -1792,9 +1795,33 @@ function airfield(scene, r, enemy = false) {
   for (let i = 0; i < p.count; i++) { const [x, z] = at(p.getX(i), p.getZ(i)); p.setX(i, x); p.setZ(i, z); p.setY(i, hf(x, z) + .1); }
   g.computeVertexNormals();
   const strip = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: enemy ? 0x454348 : 0x3a3b3c, side: THREE.DoubleSide })); strip.receiveShadow = true; scene.add(strip);
-  const white = new THREE.MeshBasicMaterial({ color: 0xe8e8e8 });
-  for (let lz = -r.len / 2 + 15; lz < r.len / 2 - 10; lz += 18) { const [x, z] = at(0, lz); const d = new THREE.Mesh(new THREE.PlaneGeometry(.9, 8).rotateX(-Math.PI / 2), white); d.position.set(x, hf(x, z) + .16, z); d.rotation.y = r.hd; scene.add(d); }
-  for (const e of [-1, 1]) for (let i = -3; i <= 3; i++) { const [x, z] = at(i * 3, e * (r.len / 2 - 6)); const d = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 9).rotateX(-Math.PI / 2), white); d.position.set(x, hf(x, z) + .16, z); d.rotation.y = r.hd; scene.add(d); }
+  const markerTransforms = [];
+  const markerPosition = new THREE.Vector3();
+  const markerScale = new THREE.Vector3();
+  const markerQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r.hd, 0));
+  const markerMatrix = new THREE.Matrix4();
+  const addRunwayMarker = (lx, lz, width, length) => {
+    const [x, z] = at(lx, lz);
+    markerPosition.set(x, hf(x, z) + .16, z);
+    markerScale.set(width, length, 1);
+    markerMatrix.compose(markerPosition, markerQuaternion, markerScale);
+    markerTransforms.push(markerMatrix.clone());
+  };
+  for (let lz = -r.len / 2 + 15; lz < r.len / 2 - 10; lz += 18) {
+    addRunwayMarker(0, lz, .9, 8);
+  }
+  for (const e of [-1, 1]) for (let i = -3; i <= 3; i++) {
+    addRunwayMarker(i * 3, e * (r.len / 2 - 6), 1.4, 9);
+  }
+  if (markerTransforms.length) {
+    const markings = new THREE.InstancedMesh(
+      RUNWAY_MARKING_GEOMETRY, RUNWAY_MARKING_MATERIAL, markerTransforms.length
+    );
+    markerTransforms.forEach((matrix, index) => markings.setMatrixAt(index, matrix));
+    markings.instanceMatrix.needsUpdate = true;
+    markings.computeBoundingSphere();
+    scene.add(markings);
+  }
   const box = (lx, lz, w, h, d, col) => { const [x, z] = at(lx, lz), y = hf(x, z); const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: col })); m.position.set(x, y + h / 2 - .2, z); m.rotation.y = r.hd; m.castShadow = true; scene.add(m); return m; };
   box(r.w / 2 + 28, 20, 26, 9, 22, 0x8a9098); box(r.w / 2 + 28, 20, 27, .6, 23, 0x5d6470);
   box(r.w / 2 + 16, -40, 4, 12, 4, 0xd8d2c0); box(r.w / 2 + 16, -40, 5.5, 2.4, 5.5, 0x4a6b8a).position.y += 6;
