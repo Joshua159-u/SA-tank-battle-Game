@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VEH, MOD, CAMO } from './data.js';
 
 // ─────────────── geometry helpers ───────────────
@@ -3074,6 +3075,117 @@ function snapSmallCosmeticMeshes(c) {
   }
 }
 
+// Merge opaque, non-armour exterior details that share the same parent and material.
+// Armor plates, moving/hidden pieces, transparent surfaces and tagged meshes stay separate.
+// This reduces renderer draw calls without changing hitboxes, armour raycasts or vehicle physics.
+function batchVehicleCosmeticMeshes(c) {
+  const groups = new Map();
+  const retained = [];
+  const attributeKey = (geometry) => Object.keys(geometry.attributes).sort().map((name) => {
+    const attribute = geometry.attributes[name];
+    return name + ':' + attribute.itemSize + ':' + !!attribute.normalized + ':' + attribute.array.constructor.name;
+  }).join('|') + '|indexed:' + !!geometry.index;
+
+  for (const mesh of c.ext) {
+    const material = mesh && mesh.material;
+    const geometry = mesh && mesh.geometry;
+    const userDataKeys = mesh && mesh.userData ? Object.keys(mesh.userData) : [];
+    const batchable = mesh && mesh.isMesh && geometry && geometry.attributes?.position &&
+      material && !Array.isArray(material) && material.isMaterial &&
+      !material.transparent && !(material.alphaTest > 0) && material.depthWrite !== false &&
+      mesh.visible && mesh.parent && !mesh.isSkinnedMesh && !mesh.isInstancedMesh &&
+      !userDataKeys.length && !mesh.name && !geometry.groups?.length &&
+      !Object.keys(geometry.morphAttributes || {}).length &&
+      (!geometry.drawRange || (geometry.drawRange.start === 0 &&
+        (geometry.drawRange.count === Infinity || geometry.drawRange.count === geometry.attributes.position.count))) &&
+      mesh.onBeforeRender === THREE.Object3D.prototype.onBeforeRender;
+
+    if (!batchable) {
+      retained.push(mesh);
+      continue;
+    }
+
+    const key = [
+      mesh.parent.uuid, material.uuid, attributeKey(geometry),
+      mesh.castShadow ? 1 : 0, mesh.receiveShadow ? 1 : 0,
+      mesh.renderOrder || 0, mesh.layers.mask, mesh.frustumCulled ? 1 : 0
+    ].join('::');
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        parent: mesh.parent, material, castShadow: mesh.castShadow,
+        receiveShadow: mesh.receiveShadow, renderOrder: mesh.renderOrder,
+        layers: mesh.layers.mask, frustumCulled: mesh.frustumCulled, meshes: []
+      };
+      groups.set(key, group);
+    }
+    group.meshes.push(mesh);
+  }
+
+  const replaced = [];
+  for (const group of groups.values()) {
+    if (group.meshes.length < 2) {
+      retained.push(...group.meshes);
+      continue;
+    }
+
+    const geometries = [];
+    let merged = null;
+    try {
+      for (const source of group.meshes) {
+        source.updateMatrix();
+        const geometry = source.geometry.clone();
+        geometry.applyMatrix4(source.matrix);
+        geometries.push(geometry);
+      }
+      merged = mergeGeometries(geometries, false);
+    } catch (error) {
+      console.warn('Could not batch cosmetic vehicle meshes:', error);
+    }
+
+    if (!merged) {
+      for (const geometry of geometries) geometry.dispose();
+      retained.push(...group.meshes);
+      continue;
+    }
+
+    merged.computeBoundingBox();
+    merged.computeBoundingSphere();
+    const batch = new THREE.Mesh(merged, group.material);
+    batch.name = 'Batched cosmetic vehicle details';
+    batch.castShadow = group.castShadow;
+    batch.receiveShadow = group.receiveShadow;
+    batch.renderOrder = group.renderOrder;
+    batch.layers.mask = group.layers;
+    batch.frustumCulled = group.frustumCulled;
+    group.parent.add(batch);
+
+    for (const source of group.meshes) {
+      source.removeFromParent();
+      replaced.push(source);
+    }
+    retained.push(batch);
+  }
+
+  c.ext = retained;
+
+  // Dispose source buffers only when no remaining part of this vehicle references them.
+  if (replaced.length) {
+    const stillUsed = new Set();
+    c.root.traverse((object) => {
+      if (object.isMesh && object.geometry) stillUsed.add(object.geometry);
+    });
+    const disposed = new Set();
+    for (const source of replaced) {
+      const geometry = source.geometry;
+      if (geometry && !stillUsed.has(geometry) && !disposed.has(geometry)) {
+        geometry.dispose();
+        disposed.add(geometry);
+      }
+    }
+  }
+}
+
 // ─────────────── public API ───────────────
 export function buildVehicle(name, camo = 0) {
   const c = new Ctx(name, camo), k = c.spec.m.kind;
@@ -3122,6 +3234,9 @@ export function buildVehicle(name, camo = 0) {
       mgMuzzle = new THREE.Object3D(); mgMuzzle.position.set(0, 0, length); mount.add(mgMuzzle);
     }
   }
+  // The armor meshes remain individual for raycasts and damage; only opaque cosmetic
+  // exterior meshes are merged into same-parent, same-material draw batches.
+  batchVehicleCosmeticMeshes(c);
   const v = {
     name, spec: c.spec, kind: k, root: c.root, hull: c.hull, tu: c.tu, gp: c.gp, muzzle: c.muzzle, mgMuzzle,
     armor: c.armor, modules: c.modules, ext: c.ext, wheels: c.wheels, tracks: c.tracks, rotor: c.rotor, tailRotor: c.tailRotor, prop: c.prop, outline: c.outline, rotorR: c.rotorR, rotorZ: c.rotorZ, gear: c.gear,
