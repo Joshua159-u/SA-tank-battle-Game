@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const TERRAIN_SEGMENT_SCALE = { low: .28, medium: .58, high: 1, ultra: 1.15 };
-const TERRAIN_CHUNK_COUNT = { low: 1, medium: 2, high: 3, ultra: 4 };
+const TERRAIN_CHUNK_COUNT = { low: 2, medium: 2, high: 3, ultra: 4 };
 let terrainSegmentScale = TERRAIN_SEGMENT_SCALE.high;
 let terrainChunkCount = TERRAIN_CHUNK_COUNT.high;
 export function setTerrainQuality(level) {
