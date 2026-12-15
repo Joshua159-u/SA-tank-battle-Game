@@ -90,6 +90,7 @@ const RN = new THREE.WebGLRenderer({
 });
 RN.setPixelRatio(Math.min(devicePixelRatio || 1, LOW_POWER_DEVICE ? 0.85 : 2));
 RN.shadowMap.enabled = true; RN.shadowMap.type = THREE.PCFSoftShadowMap;
+RN.info.autoReset = false;
 RN.toneMapping = THREE.ACESFilmicToneMapping; RN.toneMappingExposure = 1.05;
 let VW = innerWidth, VH = innerHeight;
 const resize = () => { VW = innerWidth; VH = innerHeight; RN.setSize(VW, VH, false); };
@@ -2276,7 +2277,15 @@ function bank(showNotice = true) {
 
 // ───────────── loop ─────────────
 let last = performance.now();
+let perfWindowStart = 0;
+let perfFrameCount = 0;
+let perfFrameWorkTotal = 0;
+let perfFPS = 0;
+let perfAverageFrameWork = 0;
+let perfUiLast = 0;
 function loop(t) {
+  const frameWorkStartedAt = performance.now();
+  RN.info.reset();
   // Low already reduces render resolution and disables shadows. Do not skip
   // requestAnimationFrame callbacks: a 45 ms-style threshold on 60 Hz displays
   // creates uneven frame pacing and can make Low feel less smooth than Medium.
@@ -2321,6 +2330,33 @@ function loop(t) {
   }
   releaseBootScreen();
   music(mode !== 'battle' && !Sound.muted);
+
+  // Rolling monitor: CPU frame work is measured separately from animation-frame cadence.
+  const frameWorkMs = performance.now() - frameWorkStartedAt;
+  perfFrameCount++;
+  perfFrameWorkTotal += frameWorkMs;
+  if (!perfWindowStart) perfWindowStart = t;
+  if (t - perfWindowStart >= 500) {
+    const windowMs = Math.max(1, t - perfWindowStart);
+    perfFPS = perfFrameCount * 1000 / windowMs;
+    perfAverageFrameWork = perfFrameWorkTotal / Math.max(1, perfFrameCount);
+    perfFrameCount = 0;
+    perfFrameWorkTotal = 0;
+    perfWindowStart = t;
+  }
+  if (mode === 'battle' && t - perfUiLast >= 250) {
+    perfUiLast = t;
+    const renderInfo = RN.info.render || {};
+    const memoryInfo = RN.info.memory || {};
+    const units = Array.isArray(battle.units) ? battle.units : [];
+    let aiCount = 0;
+    for (const unit of units) if (unit && unit.ai && !unit.networkPlayer) aiCount++;
+    const setText = (id, value) => { const el = $(id); if (el) el.textContent = value; };
+    setText('perfRate', 'FPS ' + Math.round(perfFPS) + ' · frame ' + perfAverageFrameWork.toFixed(1) + ' ms');
+    setText('perfRender', 'Draw calls ' + (renderInfo.calls || 0) + ' · tris ' + Math.round((renderInfo.triangles || 0) / 1000) + 'k');
+    setText('perfAI', 'AI think ' + (Number(battle.perfAIThinkMs) || 0).toFixed(1) + ' ms · move ' + (Number(battle.perfAIMovementMs) || 0).toFixed(1) + ' ms');
+    setText('perfUnits', 'Units ' + units.length + ' · AI ' + aiCount + ' · geo ' + (memoryInfo.geometries || 0));
+  }
   requestAnimationFrame(loop);
 }
 
