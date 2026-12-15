@@ -292,6 +292,7 @@ function updateDeployCamera(dt = 0) {
 function applyGraphicsQuality(level, persist = true) {
   const q = GRAPHICS[level] || GRAPHICS.high;
   graphicsQuality = GRAPHICS[level] ? level : 'high';
+  battle.graphicsQuality = graphicsQuality;
   setTerrainQuality(graphicsQuality);
   RN.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
   RN.shadowMap.enabled = q.shadows;
@@ -2375,13 +2376,20 @@ function loop(t) {
     const renderInfo = RN.info.render || {};
     const memoryInfo = RN.info.memory || {};
     const units = Array.isArray(battle.units) ? battle.units : [];
-    let aiCount = 0;
-    for (const unit of units) if (unit && unit.ai && !unit.networkPlayer) aiCount++;
+    let aiCount = 0, aiDetailUnits = 0, aiDetailLod = 0;
+    for (const unit of units) if (unit && unit.ai && !unit.networkPlayer) {
+      aiCount++;
+      if (unit.renderDetailMeshes?.length) {
+        aiDetailUnits++;
+        if (unit.renderDetailLodVisible === false) aiDetailLod++;
+      }
+    }
     const setText = (id, value) => { const el = $(id); if (el) el.textContent = value; };
     setText('perfRate', 'FPS ' + Math.round(perfFPS) + ' · frame ' + perfAverageFrameWork.toFixed(1) + ' ms');
     setText('perfRender', 'Draw calls ' + (renderInfo.calls || 0) + ' · tris ' + Math.round((renderInfo.triangles || 0) / 1000) + 'k');
     setText('perfAI', 'AI think ' + (Number(battle.perfAIThinkMs) || 0).toFixed(1) + ' ms · move ' + (Number(battle.perfAIMovementMs) || 0).toFixed(1) + ' ms');
     setText('perfUnits', 'Units ' + units.length + ' · AI ' + aiCount + ' · geo ' + (memoryInfo.geometries || 0));
+    setText('perfLOD', 'AI detail LOD ' + aiDetailLod + '/' + aiDetailUnits);
   }
   requestAnimationFrame(loop);
 }
