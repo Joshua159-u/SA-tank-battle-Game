@@ -88,7 +88,7 @@ const RN = new THREE.WebGLRenderer({
   antialias: !LOW_POWER_DEVICE,
   alpha: true
 });
-RN.setPixelRatio(Math.min(devicePixelRatio || 1, LOW_POWER_DEVICE ? 0.85 : 2));
+RN.setPixelRatio(Math.max(1, Math.min(devicePixelRatio || 1, 1.5)));
 RN.shadowMap.enabled = true; RN.shadowMap.type = THREE.PCFSoftShadowMap;
 RN.info.autoReset = false;
 RN.toneMapping = THREE.ACESFilmicToneMapping; RN.toneMappingExposure = 1.05;
@@ -105,12 +105,12 @@ try {
 setEnvironmentBubbleEnabled(environmentRenderMode === 'bubble');
 
 const GRAPHICS = {
-  // Image colour stays identical across presets. These values change actual GPU work.
-  // ChromeOS/lower-power devices receive their own stepped render scales.
-  low:    { pixelRatio: 0.70, lowPowerPixelRatio: 0.52, shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 256 },
-  medium: { pixelRatio: 0.90, lowPowerPixelRatio: 0.66, shadows: true,  shadowType: THREE.BasicShadowMap, shadowSize: 512 },
-  high:   { pixelRatio: 1.15, lowPowerPixelRatio: 0.82, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1024 },
-  ultra:  { pixelRatio: 1.45, lowPowerPixelRatio: 1.00, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1536 },
+  // Every preset keeps the same clear render resolution. Quality changes GPU work,
+  // terrain detail, foliage batching and shadows instead of blurring the image.
+  low:    { shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 256 },
+  medium: { shadows: true,  shadowType: THREE.BasicShadowMap, shadowSize: 512 },
+  high:   { shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1024 },
+  ultra:  { shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1536 },
 };
 let graphicsQuality = LOW_POWER_DEVICE ? 'low' : 'high';
 try {
@@ -296,8 +296,9 @@ function applyGraphicsQuality(level, persist = true) {
   graphicsQuality = GRAPHICS[level] ? level : 'high';
   battle.graphicsQuality = graphicsQuality;
   setTerrainQuality(graphicsQuality);
-  const renderScale = LOW_POWER_DEVICE ? q.lowPowerPixelRatio : q.pixelRatio;
-  RN.setPixelRatio(Math.min(window.devicePixelRatio || 1, renderScale));
+  // Keep Low just as sharp as Ultra. Render resolution is not used as a
+  // performance slider; the presets change geometry, batching and shadows.
+  RN.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio || 1, 1.5)));
   RN.shadowMap.enabled = q.shadows;
   RN.shadowMap.type = q.shadowType;
   RN.shadowMap.autoUpdate = q.shadows;
