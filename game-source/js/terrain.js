@@ -3,11 +3,106 @@ import * as THREE from 'three';
 const TERRAIN_SEGMENT_SCALE = { low: .28, medium: .58, high: 1, ultra: 1.15 };
 // Grid width gives 25 / 16 / 9 / 4 independently cullable outer-map tiles.
 const TERRAIN_CHUNK_COUNT = { low: 5, medium: 4, high: 3, ultra: 2 };
+const ENVIRONMENT_BUBBLE = {
+  low:    { radius: 360, aimLength: 420, aimWidth: 150 },
+  medium: { radius: 520, aimLength: 620, aimWidth: 220 },
+  high:   { radius: 760, aimLength: 900, aimWidth: 320 },
+  ultra:  { radius: 1040, aimLength: 1250, aimWidth: 440 }
+};
 let terrainSegmentScale = TERRAIN_SEGMENT_SCALE.high;
 let terrainChunkCount = TERRAIN_CHUNK_COUNT.high;
+let environmentBubble = ENVIRONMENT_BUBBLE.high;
+
 export function setTerrainQuality(level) {
   terrainSegmentScale = TERRAIN_SEGMENT_SCALE[level] || TERRAIN_SEGMENT_SCALE.high;
   terrainChunkCount = TERRAIN_CHUNK_COUNT[level] || TERRAIN_CHUNK_COUNT.high;
+  environmentBubble = ENVIRONMENT_BUBBLE[level] || ENVIRONMENT_BUBBLE.high;
+}
+
+// Render-only streaming: collision data, capture points, vehicles and AI stay resident.
+// A round bubble follows the viewed unit; aiming adds a forward corridor in sight direction.
+export function updateEnvironmentBubble(obs, center, direction, aiming = false) {
+  if (!obs || !obs.root || !center) return;
+
+  const x = Number(center.x) || 0, z = Number(center.z) || 0;
+  let dx = Number(direction?.x) || 0, dz = Number(direction?.z) || 0;
+  const directionLength = Math.hypot(dx, dz);
+  if (directionLength > 1e-5) { dx /= directionLength; dz /= directionLength; }
+  else { dx = Math.sin(Number(center.hd) || 0); dz = Math.cos(Number(center.hd) || 0); }
+
+  let cache = obs._environmentBubbleCache;
+  if (!cache) {
+    const objectItems = new Map();
+    for (const obstacle of obs) {
+      if (!Array.isArray(obstacle?.ms)) continue;
+      for (const mesh of obstacle.ms) {
+        if (!mesh || !mesh.isObject3D) continue;
+        let root = mesh;
+        while (root.parent && root.parent !== obs.root) root = root.parent;
+        if (root.parent !== obs.root || root === obs.root) continue;
+        const existing = objectItems.get(root);
+        if (existing) {
+          existing.radius = Math.max(existing.radius, Number(obstacle.r) || 0);
+        } else {
+          objectItems.set(root, {
+            object: root,
+            x: root.position.x,
+            z: root.position.z,
+            radius: Number(obstacle.r) || 0,
+            originalVisible: root.visible
+          });
+        }
+      }
+    }
+    cache = {
+      objects: [...objectItems.values()],
+      chunks: (obs.bubbleChunks || []).slice(),
+      lastUpdate: -Infinity,
+      lastX: NaN,
+      lastZ: NaN,
+      lastDX: NaN,
+      lastDZ: NaN,
+      lastAiming: null
+    };
+    obs._environmentBubbleCache = cache;
+  }
+
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const movedSq = Number.isFinite(cache.lastX)
+    ? (x - cache.lastX) ** 2 + (z - cache.lastZ) ** 2
+    : Infinity;
+  const directionDot = Number.isFinite(cache.lastDX)
+    ? dx * cache.lastDX + dz * cache.lastDZ
+    : -1;
+  if (now - cache.lastUpdate < 90 && movedSq < 16 &&
+      directionDot > .985 && cache.lastAiming === !!aiming) return;
+
+  cache.lastUpdate = now;
+  cache.lastX = x; cache.lastZ = z;
+  cache.lastDX = dx; cache.lastDZ = dz;
+  cache.lastAiming = !!aiming;
+
+  const radius = environmentBubble.radius;
+  const aimLength = aiming ? environmentBubble.aimLength : 0;
+  const aimWidth = environmentBubble.aimWidth;
+  const shouldShow = (objectX, objectZ, pad = 0) => {
+    const rx = objectX - x, rz = objectZ - z;
+    if (rx * rx + rz * rz <= (radius + pad) ** 2) return true;
+    if (!aimLength) return false;
+    const forward = rx * dx + rz * dz;
+    if (forward < -pad || forward > radius + aimLength + pad) return false;
+    const lateral = Math.abs(rx * dz - rz * dx);
+    return lateral <= aimWidth + pad;
+  };
+
+  for (const item of cache.objects) {
+    const visible = item.originalVisible && shouldShow(item.x, item.z, item.radius);
+    if (item.object.visible !== visible) item.object.visible = visible;
+  }
+  for (const item of cache.chunks) {
+    const visible = shouldShow(item.x, item.z, item.radius || 0);
+    if (item.object.visible !== visible) item.object.visible = visible;
+  }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -169,6 +264,58 @@ export function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 
 
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
 
+// Build large distant forests as spatial cells. Per-tree references keep the
+// existing falling-tree animation working while whole scenery cells stream in/out.
+function addBubbleInstanceBatches(scene, obs, records, layers, cellSize = 420) {
+  if (!records || !records.length) return;
+  if (!Array.isArray(obs.bubbleChunks)) obs.bubbleChunks = [];
+  const cells = new Map();
+
+  for (const record of records) {
+    const cx = Math.floor(record.x / cellSize), cz = Math.floor(record.z / cellSize);
+    const key = cx + ':' + cz;
+    let cell = cells.get(key);
+    if (!cell) { cell = { cx, cz, records: [] }; cells.set(key, cell); }
+    cell.records.push(record);
+  }
+
+  for (const cell of cells.values()) {
+    const group = new THREE.Group();
+    group.name = 'environment-bubble-cell';
+    const meshes = layers.map((layer) => new THREE.InstancedMesh(
+      layer.geometry, layer.material, cell.records.length
+    ));
+
+    cell.records.forEach((record, index) => {
+      for (let layerIndex = 0; layerIndex < meshes.length; layerIndex++) {
+        const mesh = meshes[layerIndex];
+        const matrix = record.matrices[layerIndex];
+        mesh.setMatrixAt(index, matrix);
+        if (record.obstacle) {
+          const details = record.partData?.[layerIndex] || {};
+          if (!record.obstacle.instanceParts) record.obstacle.instanceParts = [];
+          record.obstacle.instanceParts[layerIndex] = {
+            mesh, index, matrix, ...details
+          };
+        }
+      }
+    });
+
+    for (const mesh of meshes) {
+      mesh.instanceMatrix.needsUpdate = true;
+      group.add(mesh);
+    }
+    const x = (cell.cx + .5) * cellSize, z = (cell.cz + .5) * cellSize;
+    scene.add(group);
+    obs.bubbleChunks.push({
+      object: group,
+      x,
+      z,
+      radius: cellSize * Math.SQRT1_2
+    });
+  }
+}
+
 // Populate the outer map with small roadside buildings. This uses its own seeded
 // generator, so adding buildings never changes the existing tree placement or counts.
 function addOuterRoadBuildings(scene, obs, paths, {
@@ -308,16 +455,20 @@ function bushBuild(scene) {
     for (let i = 0; i < r.length - 1 && k < 80; i++) { const [ax, az] = r[i], [bx, bz] = r[i + 1], L = Math.hypot(bx - ax, bz - az); for (let t = 0; t < L && k < 80; t += 4) { const f = t / L, x = ax + (bx - ax) * f + 4.5 * (bz - az) / L, z = az + (bz - az) * f - 4.5 * (bx - ax) / L; dm.position.set(x, hf(x, z) + .6, z); dm.scale.set(1, 1, 1); dm.rotation.set(0, 0, 0); dm.updateMatrix(); post.setMatrixAt(k++, dm.matrix); } }
     post.count = k; scene.add(post); }
 
-  // Far bushveld for flying.
-  const farTrees = new THREE.InstancedMesh(canG, leafM[0], 3000);
-  const farTrunks = new THREE.InstancedMesh(trunkG, trunkM, 3000);
+  // Far bushveld for flying, divided into camera-streamed spatial cells.
+  const farTreeRecords = [];
   for (let i = 0; i < 3000; i++) {
     let x, z; do { x = (R() - .5) * 2800; z = (R() - .5) * 2800; } while (Math.max(Math.abs(x), Math.abs(z)) < 180 || onRunway(x, z, 55) || Math.abs(x - riverX(z)) < 16);
     const scale = 1 + R(), y = hf(x, z);
-    dm.position.set(x, y + 3.15 * scale, z); dm.rotation.set(0, R() * 6, 0); dm.scale.setScalar(scale); dm.updateMatrix(); farTrees.setMatrixAt(i, dm.matrix);
-    dm.position.set(x, y + 1.45 * scale, z); dm.rotation.set(0, 0, 0); dm.scale.setScalar(scale); dm.updateMatrix(); farTrunks.setMatrixAt(i, dm.matrix);
+    dm.position.set(x, y + 3.15 * scale, z); dm.rotation.set(0, R() * 6, 0); dm.scale.setScalar(scale); dm.updateMatrix();
+    const canopyMatrix = dm.matrix.clone();
+    dm.position.set(x, y + 1.45 * scale, z); dm.rotation.set(0, 0, 0); dm.scale.setScalar(scale); dm.updateMatrix();
+    farTreeRecords.push({ x, z, matrices: [canopyMatrix, dm.matrix.clone()] });
   }
-  scene.add(farTrunks, farTrees);
+  addBubbleInstanceBatches(scene, obs, farTreeRecords, [
+    { geometry: canG, material: leafM[0] },
+    { geometry: trunkG, material: trunkM }
+  ], 420);
 
   // Small farm settlements continue along the extended outer roads; tree layout above is unchanged.
   addOuterRoadBuildings(scene, obs, B_ROADS, {
@@ -471,22 +622,24 @@ function kalaBuild(scene) {
   const tuft = new THREE.InstancedMesh(new THREE.ConeGeometry(.5, .6, 5), lam(0xa89a5a), 500); let bi = 0;
   for (let i = 0; i < 1500 && bi < 500; i++) { const x = (R() - .5) * 300, z = (R() - .5) * 300; if (roadD(x, z) < 3 || Math.hypot(x - K_PAN.x, z - K_PAN.z) < 28) continue; dm.position.set(x, hf(x, z) + .2, z); dm.scale.setScalar(.6 + R() * .8); dm.rotation.set(0, R() * 6, 0); dm.updateMatrix(); tuft.setMatrixAt(bi++, dm.matrix); }
   tuft.count = bi; scene.add(tuft);
-  // Sparse camelthorn silhouettes continue the Kalahari dunes to the far map edge.
-  const farCanopy = new THREE.InstancedMesh(canG, leafM[0], 2200);
-  const farTrunks = new THREE.InstancedMesh(trunkG, trunkM, 2200);
-  let farCount = 0;
-  for (let i = 0; i < 22000 && farCount < 2200; i++) {
+  // Sparse camelthorn silhouettes continue the Kalahari dunes in streamed spatial cells.
+  const farTreeRecords = [];
+  for (let i = 0; i < 22000 && farTreeRecords.length < 2200; i++) {
     const x = (R() - .5) * 2800, z = (R() - .5) * 2800;
     if (Math.max(Math.abs(x), Math.abs(z)) < 180 || roadD(x, z) < 5 ||
       Math.hypot(x - K_PAN.x, z - K_PAN.z) < 65 ||
       Math.hypot(x - K_OUT.x, z - K_OUT.z) < 36 ||
       Math.hypot(x - K_DEPOT.x, z - K_DEPOT.z) < 28 || onRunway(x, z, 55)) continue;
     const y = hf(x, z), scale = .7 + R() * .85;
-    dm.position.set(x, y + 2.9 * scale, z); dm.scale.setScalar(scale); dm.rotation.set(0, R() * 6, 0); dm.updateMatrix(); farCanopy.setMatrixAt(farCount, dm.matrix);
-    dm.position.set(x, y + 1.35 * scale, z); dm.scale.setScalar(scale); dm.rotation.set(0, 0, 0); dm.updateMatrix(); farTrunks.setMatrixAt(farCount, dm.matrix);
-    farCount++;
+    dm.position.set(x, y + 2.9 * scale, z); dm.scale.setScalar(scale); dm.rotation.set(0, R() * 6, 0); dm.updateMatrix();
+    const canopyMatrix = dm.matrix.clone();
+    dm.position.set(x, y + 1.35 * scale, z); dm.scale.setScalar(scale); dm.rotation.set(0, 0, 0); dm.updateMatrix();
+    farTreeRecords.push({ x, z, matrices: [canopyMatrix, dm.matrix.clone()] });
   }
-  farCanopy.count = farTrunks.count = farCount; scene.add(farTrunks, farCanopy);
+  addBubbleInstanceBatches(scene, obs, farTreeRecords, [
+    { geometry: canG, material: leafM[0] },
+    { geometry: trunkG, material: trunkM }
+  ], 420);
   // walled outpost with a gate, barracks, water tower and sandbag nests
   const wallM = lam(0xc2a27a), roofM = new THREE.MeshStandardMaterial({ color: 0x9aa3a8, metalness: .6, roughness: .5 }), bag = lam(0xa08a5a);
   const half = 16, seg = 4;
@@ -530,9 +683,17 @@ function drakCol(x, z, h) {
 function drakBuild(scene) {
   scene.add(groundMesh(340, 160, 0, true)); scene.add(groundMesh(3600, 1000, .6, false));
   const obs = [], R = rng(9), dm = new THREE.Object3D();
-  const pine = new THREE.InstancedMesh(new THREE.ConeGeometry(2.2, 7, 7), lam(0x2f4a26), 4200); let n = 0;
-  for (let i = 0; i < 16800 && n < 4200; i++) { const x = (R() - .5) * 5000, z = (R() - .5) * 5000, h = hf(x, z); if (h > 80 || Math.abs(z - 60 * Math.sin(x * .004)) < 14 || onRunway(x, z, 55)) continue; dm.position.set(x, h + 3, z); dm.scale.setScalar(1 + R()); dm.rotation.set(0, 0, 0); dm.updateMatrix(); pine.setMatrixAt(n++, dm.matrix); }
-  pine.count = n; scene.add(pine);
+  const pineGeometry = new THREE.ConeGeometry(2.2, 7, 7), pineMaterial = lam(0x2f4a26);
+  const pineRecords = [];
+  for (let i = 0; i < 16800 && pineRecords.length < 4200; i++) {
+    const x = (R() - .5) * 5000, z = (R() - .5) * 5000, h = hf(x, z);
+    if (h > 80 || Math.abs(z - 60 * Math.sin(x * .004)) < 14 || onRunway(x, z, 55)) continue;
+    dm.position.set(x, h + 3, z); dm.scale.setScalar(1 + R()); dm.rotation.set(0, 0, 0); dm.updateMatrix();
+    pineRecords.push({ x, z, matrices: [dm.matrix.clone()] });
+  }
+  addBubbleInstanceBatches(scene, obs, pineRecords, [
+    { geometry: pineGeometry, material: pineMaterial }
+  ], 500);
   // mountain village in the valley
   const white = lam(0xe8e2d0), roof = lam(0x8a4a2a);
   for (let i = 0; i < 10; i++) { const x = -40 + (i % 5) * 14, z = 60 * Math.sin(x * .004) + (i < 5 ? 18 : -18), y = hf(x, z) - .2; const b = new THREE.Mesh(new THREE.BoxGeometry(8, 4, 6), white); b.position.set(x, y + 2, z); scene.add(b); const r = new THREE.Mesh(new THREE.ConeGeometry(6, 3, 4), roof); r.position.set(x, y + 5.5, z); r.rotation.y = Math.PI / 4; scene.add(r); obs.push({ x, z, r: 4, hp: 1, k: 'bld', h: 7, ms: [b, r] }); }
@@ -878,10 +1039,9 @@ function makeVariantMap(spec) {
       : treeKind === 'vine' ? 26 : 118;
     const crownHeight = treeKind === 'pine' ? 3.75 : treeKind === 'olive' ? 2.7 : treeKind === 'wetland' ? 2.6 : treeKind === 'scrub' ? 1.1 : treeKind === 'vine' ? 1.7 : 2.25;
     if (spec.airOnly) {
-      // Air maps use instancing, but keep vegetation species and density distinct by biome.
-      const forest = new THREE.InstancedMesh(treeGeo, treeMat, airTreeCount), trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, airTreeCount);
-      let ti = 0;
-      for (let i = 0; i < airTreeCount * 9 && ti < airTreeCount; i++) {
+      // Air maps use spatially streamed instanced cells, with per-tree animation references retained.
+      const airForestRecords = [];
+      for (let i = 0; i < airTreeCount * 9 && airForestRecords.length < airTreeCount; i++) {
         const x = (R() - .5) * 5000, z = (R() - .5) * 5000;
         if (roadD(x, z) < 4 || onRunway(x, z, 55) || isWaterAt(x, z, 8)) continue;
         const y = hf(x, z), sca = .75 + R() * 1.1;
@@ -891,39 +1051,42 @@ function makeVariantMap(spec) {
         dm.scale.set(sca, treeKind === 'pine' ? sca : 1, sca);
         dm.rotation.set(0, yaw, 0); dm.updateMatrix();
         const crownMatrix = dm.matrix.clone();
-        forest.setMatrixAt(ti, crownMatrix);
         dm.position.set(x, y + .8 * sca, z);
         dm.scale.set(sca, sca, sca); dm.rotation.set(0, 0, 0); dm.updateMatrix();
         const trunkMatrix = dm.matrix.clone();
-        trunks.setMatrixAt(ti, trunkMatrix);
         const crownRadius = treeKind === 'pine' ? 1.8 : treeKind === 'olive' ? 2.2
           : treeKind === 'wetland' ? 1.55 : treeKind === 'scrub' ? 1.15
           : treeKind === 'vine' ? 1.35 : 2.9;
         const crownHalfHeight = treeKind === 'pine' ? 3.6 * sca : treeKind === 'olive' ? 2.2
           : treeKind === 'wetland' ? 1.55 : treeKind === 'scrub' ? 1.15
           : treeKind === 'vine' ? 1.35 : .45;
-        obs.push({
-          x, z, r: crownRadius * sca, h: crownY + crownHalfHeight,
-          hp: 1, k: 'tree',
-          instanceParts: [
-            { mesh: forest, index: ti, matrix: crownMatrix, pivotY: crownY, scale: [sca, treeKind === 'pine' ? sca : 1, sca], yaw },
-            { mesh: trunks, index: ti, matrix: trunkMatrix, pivotY: .8 * sca, scale: [sca, sca, sca], yaw: 0 }
+        const obstacle = {
+          x, z, r: crownRadius * sca, h: crownY + crownHalfHeight, hp: 1, k: 'tree'
+        };
+        obs.push(obstacle);
+        airForestRecords.push({
+          x, z,
+          matrices: [crownMatrix, trunkMatrix],
+          obstacle,
+          partData: [
+            { pivotY: crownY, scale: [sca, treeKind === 'pine' ? sca : 1, sca], yaw },
+            { pivotY: .8 * sca, scale: [sca, sca, sca], yaw: 0 }
           ]
         });
-        ti++;
       }
-      forest.count = trunks.count = ti; scene.add(trunks, forest);
+      addBubbleInstanceBatches(scene, obs, airForestRecords, [
+        { geometry: treeGeo, material: treeMat },
+        { geometry: trunkGeo, material: trunkMat }
+      ], 450);
     } else {
       // Fill the whole playable tank map with the same biome population baseline
       // used by the aircraft field. Keep the central destructible tree count, then
       // distribute the remaining population in the outer ring up to the map edge.
       const farCount = Math.min(2600, Math.round(Math.max(0, airTreeCount - groundTreeCount) * Math.pow((spec.airOnly ? 1800 : 1400) / 650, 2)));
-      const farForest = new THREE.InstancedMesh(treeGeo, treeMat, farCount);
-      const farTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, farCount);
+      const farForestRecords = [];
       const farR = rng((seed ^ 0x71c3ab) >>> 0);
       const treeExtent = spec.airOnly ? 1800 : 1400;
-      let fi = 0;
-      for (let i = 0; i < farCount * 24 && fi < farCount; i++) {
+      for (let i = 0; i < farCount * 24 && farForestRecords.length < farCount; i++) {
         const x = (farR() - .5) * treeExtent * 2, z = (farR() - .5) * treeExtent * 2;
         if (Math.max(Math.abs(x), Math.abs(z)) < 230 || roadD(x, z) < 5 ||
           onRunway(x, z, 65) || isWaterAt(x, z, 10)) continue;
@@ -934,28 +1097,33 @@ function makeVariantMap(spec) {
         dm.scale.set(sca, treeKind === 'pine' ? sca : 1, sca);
         dm.rotation.set(0, yaw, 0); dm.updateMatrix();
         const crownMatrix = dm.matrix.clone();
-        farForest.setMatrixAt(fi, crownMatrix);
         dm.position.set(x, y + .8 * sca, z);
         dm.scale.set(sca, sca, sca); dm.rotation.set(0, 0, 0); dm.updateMatrix();
         const trunkMatrix = dm.matrix.clone();
-        farTrunks.setMatrixAt(fi, trunkMatrix);
         const crownRadius = treeKind === 'pine' ? 1.8 : treeKind === 'olive' ? 2.2
           : treeKind === 'wetland' ? 1.55 : treeKind === 'scrub' ? 1.15
           : treeKind === 'vine' ? 1.35 : 2.9;
         const crownHalfHeight = treeKind === 'pine' ? 3.6 * sca : treeKind === 'olive' ? 2.2
           : treeKind === 'wetland' ? 1.55 : treeKind === 'scrub' ? 1.15
           : treeKind === 'vine' ? 1.35 : .45;
-        obs.push({
-          x, z, r: crownRadius * sca, h: crownY + crownHalfHeight,
-          hp: 1, k: 'tree',
-          instanceParts: [
-            { mesh: farForest, index: fi, matrix: crownMatrix, pivotY: crownY, scale: [sca, treeKind === 'pine' ? sca : 1, sca], yaw },
-            { mesh: farTrunks, index: fi, matrix: trunkMatrix, pivotY: .8 * sca, scale: [sca, sca, sca], yaw: 0 }
+        const obstacle = {
+          x, z, r: crownRadius * sca, h: crownY + crownHalfHeight, hp: 1, k: 'tree'
+        };
+        obs.push(obstacle);
+        farForestRecords.push({
+          x, z,
+          matrices: [crownMatrix, trunkMatrix],
+          obstacle,
+          partData: [
+            { pivotY: crownY, scale: [sca, treeKind === 'pine' ? sca : 1, sca], yaw },
+            { pivotY: .8 * sca, scale: [sca, sca, sca], yaw: 0 }
           ]
         });
-        fi++;
       }
-      farForest.count = farTrunks.count = fi; scene.add(farTrunks, farForest);
+      addBubbleInstanceBatches(scene, obs, farForestRecords, [
+        { geometry: treeGeo, material: treeMat },
+        { geometry: trunkGeo, material: trunkMat }
+      ], 450);
       // Ground maps use destructible trees with a biome-matched silhouette.
       let ti = 0;
       for (let i = 0; i < groundTreeCount * 14 && ti < groundTreeCount; i++) {
