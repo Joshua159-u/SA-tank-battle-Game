@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { VEH, NATIONS, SHELL, MOD, isAir } from './data.js';
 import { Unit, wrapA, AIR_SCALE, HELI_SCALE } from './vehicle.js';
-import { buildWorld, mapImage, hf, sky, ARENA, AIR, MAP_NAME, SPAWNS, ENEMY_SPAWNS, setMap, mapFor, MAP_ID, MAP_SKY, MAP_FOG, onRunway, onRunwayAt, runway, enemyRunway } from './terrain.js';
+import { buildWorld, mapImage, hf, sky, ARENA, AIR, MAP_NAME, SPAWNS, ENEMY_SPAWNS, setMap, mapFor, MAP_ID, MAP_SKY, MAP_FOG, onRunway, onRunwayAt, runway, enemyRunway, updateEnvironmentBubble } from './terrain.js';
 import { traceArmor, resolveHit, blast } from './damage.js';
 import { buildVehicle, setView, paintDamage } from './models.js';
 import { drawDamage, drawMini, drawFull } from './hud.js';
@@ -3270,6 +3270,8 @@ export class Battle {
     // and player turret control. This keeps the visible reticle and gun control
     // on the exact same screen-centre direction.
     const sightDirection = this.cam.getWorldDirection(new THREE.Vector3()).normalize();
+    // Stream only scenery visuals around the camera-follow target; units, AI and capture points remain resident.
+    updateEnvironmentBubble(this.obs, spectator, sightDirection, sniper);
     const ah = this.rayWorld(this.cam.position.clone(), sightDirection, 800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
