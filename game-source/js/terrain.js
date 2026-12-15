@@ -243,11 +243,20 @@ function bushCol(x, z, h) {
 }
 
 function groundMesh(size, segs, drop, inner) {
-  // Large outer ground is split into independent terrain tiles for camera-frustum culling.
-  const qualitySegments = Math.max(inner ? 72 : 180, Math.round(segs * terrainSegmentScale));
-  const chunks = !inner && size >= 1000 ? terrainChunkCount : 1;
+  // Chunk Mode keeps the original quality-based terrain grid. Bubble Mode instead
+  // uses one continuous outer surface; the moving environment bubble streams scenery.
+  const baseQualitySegments = Math.max(inner ? 72 : 180, Math.round(segs * terrainSegmentScale));
+  const bubbleDetailScale = !inner && environmentBubbleEnabled
+    ? Math.min(1, environmentBubble.radius / Math.max(1, size * .5))
+    : 1;
+  const qualitySegments = !inner && environmentBubbleEnabled
+    ? Math.max(96, Math.round(baseQualitySegments * bubbleDetailScale))
+    : baseQualitySegments;
+  const chunks = !inner && size >= 1000 && !environmentBubbleEnabled ? terrainChunkCount : 1;
   const chunkSize = size / chunks;
-  const segmentsPerChunk = Math.max(36, Math.ceil(qualitySegments / chunks));
+  const segmentsPerChunk = chunks > 1
+    ? Math.max(36, Math.ceil(qualitySegments / chunks))
+    : qualitySegments;
   const group = chunks > 1 ? new THREE.Group() : null;
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   let singleMesh = null;
