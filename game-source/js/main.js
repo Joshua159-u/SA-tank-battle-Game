@@ -2377,12 +2377,15 @@ function loop(t) {
     const memoryInfo = RN.info.memory || {};
     const units = Array.isArray(battle.units) ? battle.units : [];
     let aiCount = 0, aiDetailUnits = 0, aiDetailLod = 0;
+    let aiArmorSources = 0, aiArmorBatches = 0;
     for (const unit of units) if (unit && unit.ai && !unit.networkPlayer) {
       aiCount++;
       if (unit.renderDetailMeshes?.length) {
         aiDetailUnits++;
         if (unit.renderDetailLodVisible === false) aiDetailLod++;
       }
+      aiArmorSources += Number(unit.aiArmorRenderSourceCount) || 0;
+      aiArmorBatches += Number(unit.aiArmorRenderBatchCount) || 0;
     }
     const setText = (id, value) => { const el = $(id); if (el) el.textContent = value; };
     setText('perfRate', 'FPS ' + Math.round(perfFPS) + ' · frame ' + perfAverageFrameWork.toFixed(1) + ' ms');
@@ -2390,6 +2393,7 @@ function loop(t) {
     setText('perfAI', 'AI think ' + (Number(battle.perfAIThinkMs) || 0).toFixed(1) + ' ms · move ' + (Number(battle.perfAIMovementMs) || 0).toFixed(1) + ' ms');
     setText('perfUnits', 'Units ' + units.length + ' · AI ' + aiCount + ' · geo ' + (memoryInfo.geometries || 0));
     setText('perfLOD', 'AI detail LOD ' + aiDetailLod + '/' + aiDetailUnits);
+    setText('perfBatch', 'AI armour meshes ' + aiArmorSources + ' → ' + aiArmorBatches + ' batches');
   }
   requestAnimationFrame(loop);
 }
