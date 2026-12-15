@@ -2238,13 +2238,10 @@ function bank(showNotice = true) {
 
 // ───────────── loop ─────────────
 let last = performance.now();
-const LOW_QUALITY_FRAME_MS = 1000 / 45;
 function loop(t) {
-  // Keep Low mode's GPU workload small without making input feel capped at 30 FPS.
-  if (graphicsQuality === 'low' && t - last < LOW_QUALITY_FRAME_MS) {
-    requestAnimationFrame(loop);
-    return;
-  }
+  // Low already reduces render resolution and disables shadows. Do not skip
+  // requestAnimationFrame callbacks: a 45 ms-style threshold on 60 Hz displays
+  // creates uneven frame pacing and can make Low feel less smooth than Medium.
   const dt = Math.min(.05, (t - last) / 1000); last = t;
   try {
     if (mode === 'battle') {
