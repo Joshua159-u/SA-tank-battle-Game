@@ -97,7 +97,7 @@ addEventListener('resize', resize); resize();
 
 const GRAPHICS_KEY = 'tankBattleGraphicsQuality_v1';
 const GRAPHICS = {
-  low:    { pixelRatio: 0.65, shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 512 },
+  low:    { pixelRatio: 0.85, shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 512 },
   medium: { pixelRatio: 1.00, shadows: true,  shadowType: THREE.BasicShadowMap, shadowSize: 1024 },
   high:   { pixelRatio: 1.50, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1536 },
   ultra:  { pixelRatio: 2.00, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 2048 },
