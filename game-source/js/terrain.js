@@ -12,6 +12,11 @@ const ENVIRONMENT_BUBBLE = {
 let terrainSegmentScale = TERRAIN_SEGMENT_SCALE.high;
 let terrainChunkCount = TERRAIN_CHUNK_COUNT.high;
 let environmentBubble = ENVIRONMENT_BUBBLE.high;
+let environmentBubbleEnabled = false;
+
+export function setEnvironmentBubbleEnabled(enabled) {
+  environmentBubbleEnabled = !!enabled;
+}
 
 export function setTerrainQuality(level) {
   terrainSegmentScale = TERRAIN_SEGMENT_SCALE[level] || TERRAIN_SEGMENT_SCALE.high;
@@ -24,13 +29,23 @@ export function setTerrainQuality(level) {
 export function updateEnvironmentBubble(obs, center, direction, aiming = false) {
   if (!obs || !obs.root || !center) return;
 
+  let cache = obs._environmentBubbleCache;
+  if (!environmentBubbleEnabled) {
+    if (cache?.wasEnabled) {
+      for (const item of cache.objects) item.object.visible = item.originalVisible;
+      for (const item of cache.chunks) item.object.visible = item.originalVisible;
+      cache.wasEnabled = false;
+      cache.lastUpdate = -Infinity;
+    }
+    return;
+  }
+
   const x = Number(center.x) || 0, z = Number(center.z) || 0;
   let dx = Number(direction?.x) || 0, dz = Number(direction?.z) || 0;
   const directionLength = Math.hypot(dx, dz);
   if (directionLength > 1e-5) { dx /= directionLength; dz /= directionLength; }
   else { dx = Math.sin(Number(center.hd) || 0); dz = Math.cos(Number(center.hd) || 0); }
 
-  let cache = obs._environmentBubbleCache;
   if (!cache) {
     const objectItems = new Map();
     for (const obstacle of obs) {
@@ -56,7 +71,9 @@ export function updateEnvironmentBubble(obs, center, direction, aiming = false) 
     }
     cache = {
       objects: [...objectItems.values()],
-      chunks: (obs.bubbleChunks || []).slice(),
+      chunks: (obs.bubbleChunks || []).map((item) => ({
+        ...item, originalVisible: item.object.visible
+      })),
       lastUpdate: -Infinity,
       lastX: NaN,
       lastZ: NaN,
@@ -66,6 +83,7 @@ export function updateEnvironmentBubble(obs, center, direction, aiming = false) 
     };
     obs._environmentBubbleCache = cache;
   }
+  cache.wasEnabled = true;
 
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const movedSq = Number.isFinite(cache.lastX)
