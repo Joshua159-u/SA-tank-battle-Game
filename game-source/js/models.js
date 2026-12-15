@@ -3265,6 +3265,8 @@ export function batchVehicleArmorRenderMeshes(v) {
       continue;
     }
 
+    // mergeGeometries copies the attributes into its result; release the temporary clones.
+    for (const geometry of geometries) geometry.dispose();
     merged.computeBoundingBox();
     merged.computeBoundingSphere();
     const visual = new THREE.Mesh(merged, group.material);
