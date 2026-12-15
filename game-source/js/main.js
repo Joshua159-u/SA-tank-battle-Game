@@ -313,6 +313,8 @@ function applyGraphicsQuality(level, persist = true) {
   if (persist) { try { localStorage.setItem(GRAPHICS_KEY, graphicsQuality); } catch (_) {} }
   const select = $('qualitySelect');
   if (select) select.value = graphicsQuality;
+  const pauseSelect = $('pQualitySelect');
+  if (pauseSelect) pauseSelect.value = graphicsQuality;
 }
 applyGraphicsQuality(graphicsQuality, false);
  if (location.hash === '#debug') { window.__battle = battle; window.__start = (n) => startBattle(n, { test: true }); window.__match = (n) => { match = { preset: S.N.cur, started: true }; dead.clear(); startBattle(n, {}); }; }
@@ -2325,5 +2327,8 @@ for (const id of ['sndVol', 'pVol']) { $(id).oninput = (e) => { Sound.setVolume(
 $('qualitySelect').value = graphicsQuality;
 $('qualitySelect').onchange = (e) => applyGraphicsQuality(e.target.value);
 $('qualitySelect').onclick = (e) => e.stopPropagation();
+$('pQualitySelect').value = graphicsQuality;
+$('pQualitySelect').onchange = (e) => applyGraphicsQuality(e.target.value);
+$('pQualitySelect').onclick = (e) => e.stopPropagation();
 $('pSound').onclick = () => { Sound.toggleMute(); sndUi(); };
 sndUi();
