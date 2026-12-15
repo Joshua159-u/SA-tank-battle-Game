@@ -3611,7 +3611,11 @@ export class Battle {
     // non-essential exterior fittings use a distance LOD to lower draw calls.
     const lodNow = performance.now();
     const quality = this.graphicsQuality || 'high';
-    const detailDistance = quality === 'low' ? 68 : quality === 'medium' ? 96 : 132;
+    // Lower presets hide small, non-essential hull/turret and running-gear fittings
+    // sooner. The full vehicle bodies, wheels, tracks, simulation and hit surfaces remain.
+    const detailDistance = quality === 'low' ? 34
+      : quality === 'medium' ? 58
+        : quality === 'ultra' ? 144 : 96;
     const detailDistanceSq = detailDistance * detailDistance;
     const detailRestoreSq = detailDistanceSq * .72 * .72;
     for (const unit of this.units) {
