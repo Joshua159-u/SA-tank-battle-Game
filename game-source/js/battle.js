@@ -195,6 +195,12 @@ export class Battle {
     this.lastNetworkDamageSourceSpawnId = null;
     this.projectileMeshPools = new Map();
     this.projectileStatePool = [];
+    this.perfAIThinkMs = 0;
+    this.perfAIMovementMs = 0;
+    this.visualAnimationFrame = 0;
+    this.visualProjectionMatrix = new THREE.Matrix4();
+    this.visualFrustum = new THREE.Frustum();
+    this.visualBounds = new THREE.Sphere(new THREE.Vector3(), 1);
     this.bindInput();
   }
 
@@ -3110,6 +3116,50 @@ export class Battle {
     }
     u.animateAirVisuals(dt);
   }
+  updateCosmeticAnimations() {
+    const frame = ++this.visualAnimationFrame;
+    const camera = this.cam;
+    if (!camera || !this.units) return;
+    this.visualProjectionMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.visualFrustum.setFromProjectionMatrix(this.visualProjectionMatrix);
+    const cameraPosition = camera.position;
+
+    for (let i = 0; i < this.units.length; i++) {
+      const unit = this.units[i];
+      if (!unit || !(Number(unit.visualElapsed) > 0) || typeof unit.animateDriveVisuals !== 'function') continue;
+
+      // Keep the player's vehicle perfectly smooth. Non-AI units are not distance-throttled.
+      if (unit === this.pl || !unit.ai) {
+        unit.animateDriveVisuals();
+        continue;
+      }
+
+      this.visualBounds.center.set(unit.x, unit.y, unit.z);
+      this.visualBounds.radius = Math.max(3, Number(unit.v?.L) || 3, Number(unit.v?.W) || 3) * .7;
+      const inView = this.visualFrustum.intersectsSphere(this.visualBounds);
+      const dx = unit.x - cameraPosition.x;
+      const dy = unit.y - cameraPosition.y;
+      const dz = unit.z - cameraPosition.z;
+      const distanceSq = dx * dx + dy * dy + dz * dz;
+
+      // Far outside the camera view: cosmetic rotation can sleep.
+      // AI, movement, collision and damage updates still run at their normal cadence.
+      if (!inView && distanceSq > 650 * 650) {
+        unit.visualElapsed = 0;
+        continue;
+      }
+
+      let everyFrames = 1;
+      if (distanceSq > 800 * 800) everyFrames = inView ? 8 : 10;
+      else if (distanceSq > 450 * 450) everyFrames = inView ? 4 : 8;
+      else if (distanceSq > 200 * 200) everyFrames = inView ? 2 : 4;
+      else if (!inView) everyFrames = 3;
+
+      // Stable index staggering avoids updating distant vehicles on the same frame.
+      if (frame % everyFrames === i % everyFrames) unit.animateDriveVisuals();
+    }
+  }
+
   sendNetworkPlayerDamage(target, ammo, result, force = false) {
     if (!this.networkMode || target !== this.remotePlayer || !target?.networkPlayer || !result) return;
     if (SHELL[ammo?.t]?.small && !force) {
@@ -3224,13 +3274,21 @@ export class Battle {
         p.drive(dt, inp, world);
         p.tick(dt);
       }
+      let aiThinkMs = 0, aiMovementMs = 0;
       for (const u of this.units) if (u !== p && !u.networkPlayer && u.ai) {
         const wasAlive = u.alive;
+        const thinkStartedAt = performance.now();
         const ai = this.aiStep(u, dt);
+        aiThinkMs += performance.now() - thinkStartedAt;
+        const movementStartedAt = performance.now();
         u.drive(dt, ai, world);
         u.tick(dt);
+        aiMovementMs += performance.now() - movementStartedAt;
         if (wasAlive && !u.alive) this.awardDelayedKill(u);
       }
+      // Diagnostics only: measure existing AI and movement work without changing it.
+      this.perfAIThinkMs = aiThinkMs;
+      this.perfAIMovementMs = aiMovementMs;
     }
     if (this.rules === 'realistic' && this.mode === 'ground') this.battleTime += dt;
     this.plVel.set(p.x - this.prevP.x, p.y - this.prevP.y, p.z - this.prevP.z).multiplyScalar(1 / Math.max(dt, 1e-3)); this.prevP.set(p.x, p.y, p.z);
@@ -3274,6 +3332,7 @@ export class Battle {
     const sightDirection = this.cam.getWorldDirection(new THREE.Vector3()).normalize();
     // Stream only scenery visuals around the camera-follow target; units, AI and capture points remain resident.
     updateEnvironmentBubble(this.obs, spectator, sightDirection, this.zoom && !this.kc && !this.localPlayerOut);
+    this.updateCosmeticAnimations();
     const ah = this.rayWorld(this.cam.position.clone(), sightDirection, 800, p);
     this.aimPt = ah.p; this.aimD = ah.d;
     if (!this.over && !this.deploySelectionOpen && !this.localPlayerOut) {
