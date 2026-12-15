@@ -1432,6 +1432,7 @@ function openDeploy() {
     try { document.exitPointerLock(); } catch (_) {}
     mode = 'battle';
     body.className = 'battle deploy-open';
+    setPerformanceMonitorEnabled(performanceMonitorEnabled, false);
   } else {
     mode = 'deploy';
     body.className = 'deploy';
@@ -1781,6 +1782,7 @@ $('dGo').onclick = () => {
     battle.awaitingSpawn = false;
     mode = 'battle';
     body.className = 'battle';
+    setPerformanceMonitorEnabled(performanceMonitorEnabled, false);
     $('over').style.display = 'none';
     $('deploy').style.display = 'none';
     $('fullmap').style.display = 'none';
@@ -1857,6 +1859,7 @@ function startBattle(n, o = {}) {
 
     mode = 'battle';
     body.className = 'battle';
+    setPerformanceMonitorEnabled(performanceMonitorEnabled, false);
     $('deploy').style.display = '';
     $('infoRestore').style.display = 'none';
     $('pause').style.display = 'none';
@@ -2018,6 +2021,7 @@ function enterMultiplayerBattle(payload = {}) {
       : '2 PLAYER BATTLE · HIT THE OTHER PLAYER TO DEAL DAMAGE', 2, true);
     mode = 'battle';
     body.className = 'battle';
+    setPerformanceMonitorEnabled(performanceMonitorEnabled, false);
     $('pause').style.display = 'none';
     $('over').style.display = 'none';
     $('deploy').style.display = 'none';
@@ -2196,7 +2200,26 @@ battle.onDeath = () => {
     battle.result = 'DEFEAT'; battle.endReason = 'Your team has run out of vehicles.'; battle.showOver(true);
   } else battle.showOver(true); // nothing left to spawn in: final results, then back to the hangar
 };
-battle.onPause = () => { if (mode === 'battle' && !battle.over && !battle.deploySelectionOpen) $('pause').style.display = 'flex'; };
+const PERFORMANCE_MONITOR_KEY = 'sa_tank_battle_performance_monitor';
+let performanceMonitorEnabled = true;
+try { performanceMonitorEnabled = localStorage.getItem(PERFORMANCE_MONITOR_KEY) !== '0'; } catch (_) {}
+function setPerformanceMonitorEnabled(enabled, persist = true) {
+  performanceMonitorEnabled = !!enabled;
+  document.body.classList.toggle('performance-monitor-hidden', !performanceMonitorEnabled);
+  const button = $('pPerfToggle');
+  if (button) button.textContent = 'Performance panel: ' + (performanceMonitorEnabled ? 'On' : 'Off');
+  if (persist) {
+    try { localStorage.setItem(PERFORMANCE_MONITOR_KEY, performanceMonitorEnabled ? '1' : '0'); } catch (_) {}
+  }
+}
+setPerformanceMonitorEnabled(performanceMonitorEnabled, false);
+battle.onPause = () => {
+  if (mode === 'battle' && !battle.over && !battle.deploySelectionOpen) {
+    setPerformanceMonitorEnabled(performanceMonitorEnabled, false);
+    $('pause').style.display = 'flex';
+  }
+};
+$('pPerfToggle').onclick = () => setPerformanceMonitorEnabled(!performanceMonitorEnabled);
 $('pResume').onclick = () => { $('pause').style.display = 'none'; try { RN.domElement.focus({ preventScroll: true }); RN.domElement.requestPointerLock(); } catch (_) {} };
 $('pHangar').onclick = () => toHangar();
 $('oNext').onclick = () => battle.onDeath();
