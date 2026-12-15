@@ -325,7 +325,9 @@ function applyGraphicsQuality(level, persist = true) {
 }
 function applyEnvironmentRenderMode(mode, persist = true) {
   environmentRenderMode = mode === 'bubble' ? 'bubble' : 'chunks';
-  setEnvironmentBubbleEnabled(environmentRenderMode === 'bubble');
+  // The terrain mesh layout is selected when the next battlefield is built.
+  // Do not pretend that changing this dropdown can rebuild an active map in-place.
+  if (!battle.active) setEnvironmentBubbleEnabled(environmentRenderMode === 'bubble');
   if (persist) {
     try { localStorage.setItem(ENVIRONMENT_RENDER_MODE_KEY, environmentRenderMode); } catch (_) {}
   }
@@ -333,6 +335,7 @@ function applyEnvironmentRenderMode(mode, persist = true) {
   if (select) select.value = environmentRenderMode;
   const pauseSelect = $('pRenderModeSelect');
   if (pauseSelect) pauseSelect.value = environmentRenderMode;
+  if (battle.active) battle.say('World rendering will change next battle.', 2, true);
 }
 applyGraphicsQuality(graphicsQuality, false);
 applyEnvironmentRenderMode(environmentRenderMode, false);
@@ -1840,6 +1843,7 @@ function startBattle(n, o = {}) {
       : S.preset.slots.filter((v) => v && !dead.has(v)).length;
     const multiplayerOptions = o.multiplayer || (match && match.multiplayer) || undefined;
     const keepBattleProgress = !!o.keepWave;
+    setEnvironmentBubbleEnabled(environmentRenderMode === 'bubble');
     battle.start(n, { ...o, multiplayer: multiplayerOptions, battleModeId: (match && match.battleModeId) || o.battleModeId || '', rules, playerVehiclesRemaining, camo: curCamo(n), mode: bmode });
     if (!battle.test) {
       if (match && (!keepBattleProgress || !match.recoveryId)) match.recoveryId = createBattleRecoveryId();
@@ -1991,6 +1995,7 @@ function enterMultiplayerBattle(payload = {}) {
   $('deploy').style.display = 'none';
   $('fullmap').style.display = 'none';
   try {
+    setEnvironmentBubbleEnabled(environmentRenderMode === 'bubble');
     battle.start(localVehicle, {
       map: mapId,
       rules: 'realistic',
