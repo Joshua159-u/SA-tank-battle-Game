@@ -547,9 +547,8 @@ export class Multiplayer3D {
       });
     }
 
-    const renderInterval = this.lowPower ? 1000 / 30 : 1000 / 60;
-    if (now - this.lastRender < renderInterval) return;
-    this.lastRender = now;
+    // Render on the browser's normal animation cadence. Quality levels change
+    // pixel ratio / shadows, not an artificial 30/60 FPS ceiling.
     this.updateCamera(delta, window.innerWidth, window.innerHeight);
     this.renderer.render(this.scene, this.camera);
   }
