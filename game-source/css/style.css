@@ -339,11 +339,11 @@ body.airbattle #bcaps { display: none; }
 #over b { font-size: 34px; color: #fca5a5; text-shadow: 0 2px 6px #000; }
 #pause { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); display: none; flex-direction: column; gap: 8px; padding: 18px 28px; text-align: center; z-index: 9; }
 #bkeys { position: fixed; left: 50%; bottom: 4px; transform: translateX(-50%); font-size: 11px; color: rgba(255,255,255,.55); pointer-events: none; white-space: nowrap; }
-#perfMonitor { position: fixed; top: 12px; right: 320px; z-index: 23; display: none; min-width: 190px; padding: 7px 9px; color: #dbe5ee; background: rgba(5,10,15,.78); border: 1px solid rgba(180,200,220,.28); box-shadow: 0 2px 8px rgba(0,0,0,.3); font: 10px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; pointer-events: none; text-shadow: 0 1px 2px #000; }
+#perfMonitor { position: fixed; left: 12px; right: auto; top: 50%; transform: translateY(-50%); z-index: 23; display: none; width: 218px; padding: 7px 9px; color: #dbe5ee; background: rgba(5,10,15,.82); border: 1px solid rgba(180,200,220,.28); box-shadow: 0 2px 8px rgba(0,0,0,.3); font: 10px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; pointer-events: none; text-shadow: 0 1px 2px #000; }
 #perfMonitor b { display: block; margin-bottom: 2px; color: #f2cc78; font-size: 10px; letter-spacing: .1em; }
 #perfMonitor span { display: block; white-space: nowrap; }
-body.battle #perfMonitor { display: block; }
-@media (max-width: 900px) { #perfMonitor { right: 8px; top: 8px; min-width: 160px; font-size: 9px; } }
+body.battle:not(.performance-monitor-hidden) #perfMonitor { display: block; }
+@media (max-width: 900px) { #perfMonitor { left: 8px; right: auto; top: 50%; width: 190px; font-size: 9px; } }
 
 /* ── modal ── */
 label.vol { display: flex; align-items: center; gap: 8px; padding: 4px 10px; font-size: 12px; color: #c9d1d9; } label.vol input { flex: 1; }
