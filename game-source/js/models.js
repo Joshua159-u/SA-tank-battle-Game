@@ -3186,6 +3186,115 @@ function batchVehicleCosmeticMeshes(c) {
   }
 }
 
+// Non-player vehicles keep their original individual armour meshes for gameplay
+// raycasts, but render visually through same-parent/material batches. Keeping the
+// source objects visible to Raycaster while hiding only their materials preserves
+// their world transforms and the existing collision/damage surface list.
+export function batchVehicleArmorRenderMeshes(v) {
+  if (!v || v.aiArmorRenderBatched || !Array.isArray(v.ext) || !Array.isArray(v.armor)) return 0;
+
+  const groups = new Map();
+  const retained = [];
+  const attributeKey = (geometry) => Object.keys(geometry.attributes).sort().map((name) => {
+    const attribute = geometry.attributes[name];
+    return name + ':' + attribute.itemSize + ':' + !!attribute.normalized + ':' + attribute.array.constructor.name;
+  }).join('|') + '|indexed:' + !!geometry.index;
+
+  for (const mesh of v.ext) {
+    const armour = mesh && mesh.userData && mesh.userData.armor;
+    const material = mesh && mesh.material;
+    const geometry = mesh && mesh.geometry;
+    const batchable = !!armour && !armour.mod && mesh.isMesh && geometry &&
+      geometry.attributes?.position && material && !Array.isArray(material) &&
+      material.isMaterial && material.visible !== false && !material.transparent &&
+      !(material.alphaTest > 0) && material.depthWrite !== false &&
+      mesh.visible && mesh.parent && !mesh.isSkinnedMesh && !mesh.isInstancedMesh &&
+      !mesh.name && !geometry.groups?.length &&
+      !Object.keys(geometry.morphAttributes || {}).length &&
+      (!geometry.drawRange || (geometry.drawRange.start === 0 &&
+        (geometry.drawRange.count === Infinity || geometry.drawRange.count === geometry.attributes.position.count))) &&
+      mesh.onBeforeRender === THREE.Object3D.prototype.onBeforeRender &&
+      !mesh.customDepthMaterial && !mesh.customDistanceMaterial;
+
+    if (!batchable) {
+      retained.push(mesh);
+      continue;
+    }
+
+    const key = [
+      mesh.parent.uuid, material.uuid, attributeKey(geometry),
+      mesh.castShadow ? 1 : 0, mesh.receiveShadow ? 1 : 0,
+      mesh.renderOrder || 0, mesh.layers.mask, mesh.frustumCulled ? 1 : 0
+    ].join('::');
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        parent: mesh.parent, material, castShadow: mesh.castShadow,
+        receiveShadow: mesh.receiveShadow, renderOrder: mesh.renderOrder,
+        layers: mesh.layers.mask, frustumCulled: mesh.frustumCulled, meshes: []
+      };
+      groups.set(key, group);
+    }
+    group.meshes.push(mesh);
+  }
+
+  let batchCount = 0;
+  for (const group of groups.values()) {
+    if (group.meshes.length < 2) {
+      retained.push(...group.meshes);
+      continue;
+    }
+
+    const geometries = [];
+    let merged = null;
+    try {
+      for (const source of group.meshes) {
+        source.updateMatrix();
+        const geometry = source.geometry.clone();
+        geometry.applyMatrix4(source.matrix);
+        geometries.push(geometry);
+      }
+      merged = mergeGeometries(geometries, false);
+    } catch (error) {
+      console.warn('Could not batch AI armour render meshes:', error);
+    }
+
+    if (!merged) {
+      for (const geometry of geometries) geometry.dispose();
+      retained.push(...group.meshes);
+      continue;
+    }
+
+    merged.computeBoundingBox();
+    merged.computeBoundingSphere();
+    const visual = new THREE.Mesh(merged, group.material);
+    visual.name = 'AI batched armour visual';
+    visual.castShadow = group.castShadow;
+    visual.receiveShadow = group.receiveShadow;
+    visual.renderOrder = group.renderOrder;
+    visual.layers.mask = group.layers;
+    visual.frustumCulled = group.frustumCulled;
+    group.parent.add(visual);
+
+    // Keep collision geometry attached and transformed for Raycaster, but make
+    // its per-part materials invisible to WebGL. Only the merged visual is drawn.
+    const raycastMaterial = group.material.clone();
+    raycastMaterial.visible = false;
+    for (const source of group.meshes) {
+      // Keep source out of v.ext so it is not handled as a rendered exterior mesh.
+      // The object stays attached and raycastable; only its cloned material is hidden.
+      source.material = raycastMaterial;
+    }
+    retained.push(visual);
+    batchCount++;
+  }
+
+  v.ext = retained;
+  v.aiArmorRenderBatched = true;
+  v.aiArmorRenderBatchCount = batchCount;
+  return batchCount;
+}
+
 // ─────────────── public API ───────────────
 export function buildVehicle(name, camo = 0) {
   const c = new Ctx(name, camo), k = c.spec.m.kind;
