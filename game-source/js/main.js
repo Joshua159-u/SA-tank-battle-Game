@@ -105,10 +105,11 @@ try {
 setEnvironmentBubbleEnabled(environmentRenderMode === 'bubble');
 
 const GRAPHICS = {
-  low:    { pixelRatio: 0.85, shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 512 },
-  medium: { pixelRatio: 1.00, shadows: true,  shadowType: THREE.BasicShadowMap, shadowSize: 1024 },
-  high:   { pixelRatio: 1.50, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1536 },
-  ultra:  { pixelRatio: 2.00, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 2048 },
+  // Each preset has a different image grade as well as a different render cost.
+  low:    { pixelRatio: 0.85, shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 512,  toneMapping: THREE.NoToneMapping,       exposure: 1.00 },
+  medium: { pixelRatio: 1.00, shadows: true,  shadowType: THREE.BasicShadowMap, shadowSize: 1024, toneMapping: THREE.ReinhardToneMapping, exposure: 1.05 },
+  high:   { pixelRatio: 1.50, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1536, toneMapping: THREE.ACESFilmicToneMapping, exposure: 1.08 },
+  ultra:  { pixelRatio: 2.00, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 2048, toneMapping: THREE.ACESFilmicToneMapping, exposure: 1.22 },
 };
 let graphicsQuality = LOW_POWER_DEVICE ? 'low' : 'high';
 try {
@@ -294,7 +295,10 @@ function applyGraphicsQuality(level, persist = true) {
   graphicsQuality = GRAPHICS[level] ? level : 'high';
   battle.graphicsQuality = graphicsQuality;
   setTerrainQuality(graphicsQuality);
-  RN.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
+  const devicePixelCap = LOW_POWER_DEVICE ? Math.min(1.0, q.pixelRatio) : q.pixelRatio;
+  RN.setPixelRatio(Math.min(window.devicePixelRatio || 1, devicePixelCap));
+  RN.toneMapping = q.toneMapping;
+  RN.toneMappingExposure = q.exposure;
   RN.shadowMap.enabled = q.shadows;
   RN.shadowMap.type = q.shadowType;
   RN.shadowMap.autoUpdate = q.shadows;
