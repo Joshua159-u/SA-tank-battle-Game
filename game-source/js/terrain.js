@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
 const TERRAIN_SEGMENT_SCALE = { low: .28, medium: .58, high: 1, ultra: 1.15 };
-// Grid width gives 25 / 16 / 9 / 4 independently cullable outer-map tiles.
-const TERRAIN_CHUNK_COUNT = { low: 5, medium: 4, high: 3, ultra: 2 };
+// Low uses one outer terrain mesh to avoid paying for dozens of tiny terrain draw calls.
+const TERRAIN_CHUNK_COUNT = { low: 1, medium: 2, high: 3, ultra: 4 };
+let terrainQualityLevel = 'high';
 const ENVIRONMENT_BUBBLE = {
   low:    { radius: 360, aimLength: 420, aimWidth: 150 },
   medium: { radius: 520, aimLength: 620, aimWidth: 220 },
@@ -23,9 +24,10 @@ export function isEnvironmentBubbleEnabled() {
 }
 
 export function setTerrainQuality(level) {
-  terrainSegmentScale = TERRAIN_SEGMENT_SCALE[level] || TERRAIN_SEGMENT_SCALE.high;
-  terrainChunkCount = TERRAIN_CHUNK_COUNT[level] || TERRAIN_CHUNK_COUNT.high;
-  environmentBubble = ENVIRONMENT_BUBBLE[level] || ENVIRONMENT_BUBBLE.high;
+  terrainQualityLevel = TERRAIN_SEGMENT_SCALE[level] ? level : 'high';
+  terrainSegmentScale = TERRAIN_SEGMENT_SCALE[terrainQualityLevel];
+  terrainChunkCount = TERRAIN_CHUNK_COUNT[terrainQualityLevel];
+  environmentBubble = ENVIRONMENT_BUBBLE[terrainQualityLevel] || ENVIRONMENT_BUBBLE.high;
 }
 
 // Render-only streaming: collision data, capture points, vehicles and AI stay resident.
@@ -332,8 +334,11 @@ function addBubbleInstanceBatches(scene, obs, records, layers, cellSize = 420) {
       }
     });
 
-    for (const mesh of meshes) {
+    for (let layerIndex = 0; layerIndex < meshes.length; layerIndex++) {
+      const mesh = meshes[layerIndex];
       mesh.instanceMatrix.needsUpdate = true;
+      mesh.castShadow = layers[layerIndex]?.castShadow === true;
+      mesh.receiveShadow = layers[layerIndex]?.receiveShadow === true;
       group.add(mesh);
     }
     const x = (cell.cx + .5) * cellSize, z = (cell.cz + .5) * cellSize;
@@ -344,6 +349,51 @@ function addBubbleInstanceBatches(scene, obs, records, layers, cellSize = 420) {
       z,
       radius: cellSize * Math.SQRT1_2
     });
+  }
+}
+
+// Lower presets instance the destructible ground trees. Each tree keeps its own
+// obstacle record and per-instance transform so collisions and falling remain intact.
+function useInstancedGroundTrees() {
+  return terrainQualityLevel === 'low' || terrainQualityLevel === 'medium';
+}
+
+function makeDynamicTreeInstanceRecord(transform, obstacle, baseY, {
+  crownOffset, crownScale = [1, 1, 1], crownYaw = 0,
+  trunkOffset, trunkScale = [1, 1, 1], trunkYaw = 0,
+  crownPivotY = crownOffset, trunkPivotY = trunkOffset
+}) {
+  transform.position.set(obstacle.x, baseY + crownOffset, obstacle.z);
+  transform.scale.set(crownScale[0], crownScale[1], crownScale[2]);
+  transform.rotation.set(0, crownYaw, 0);
+  transform.updateMatrix();
+  const crownMatrix = transform.matrix.clone();
+
+  transform.position.set(obstacle.x, baseY + trunkOffset, obstacle.z);
+  transform.scale.set(trunkScale[0], trunkScale[1], trunkScale[2]);
+  transform.rotation.set(0, trunkYaw, 0);
+  transform.updateMatrix();
+  const trunkMatrix = transform.matrix.clone();
+
+  return {
+    x: obstacle.x,
+    z: obstacle.z,
+    obstacle,
+    matrices: [crownMatrix, trunkMatrix],
+    partData: [
+      { pivotY: crownPivotY, scale: [...crownScale], yaw: crownYaw },
+      { pivotY: trunkPivotY, scale: [...trunkScale], yaw: trunkYaw }
+    ]
+  };
+}
+
+function addDynamicTreeBatchGroups(scene, obs, groups, trunkGeometry, trunkMaterial, cellSize = 420) {
+  for (const batch of groups.values()) {
+    if (!batch.records.length) continue;
+    addBubbleInstanceBatches(scene, obs, batch.records, [
+      { geometry: batch.geometry, material: batch.material, castShadow: true, receiveShadow: true },
+      { geometry: trunkGeometry, material: trunkMaterial, castShadow: true, receiveShadow: true }
+    ], cellSize);
   }
 }
 
@@ -417,15 +467,39 @@ function bushBuild(scene) {
   // ── acacia (umbrella thorn) trees: trunk + flat canopy, same layout as before so knocked trees still work ──
   const trunkG = new THREE.CylinderGeometry(.16, .28, 2.9, 6), canG = new THREE.CylinderGeometry(2.6, 3.0, .9, 9), canG2 = new THREE.SphereGeometry(1.7, 8, 6);
   const trunkM = lam(0x5a4028), leafM = [0x5c6b2a, 0x4f6326, 0x6b7330, 0x3f5a26].map(lam);
+  const batchGroundTrees = useInstancedGroundTrees();
+  const treeBatches = new Map();
+  const treeTransform = batchGroundTrees ? new THREE.Object3D() : null;
   let n = 0;
   for (let i = 0; i < 700 && n < 120; i++) {
     const x = (R() - .5) * 296, z = (R() - .5) * 296;
     if (!clear(x, z) || Math.hypot(x, z) < 10) continue;
     const y = hf(x, z), big = R() < .65;
-    const t1 = place(new THREE.Mesh(trunkG, trunkM), x, y + 1.45, z), t2 = place(new THREE.Mesh(big ? canG : canG2, leafM[n % 4]), x, y + 3.15, z);
-    t2.rotation.y = R() * 6; if (big) t2.scale.set(1 + R() * .3, 1, 1 + R() * .3);
-    obs.push({ x, z, r: .8, hp: 1, k: 'tree', h: 5, ms: [t1, t2] }); n++;
+    const obstacle = { x, z, r: .8, hp: 1, k: 'tree', h: 5 };
+    if (batchGroundTrees) {
+      const crownYaw = R() * 6;
+      const crownSize = big ? 1 + R() * .3 : 1;
+      const key = (big ? 'large' : 'small') + ':' + (n % 4);
+      let batch = treeBatches.get(key);
+      if (!batch) {
+        batch = { geometry: big ? canG : canG2, material: leafM[n % 4], records: [] };
+        treeBatches.set(key, batch);
+      }
+      batch.records.push(makeDynamicTreeInstanceRecord(treeTransform, obstacle, y, {
+        crownOffset: 3.15, crownScale: [crownSize, 1, crownSize], crownYaw,
+        trunkOffset: 1.45, trunkPivotY: .8, crownPivotY: 3.3
+      }));
+      obs.push(obstacle);
+    } else {
+      const t1 = place(new THREE.Mesh(trunkG, trunkM), x, y + 1.45, z);
+      const t2 = place(new THREE.Mesh(big ? canG : canG2, leafM[n % 4]), x, y + 3.15, z);
+      t2.rotation.y = R() * 6;
+      if (big) t2.scale.set(1 + R() * .3, 1, 1 + R() * .3);
+      obs.push({ ...obstacle, ms: [t1, t2] });
+    }
+    n++;
   }
+  if (batchGroundTrees) addDynamicTreeBatchGroups(scene, obs, treeBatches, trunkG, trunkM, 420);
   // ── rocks: boulder fields on the koppie and ridge, a few scattered ──
   const rockG = new THREE.DodecahedronGeometry(1.2), rockM = [lam(0x8a8378), lam(0x77706a), lam(0x9a8f80)];
   const rock = (x, z, s) => { const y = hf(x, z); const r = place(new THREE.Mesh(rockG, rockM[obs.length % 3]), x, y + .3 * s, z); r.scale.set(s, s * (.6 + R() * .5), s * (.8 + R() * .6)); r.rotation.set(R(), R() * 6, R()); obs.push({ x, z, r: 1.15 * s, hp: 1, k: 'rock', h: 1.6 * s, ms: [r] }); };
@@ -637,13 +711,46 @@ function kalaCol(x, z, h) {
 }
 function kalaBuild(scene) {
   scene.add(groundMesh(340, 220, 0, true)); scene.add(groundMesh(2800, 900, .6, false));
-  const obs = [], R = rng(31), dm = new THREE.Object3D();
+  const obs = [], R = rng(31), dm = new THREE.Object3D(), treeTransform = new THREE.Object3D();
   const place = (m, x, y, z) => { m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; scene.add(m); return m; };
   const clear = (x, z) => roadD(x, z) > 5 && Math.hypot(x - K_PAN.x, z - K_PAN.z) > 30 && Math.hypot(x - K_OUT.x, z - K_OUT.z) > 26 && Math.hypot(x - K_DEPOT.x, z - K_DEPOT.z) > 18 &&
     [...K_SPAWNS, ...K_ENEMY_SPAWNS].every((s) => Math.hypot(x - s.x, z - s.z) > 13);
   // camelthorn trees (sparse) – knockable
   const trunkG = new THREE.CylinderGeometry(.18, .3, 2.7, 6), canG = new THREE.CylinderGeometry(3.0, 3.3, .8, 9), trunkM = lam(0x5a3e28), leafM = [lam(0x6b6a34), lam(0x5d6230)];
-  for (let i = 0, n = 0; i < 500 && n < 45; i++) { const x = (R() - .5) * 296, z = (R() - .5) * 296; if (!clear(x, z)) continue; const y = hf(x, z); const t1 = place(new THREE.Mesh(trunkG, trunkM), x, y + 1.35, z), t2 = place(new THREE.Mesh(canG, leafM[n % 2]), x, y + 2.9, z); obs.push({ x, z, r: .8, hp: 1, k: 'tree', h: 5, ms: [t1, t2] }); n++; }
+  const batchGroundTrees = useInstancedGroundTrees();
+  const treeBatches = new Map();
+  for (let i = 0, n = 0; i < 500 && n < 45; i++) {
+    const x = (R() - .5) * 296, z = (R() - .5) * 296;
+    if (!clear(x, z)) continue;
+    const y = hf(x, z), obstacle = { x, z, r: .8, hp: 1, k: 'tree', h: 5 };
+    if (batchGroundTrees) {
+      const key = String(n % 2);
+      let batch = treeBatches.get(key);
+      if (!batch) { batch = { geometry: canG, material: leafM[n % 2], records: [] }; treeBatches.set(key, batch); }
+      treeTransform.position.set(x, y + 2.9, z);
+      treeTransform.scale.set(1, 1, 1);
+      treeTransform.rotation.set(0, 0, 0);
+      treeTransform.updateMatrix();
+      const crownMatrix = treeTransform.matrix.clone();
+      treeTransform.position.set(x, y + 1.35, z);
+      treeTransform.updateMatrix();
+      const trunkMatrix = treeTransform.matrix.clone();
+      batch.records.push({
+        x, z, obstacle, matrices: [crownMatrix, trunkMatrix],
+        partData: [
+          { pivotY: 3.3, scale: [1, 1, 1], yaw: 0 },
+          { pivotY: .8, scale: [1, 1, 1], yaw: 0 }
+        ]
+      });
+      obs.push(obstacle);
+    } else {
+      const t1 = place(new THREE.Mesh(trunkG, trunkM), x, y + 1.35, z);
+      const t2 = place(new THREE.Mesh(canG, leafM[n % 2]), x, y + 2.9, z);
+      obs.push({ ...obstacle, ms: [t1, t2] });
+    }
+    n++;
+  }
+  if (batchGroundTrees) addDynamicTreeBatchGroups(scene, obs, treeBatches, trunkG, trunkM, 420);
   // granite boulders on the inselbergs
   const rockG = new THREE.DodecahedronGeometry(1.2), rockM = [lam(0x8a6a58), lam(0x7a5e4e)];
   const rock = (x, z, s) => { const y = hf(x, z); const r = place(new THREE.Mesh(rockG, rockM[obs.length % 2]), x, y + .3 * s, z); r.scale.set(s, s * (.7 + R() * .4), s * (.9 + R() * .5)); r.rotation.set(R(), R() * 6, R()); obs.push({ x, z, r: 1.15 * s, hp: 1, k: 'rock', h: 1.6 * s, ms: [r] }); };
@@ -1156,22 +1263,48 @@ function makeVariantMap(spec) {
         { geometry: trunkGeo, material: trunkMat }
       ], 450);
       // Ground maps use destructible trees with a biome-matched silhouette.
+      const batchGroundTrees = useInstancedGroundTrees();
+      const groundTreeRecords = [];
+      const treeTransform = batchGroundTrees ? new THREE.Object3D() : null;
       let ti = 0;
       for (let i = 0; i < groundTreeCount * 14 && ti < groundTreeCount; i++) {
         const x = (R() - .5) * 290, z = (R() - .5) * 290;
         if (roadD(x, z) < 4 || [...spawns, ...enemySpawns].some((p) => Math.hypot(x - p.x, z - p.z) < 16) ||
           Math.hypot(x - depot0.x, z - depot0.z) < 18 || onRunway(x, z, 55) || isWaterAt(x, z, 8)) continue;
-        const y = hf(x, z), trunk = new THREE.Mesh(trunkGeo, trunkMat), crown = new THREE.Mesh(treeGeo, leaf);
-        const crownScale = .78 + R() * .55;
-        trunk.position.set(x, y + (treeKind === 'pine' ? 1.05 : .85), z);
-        crown.position.set(x, y + (treeKind === 'drywood' ? 1.90 : crownHeight), z);
-        crown.scale.set(crownScale * (treeKind === 'olive' ? 1.15 : 1), treeKind === 'drywood' ? .56 : 1, crownScale * (treeKind === 'olive' ? 1.1 : 1));
-        trunk.rotation.y = R() * 6; crown.rotation.y = R() * 6;
-        trunk.castShadow = crown.castShadow = true;
-        trunk.receiveShadow = crown.receiveShadow = true;
-        scene.add(trunk, crown);
-        obs.push({ x, z, r: .88 * crownScale, hp: 1, k: 'tree', h: crownHeight + 1.5, ms: [trunk, crown] });
+        const y = hf(x, z), crownScale = .78 + R() * .55;
+        const trunkYaw = R() * 6, crownYaw = R() * 6;
+        const obstacle = { x, z, r: .88 * crownScale, hp: 1, k: 'tree', h: crownHeight + 1.5 };
+        const crownOffset = treeKind === 'drywood' ? 1.90 : crownHeight;
+        const trunkOffset = treeKind === 'pine' ? 1.05 : .85;
+        const crownScaleVector = [
+          crownScale * (treeKind === 'olive' ? 1.15 : 1),
+          treeKind === 'drywood' ? .56 : 1,
+          crownScale * (treeKind === 'olive' ? 1.1 : 1)
+        ];
+        if (batchGroundTrees) {
+          groundTreeRecords.push(makeDynamicTreeInstanceRecord(treeTransform, obstacle, y, {
+            crownOffset, crownScale: crownScaleVector, crownYaw,
+            trunkOffset, trunkYaw
+          }));
+          obs.push(obstacle);
+        } else {
+          const trunk = new THREE.Mesh(trunkGeo, trunkMat), crown = new THREE.Mesh(treeGeo, leaf);
+          trunk.position.set(x, y + trunkOffset, z);
+          crown.position.set(x, y + crownOffset, z);
+          crown.scale.set(crownScaleVector[0], crownScaleVector[1], crownScaleVector[2]);
+          trunk.rotation.y = trunkYaw; crown.rotation.y = crownYaw;
+          trunk.castShadow = crown.castShadow = true;
+          trunk.receiveShadow = crown.receiveShadow = true;
+          scene.add(trunk, crown);
+          obs.push({ ...obstacle, ms: [trunk, crown] });
+        }
         ti++;
+      }
+      if (batchGroundTrees && groundTreeRecords.length) {
+        addBubbleInstanceBatches(scene, obs, groundTreeRecords, [
+          { geometry: treeGeo, material: leaf, castShadow: true, receiveShadow: true },
+          { geometry: trunkGeo, material: trunkMat, castShadow: true, receiveShadow: true }
+        ], 450);
       }
     }
     const rockGeo = spec.biome === 'volcanic' ? new THREE.ConeGeometry(1.5, 2.8, 6)
