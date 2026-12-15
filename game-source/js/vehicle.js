@@ -31,9 +31,18 @@ export class Unit {
       batchVehicleArmorRenderMeshes(this.v);
       // These batches contain only unarmoured cosmetic fittings on the fixed hull
       // and turret. Wheels, moving parts, weapon geometry and armour remain visible.
+      // Include the merged cosmetic detail groups inside each wheel pivot as
+      // well as the hull/turret. Low settings can then drop small rims, bolts and
+      // trim at distance while keeping the actual wheel, track and vehicle body.
+      const runningGearDetailParents = new Set();
+      for (const wheel of this.v.wheels || []) {
+        if (wheel?.g) runningGearDetailParents.add(wheel.g);
+        if (wheel?.spin) runningGearDetailParents.add(wheel.spin);
+      }
       this.renderDetailMeshes = this.v.ext.filter((mesh) =>
         mesh && mesh.isMesh && mesh.name === 'Batched cosmetic vehicle details' &&
-        (mesh.parent === this.v.hull || mesh.parent === this.v.tu)
+        (mesh.parent === this.v.hull || mesh.parent === this.v.tu ||
+          runningGearDetailParents.has(mesh.parent))
       );
       // Non-player vehicles keep receiving scene shadows, but do not add a second
       // full set of vehicle meshes to the directional light's shadow render pass.
