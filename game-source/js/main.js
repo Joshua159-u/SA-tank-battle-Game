@@ -289,12 +289,24 @@ function applyGraphicsQuality(level, persist = true) {
   RN.shadowMap.enabled = q.shadows;
   RN.shadowMap.type = q.shadowType;
   RN.shadowMap.autoUpdate = q.shadows;
+  // Disable every shadow path on Low, not only the renderer's shadow-map pass.
+  // Keep each object's original flags so Medium/High/Ultra can restore them.
+  const shadowDefaults = applyGraphicsQuality.shadowDefaults || (applyGraphicsQuality.shadowDefaults = new WeakMap());
   for (const scene of [hangar.scene, battle.scene]) {
     scene.traverse((obj) => {
-      if (!obj.isLight || !obj.castShadow || !obj.shadow) return;
-      obj.shadow.mapSize.set(q.shadowSize, q.shadowSize);
+      if (obj.isMesh || obj.isLight) {
+        let original = shadowDefaults.get(obj);
+        if (!original) {
+          original = { castShadow: !!obj.castShadow, receiveShadow: !!obj.receiveShadow };
+          shadowDefaults.set(obj, original);
+        }
+        obj.castShadow = q.shadows && original.castShadow;
+        if (obj.isMesh) obj.receiveShadow = q.shadows && original.receiveShadow;
+      }
+      if (!obj.isLight || !obj.shadow) return;
+      if (q.shadows) obj.shadow.mapSize.set(q.shadowSize, q.shadowSize);
       if (obj.shadow.map) { obj.shadow.map.dispose(); obj.shadow.map = null; }
-      obj.shadow.needsUpdate = true;
+      obj.shadow.needsUpdate = q.shadows && obj.castShadow;
     });
   }
   resize();
