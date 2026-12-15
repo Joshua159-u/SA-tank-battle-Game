@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const TERRAIN_SEGMENT_SCALE = { low: .28, medium: .58, high: 1, ultra: 1.15 };
+const TERRAIN_SEGMENT_SCALE = { low: .16, medium: .5, high: 1, ultra: 1.15 };
 // Low uses one outer terrain mesh to avoid paying for dozens of tiny terrain draw calls.
 const TERRAIN_CHUNK_COUNT = { low: 1, medium: 2, high: 3, ultra: 4 };
 let terrainQualityLevel = 'high';
@@ -251,7 +251,10 @@ function bushCol(x, z, h) {
 function groundMesh(size, segs, drop, inner) {
   // Chunk Mode keeps the original quality-based terrain grid. Bubble Mode instead
   // uses one continuous outer surface; the moving environment bubble streams scenery.
-  const baseQualitySegments = Math.max(inner ? 72 : 180, Math.round(segs * terrainSegmentScale));
+  // The inner playable ground keeps its own detailed mesh. Low simplifies only
+  // the large outer terrain surface, which covers distant hills and approaches.
+  const minimumSegments = inner ? 72 : terrainQualityLevel === 'low' ? 144 : 180;
+  const baseQualitySegments = Math.max(minimumSegments, Math.round(segs * terrainSegmentScale));
   const bubbleDetailScale = !inner && environmentBubbleEnabled
     ? Math.min(1, environmentBubble.radius / Math.max(1, size * .5))
     : 1;
@@ -1284,7 +1287,7 @@ function makeVariantMap(spec) {
         if (batchGroundTrees) {
           groundTreeRecords.push(makeDynamicTreeInstanceRecord(treeTransform, obstacle, y, {
             crownOffset, crownScale: crownScaleVector, crownYaw,
-            trunkOffset, trunkYaw
+            trunkOffset, trunkYaw, crownPivotY: 3.3, trunkPivotY: .8
           }));
           obs.push(obstacle);
         } else {
