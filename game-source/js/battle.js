@@ -193,6 +193,8 @@ export class Battle {
     this.networkDamageSeq = 0;
     this.lastNetworkDamageSeq = 0;
     this.lastNetworkDamageSourceSpawnId = null;
+    this.projectileMeshPools = new Map();
+    this.projectileStatePool = [];
     this.bindInput();
   }
 
@@ -571,7 +573,7 @@ export class Battle {
     this.remotePlayer = null;
     this.pendingAIBotSpawns = [];
     this.pendingAIBotSpawnTimer = 0;
-    if (this.shells) for (const s of this.shells) this.scene.remove(s.m);
+    if (this.shells) for (const s of this.shells) this.releaseProjectile(s);
     this.fx.clear();
     const resetInstancedTrees = new Set();
     for (const o of this.obs || []) {
@@ -1474,7 +1476,15 @@ export class Battle {
     }
 
     const d = me.distanceTo(tp), ammo = e.curAmmo(), muzzleSpeed = ammo ? SHELL[ammo.t].v : 500;
-    const velocity = targetUnit === this.pl ? this.plVel : (targetUnit.vel || new THREE.Vector3());
+    const velocity = targetUnit === this.pl ? this.plVel
+      : (A.targetVelocity || (A.targetVelocity = new THREE.Vector3()));
+    if (targetUnit !== this.pl) {
+      if (targetUnit.vel) velocity.copy(targetUnit.vel);
+      else velocity.set(
+        Math.sin(targetUnit.hd || 0) * (targetUnit.spd || 0), 0,
+        Math.cos(targetUnit.hd || 0) * (targetUnit.spd || 0)
+      );
+    }
     const tof = d / Math.max(80, muzzleSpeed + e.spd);
     const lead = tp.clone().addScaledVector(velocity, tof * .75);
     A.jink -= dt;
@@ -1679,7 +1689,13 @@ export class Battle {
       tp.add(A.off);
       const playerDistance = Math.hypot(p.x - e.x, p.air === 'heli' ? p.y - e.y : 0, p.z - e.z);
       const leadAmmo = e.curAmmo() || { t: 'MG' };
-      tp.addScaledVector(this.plVel, playerDistance / SHELL[leadAmmo.t].v * .8);
+      const targetVelocity = p === this.pl
+        ? this.plVel
+        : (A.targetVelocity || (A.targetVelocity = new THREE.Vector3())).set(
+          Math.sin(p.hd || 0) * (p.spd || 0), 0, Math.cos(p.hd || 0) * (p.spd || 0)
+        );
+      if (p.air && p.vel) targetVelocity.copy(p.vel);
+      tp.addScaledVector(targetVelocity, playerDistance / SHELL[leadAmmo.t].v * .8);
     }
     e.aim(tp, dt);
     A.fireDelay -= dt;
@@ -1718,6 +1734,39 @@ export class Battle {
     this.sendNetworkPlayerShots(list.filter((shot) => shot && shot.from === this.pl));
     for (const shot of list) this.addShell(shot, false);
   }
+  acquireProjectile(geometry, material) {
+    const key = geometry === misGeo ? 'missile:' + material.uuid : 'shell:' + material.uuid;
+    const pool = this.projectileMeshPools.get(key);
+    const mesh = pool && pool.length ? pool.pop() : new THREE.Mesh(geometry, material);
+    mesh.userData.projectilePoolKey = key;
+    return mesh;
+  }
+  releaseProjectile(shell) {
+    if (!shell) return;
+    const mesh = shell.m;
+    if (mesh?.isMesh) {
+      mesh.removeFromParent();
+      const key = mesh.userData.projectilePoolKey;
+      if (key) {
+        let pool = this.projectileMeshPools.get(key);
+        if (!pool) this.projectileMeshPools.set(key, pool = []);
+        if (pool.length < 256) {
+          mesh.position.set(0, 0, 0);
+          mesh.quaternion.identity();
+          mesh.scale.setScalar(1);
+          mesh.visible = true;
+          pool.push(mesh);
+        }
+      }
+    }
+    shell.active = false;
+    shell.pos = shell.dir = shell.a = shell.from = shell.target = null;
+    shell.networkProjectileId = shell.networkProjectileUpdateSequence = undefined;
+    shell.networkSync = null;
+    shell.flak = shell.flakTargetTeam = shell.networkVisualOnly = shell.networkSilent = undefined;
+    if (shell.vel) shell.vel.set(0, 0, 0);
+    if (this.projectileStatePool.length < 512) this.projectileStatePool.push(shell);
+  }
   addShell(s, transmit = true) {
     const T = SHELL[s.a.t];
     const fallbackMat = trMat[s.from.team ? 1 : 0];
@@ -1731,9 +1780,38 @@ export class Battle {
     // P-51D MG rounds are simulated normally, but their individual flight meshes
     // are omitted. This keeps six-gun strafing light; impacts still register normally.
     const impactOnlyTracer = T.small && s.a.t === 'MG' && s.from && String(s.from.name || '').startsWith('P-51D');
+    const p51MachineGunLife = T.small && s.a.t === 'MG' && s.from && s.from.name === 'P-51D' ? 3.6 : null;
+    const shellLife = T.guided ? 9 : s.flak ? 3.5 : p51MachineGunLife || (T.small ? 5 : 4.5);
+    const shell = this.projectileStatePool.pop() || {
+      vel: new THREE.Vector3(),
+      stepFrom: new THREE.Vector3(),
+      stepVector: new THREE.Vector3(),
+      stepDirection: new THREE.Vector3(),
+      stepTo: new THREE.Vector3(),
+      targetVector: new THREE.Vector3(),
+      lookTarget: new THREE.Vector3(),
+      tracerPosition: new THREE.Vector3(),
+      tracerPlaceholder: { position: null, lookAt() {} },
+      active: false
+    };
+    shell.tracerPlaceholder.position = shell.tracerPosition;
+    shell.pos = s.pos;
+    shell.dir = s.dir;
+    shell.a = s.a;
+    shell.v = s.v;
+    shell.from = s.from;
+    shell.target = s.target || null;
+    shell.flak = s.flak || 0;
+    shell.flakTargetTeam = s.flakTargetTeam;
+    shell.networkVisualOnly = s.networkVisualOnly === true;
+    shell.networkProjectileId = s.networkProjectileId;
+    shell.networkProjectileUpdateSequence = Number(s.networkProjectileUpdateSequence) || 0;
+    shell.networkSilent = s.networkSilent === true;
+    shell.networkSync = null;
+    shell.smokeTimer = Number(s.smokeTimer) || 0;
     const m = impactOnlyTracer
-      ? { position: s.pos.clone(), lookAt() {} }
-      : new THREE.Mesh(T.guided || T.rocket ? misGeo : geoT, projectileMat);
+      ? shell.tracerPlaceholder
+      : this.acquireProjectile(T.guided || T.rocket ? misGeo : geoT, projectileMat);
     if (!impactOnlyTracer) {
       if (T.rocket) {
         // Larger arcade-only visual tracer so rockets remain readable in shared battles.
@@ -1747,10 +1825,15 @@ export class Battle {
       }
       m.position.copy(s.pos);
       this.scene.add(m);
+    } else {
+      m.position.copy(s.pos);
     }
-    const p51MachineGunLife = T.small && s.a.t === 'MG' && s.from && s.from.name === 'P-51D' ? 3.6 : null;
-    const shellLife = T.guided ? 9 : s.flak ? 3.5 : p51MachineGunLife || (T.small ? 5 : 4.5);
-    const shell = { ...s, m, impactOnlyTracer, vel: s.dir.clone().multiplyScalar(s.v), life: shellLife, dist: 0 };
+    shell.m = m;
+    shell.impactOnlyTracer = impactOnlyTracer;
+    shell.vel.copy(s.dir).multiplyScalar(s.v);
+    shell.life = shellLife;
+    shell.dist = 0;
+    shell.active = true;
     this.shells.push(shell);
     if (!s.networkSilent) {
       if (!T.small) { this.fx.burst(s.pos, 0xffc34d, 6, 5, .25); this.fx.puff(s.pos, 0xd8d2c4, 2, 1.2, 1); }
@@ -1786,7 +1869,9 @@ export class Battle {
     const syncNetworkProjectiles = this.networkMode && this.networkProjectileSyncTimer <= 0;
     if (syncNetworkProjectiles) this.networkProjectileSyncTimer = .08;
     const projectileUpdates = [];
-    for (const s of this.shells) {
+    let activeShells = 0;
+    for (let shellIndex = 0; shellIndex < this.shells.length; shellIndex++) {
+      const s = this.shells[shellIndex];
       const T = SHELL[s.a.t];
       // Every machine-gun bullet gets continuous collision checks along its path.
       // Three-metre swept segments preserve reliable hits without restoring per-frame
@@ -1808,7 +1893,7 @@ export class Battle {
           }
         }
         if (s.networkVisualOnly && s.networkProjectileId) {
-          const from = s.m.position.clone();
+          const from = s.stepFrom.copy(s.m.position);
           const sync = s.networkSync;
           if (sync) {
             sync.elapsed = Math.min(sync.duration, sync.elapsed + h);
@@ -1824,10 +1909,13 @@ export class Battle {
           continue;
         }
         if (T.guided) {
-          const tg = s.target ? new THREE.Vector3(s.target.x, s.target.y + 1.3, s.target.z) : s.from === this.pl ? this.aimPt.clone() : null;
+          const tg = s.target ? s.targetVector.set(s.target.x, s.target.y + 1.3, s.target.z)
+            : s.from === this.pl ? s.targetVector.copy(this.aimPt) : null;
           if (tg) s.vel.lerp(tg.sub(s.m.position).setLength(T.v), Math.min(1, 2.5 * h));
         } else s.vel.y -= 9.81 * h * (T.rocket ? .3 : 1);
-        const from = s.m.position.clone(), step = s.vel.clone().multiplyScalar(h), len = step.length(), dir = step.clone().normalize();
+        const from = s.stepFrom.copy(s.m.position);
+        const step = s.stepVector.copy(s.vel).multiplyScalar(h);
+        const len = step.length(), dir = s.stepDirection.copy(step).normalize();
         let best = null;
         if (!s.networkVisualOnly) {
           for (const u of this.units) {
@@ -1846,7 +1934,7 @@ export class Battle {
             if (hh && (!best || hh.distance < best.h.distance)) best = { u, h: hh };
           }
         }
-        const to = from.clone().add(step);
+        const to = s.stepTo.copy(from).add(step);
         if (s.networkVisualOnly) {
           s.m.position.copy(to); s.dist += len;
           continue;
@@ -1924,11 +2012,12 @@ export class Battle {
           interval: .08
         });
       }
-      s.m.lookAt(s.m.position.clone().add(s.vel));
-      if (s.life <= 0) this.scene.remove(s.m);
+      s.m.lookAt(s.lookTarget.copy(s.m.position).add(s.vel));
+      if (s.life <= 0) this.releaseProjectile(s);
+      else this.shells[activeShells++] = s;
     }
     if (projectileUpdates.length) this.sendNetworkProjectileStates(projectileUpdates);
-    this.shells = this.shells.filter((s) => s.life > 0);
+    this.shells.length = activeShells;
   }
   groundHit(s, p) {
     if (s?.m && p) s.m.position.copy(p);
@@ -3133,7 +3222,7 @@ export class Battle {
         p.drive(dt, inp, world);
         p.tick(dt);
       }
-      for (const u of this.units) if (u !== p && !u.networkPlayer) {
+      for (const u of this.units) if (u !== p && !u.networkPlayer && u.ai) {
         const wasAlive = u.alive;
         const ai = this.aiStep(u, dt);
         u.drive(dt, ai, world);
