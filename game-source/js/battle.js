@@ -201,8 +201,6 @@ export class Battle {
     this.visualProjectionMatrix = new THREE.Matrix4();
     this.visualFrustum = new THREE.Frustum();
     this.visualBounds = new THREE.Sphere(new THREE.Vector3(), 1);
-    this.hitcamRenderIntervalMs = 100;
-    this.lastHitcamRenderAt = 0;
     this.hitcamVisualRefresh = 0;
     this.bindInput();
   }
@@ -2290,7 +2288,6 @@ export class Battle {
     H.orbitDuration = 3.8;
     appendHitcamProjectiles(H.rep.root, H.projectiles, R);
     $('hitcam').style.display = 'block';
-    this.lastHitcamRenderAt = 0;
     this.hitcamVisualRefresh = 0;
   }
   stepHitcam(dt) {
@@ -3594,12 +3591,10 @@ export class Battle {
     const deploymentCamera = this.networkMode && this.deploySelectionOpen && this.deployCamera;
     this.RN.render(this.scene, deploymentCamera || this.cam);
     p.g.visible = !p.exploded && (p.alive || !!this.kc) && !this.awaitingSpawn;
-    const hitcamNow = performance.now();
-    if (!this.kc && $('hitcam').style.display !== 'none' && this.hc.rep &&
-        hitcamNow - (Number(this.lastHitcamRenderAt) || 0) >= this.hitcamRenderIntervalMs) {
-      // The X-ray inset is presentation-only. Draw it at 10 Hz while its state,
-      // projectile motion and all gameplay continue to update on every frame.
-      this.lastHitcamRenderAt = hitcamNow;
+    if (!this.kc && $('hitcam').style.display !== 'none' && this.hc.rep) {
+      // Render the inset after the main scene on every frame so the following
+      // main-scene clear never erases it and causes visible flicker. The damage
+      // overlay refresh remains time-sliced separately in stepHitcam().
       const r = $('hcview').getBoundingClientRect(), cr = this.RN.domElement.getBoundingClientRect();
       const x = r.left - cr.left, y = cr.bottom - r.bottom;
       this.RN.setScissorTest(true); this.RN.setScissor(x, y, r.width, r.height); this.RN.setViewport(x, y, r.width, r.height);
