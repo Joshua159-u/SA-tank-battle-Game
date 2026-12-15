@@ -24,8 +24,17 @@ export class Unit {
     this.name = name; this.isPlayer = o.player === true; this.spec = VEH[name]; this.scene = scene;
     this.camo = Number.isFinite(Number(o.camo)) ? Math.max(0, Math.floor(Number(o.camo))) : 0;
     this.v = buildVehicle(name, this.camo);
+    this.renderDetailMeshes = [];
+    this.renderDetailLodVisible = true;
+    this.renderDetailLodCheckAt = 0;
     if (!this.isPlayer) {
       batchVehicleArmorRenderMeshes(this.v);
+      // These batches contain only unarmoured cosmetic fittings on the fixed hull
+      // and turret. Wheels, moving parts, weapon geometry and armour remain visible.
+      this.renderDetailMeshes = this.v.ext.filter((mesh) =>
+        mesh && mesh.isMesh && mesh.name === 'Batched cosmetic vehicle details' &&
+        (mesh.parent === this.v.hull || mesh.parent === this.v.tu)
+      );
       // Non-player vehicles keep receiving scene shadows, but do not add a second
       // full set of vehicle meshes to the directional light's shadow render pass.
       this.v.root.traverse((object) => {
