@@ -18,6 +18,10 @@ export function setEnvironmentBubbleEnabled(enabled) {
   environmentBubbleEnabled = !!enabled;
 }
 
+export function isEnvironmentBubbleEnabled() {
+  return environmentBubbleEnabled;
+}
+
 export function setTerrainQuality(level) {
   terrainSegmentScale = TERRAIN_SEGMENT_SCALE[level] || TERRAIN_SEGMENT_SCALE.high;
   terrainChunkCount = TERRAIN_CHUNK_COUNT[level] || TERRAIN_CHUNK_COUNT.high;
