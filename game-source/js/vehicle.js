@@ -80,6 +80,14 @@ export class Unit {
         this.x += cg.x; this.y += cg.y; this.z += cg.z;
       }
     }
+    this.visualElapsed = 0;
+    this.visualWheelLeftSpeed = 0;
+    this.visualWheelRightSpeed = 0;
+    this.visualWheelTracked = false;
+    this.visualSteerAngle = 0;
+    this.visualRotorRate = 0;
+    this.visualTailRotorRate = 0;
+    this.visualPropRate = 0;
     this.place();
   }
 
@@ -461,6 +469,15 @@ export class Unit {
   // ── ground physics ──
   drive(dt, inp, world) {
     const S = this.spec, M = S.m, L = this.v.L, W = this.v.W;
+    // Accumulate only for cosmetic motion; movement and collision physics remain per-frame.
+    this.visualElapsed = Math.min(.35, (Number(this.visualElapsed) || 0) + dt);
+    this.visualWheelLeftSpeed = 0;
+    this.visualWheelRightSpeed = 0;
+    this.visualWheelTracked = false;
+    this.visualSteerAngle = Number(this.steerA) || 0;
+    this.visualRotorRate = 0;
+    this.visualTailRotorRate = 0;
+    this.visualPropRate = 0;
     this.time += dt;
     // Complete any eligible takeover automatically after its ten-second delay,
     // so the replacement physically occupies the station before it is used.
@@ -537,16 +554,12 @@ export class Unit {
     this.g.rotation.set(this.g.rotation.x + this.pv * dt, this.hd, this.g.rotation.z + this.rv * dt);
     this.y = (hF + hB + hLf + hRt) / 4 - (lost ? .12 : 0);
     this.place(true);
-    // Wheel / track animation
+    // Save wheel / track speeds for a separate staggered visual-only update.
     const vl = this.spd - this.yr * W / 2, vr = this.spd + this.yr * W / 2;
-    for (const wh of this.v.wheels) {
-      const sv = tracked ? (wh.side > 0 ? vl : vr) : this.spd;
-      if (!this.alive && tracked) continue;
-      if (tracked && this.trackBroken(wh.side)) continue;
-      wh.spin.rotation.x += sv * dt / wh.r;
-      if (wh.steer) wh.g.rotation.y = (this.steerA || 0) * (wh.z > 0 ? 1 : -1);
-    }
-    for (const t of this.v.tracks) t.tex.offset.x -= (t.side > 0 ? vl : vr) * dt * 5.5 / 1;
+    this.visualWheelLeftSpeed = vl;
+    this.visualWheelRightSpeed = vr;
+    this.visualWheelTracked = tracked;
+    this.visualSteerAngle = Number(this.steerA) || 0;
   }
 
   move(dt, world, L, W) {
@@ -622,8 +635,8 @@ export class Unit {
       const lf = this.vel.dot(h), ls = this.vel.dot(side);
       this.q.setFromEuler(new THREE.Euler(lf / vmax * .28, this.hd, -ls / vmax * .3 + -inp.steer * .12, 'YXZ'));
       this.spd = this.vel.length();
-      if (this.v.rotor) this.v.rotor.rotation.y += dt * (this.alive ? 22 : 4);
-      if (this.v.tailRotor) this.v.tailRotor.rotation.x += dt * 40;
+      this.visualRotorRate = this.alive ? 22 : 4;
+      this.visualTailRotorRate = 40;
     } else {
       const vmax = S.vmax / 3.6 * AIR_SCALE, stall = S.vstall / 3.6 * AIR_SCALE;
       this.thr = clamp(this.thr + (inp.thr || 0) * dt * .6, 0, 1);
@@ -763,7 +776,7 @@ export class Unit {
       this.y = Math.min(this.y, 900);
       this.spd = this.vel.length();
       const e = new THREE.Euler().setFromQuaternion(this.q, 'YXZ'); this.hd = e.y;
-      if (this.v.prop) this.v.prop.rotation.z += dt * (this.alive ? 20 + this.thr * 40 : 3);
+      this.visualPropRate = this.alive ? 20 + this.thr * 40 : 3;
     }
     this.place();
   }
@@ -802,7 +815,7 @@ export class Unit {
     if (lift) { this.landed = false; this.y = g2 + 1.5 + cg.y; this.vel.y = 3; }
     this.gearDown = true;
     if (this.v.gear) this.v.gear.forEach((part) => (part.visible = true));
-    if (this.v.prop) this.v.prop.rotation.z += dt * (this.alive ? 10 + this.thr * 40 : 0);
+    this.visualPropRate = this.alive ? 10 + this.thr * 40 : 0;
     this.place();
   }
 
@@ -1238,6 +1251,40 @@ export class Unit {
       if (this.v.tailRotor) this.v.tailRotor.rotation.x += dt * 40;
     } else if (this.air === 'plane' && this.v.prop) {
       this.v.prop.rotation.z += dt * (this.alive ? 20 + Math.max(0, Number(this.thr) || 0) * 40 : 3);
+    }
+  }
+
+  // Rendering-only motion. Called at a distance-aware cadence by the battle renderer.
+  // This never changes vehicle position, collisions, suspension, or AI state.
+  animateDriveVisuals() {
+    const elapsed = Math.min(.35, Math.max(0, Number(this.visualElapsed) || 0));
+    if (!this.v || elapsed <= 0) return;
+    this.visualElapsed = 0;
+
+    if (this.air === 'heli') {
+      if (this.v.rotor) this.v.rotor.rotation.y += elapsed * (Number(this.visualRotorRate) || 0);
+      if (this.v.tailRotor) this.v.tailRotor.rotation.x += elapsed * (Number(this.visualTailRotorRate) || 0);
+      return;
+    }
+    if (this.air === 'plane') {
+      if (this.v.prop) this.v.prop.rotation.z += elapsed * (Number(this.visualPropRate) || 0);
+      return;
+    }
+
+    const leftSpeed = Number(this.visualWheelLeftSpeed) || 0;
+    const rightSpeed = Number(this.visualWheelRightSpeed) || 0;
+    const tracked = !!this.visualWheelTracked;
+    for (const wheel of this.v.wheels || []) {
+      if (!wheel || (!this.alive && tracked)) continue;
+      if (tracked && this.trackBroken(wheel.side)) continue;
+      const speed = tracked ? (wheel.side > 0 ? leftSpeed : rightSpeed) : (Number(this.spd) || 0);
+      if (wheel.spin && Number(wheel.r) > 0) wheel.spin.rotation.x += speed * elapsed / wheel.r;
+      if (wheel.steer && wheel.g) {
+        wheel.g.rotation.y = (Number(this.visualSteerAngle) || 0) * (wheel.z > 0 ? 1 : -1);
+      }
+    }
+    for (const track of this.v.tracks || []) {
+      if (track.tex) track.tex.offset.x -= (track.side > 0 ? leftSpeed : rightSpeed) * elapsed * 5.5;
     }
   }
   tick(dt) {
