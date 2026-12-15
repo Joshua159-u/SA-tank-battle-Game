@@ -30,6 +30,7 @@ export class FX {
     this.freeSmoke = [];
     this.smokePool = [];
     this.dummy = new THREE.Object3D();
+    this.puffPosition = new THREE.Vector3();
     this.particleColor = new THREE.Color();
     this.particleMesh = makeInstancedPool(
       scene,
@@ -110,6 +111,14 @@ export class FX {
     this.smokeMesh.setColorAt(smoke.index, smoke.color);
     this.smokeMesh.instanceMatrix.needsUpdate = true;
     if (this.smokeMesh.instanceColor) this.smokeMesh.instanceColor.needsUpdate = true;
+  }
+  // Reuse one scratch vector for recurring ambient smoke. puff() copies it
+  // immediately into a pooled smoke object, so no per-puff Vector3 is needed.
+  puffAt(x, y, z, col, grow = 2.5, life = 2, rise = 2) {
+    if (!this.freeSmoke.length) return false;
+    this.puffPosition.set(x, y, z);
+    this.puff(this.puffPosition, col, grow, life, rise);
+    return true;
   }
   // A wheel that came off: it rolls, bounces down hills, slows and topples over.
   addDebris(d) {
