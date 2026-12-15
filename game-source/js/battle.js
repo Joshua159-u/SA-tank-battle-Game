@@ -3589,7 +3589,31 @@ export class Battle {
     const showPlayerModel = !sniper && !p.exploded && (p.alive || !!this.kc) && !this.awaitingSpawn;
     p.g.visible = showPlayerModel;
     const deploymentCamera = this.networkMode && this.deploySelectionOpen && this.deployCamera;
-    this.RN.render(this.scene, deploymentCamera || this.cam);
+    const renderCamera = deploymentCamera || this.cam;
+    // Distant AI units keep their full gameplay model and armour raycasts, while
+    // non-essential exterior fittings use a distance LOD to lower draw calls.
+    const lodNow = performance.now();
+    const quality = this.graphicsQuality || 'high';
+    const detailDistance = quality === 'low' ? 68 : quality === 'medium' ? 96 : 132;
+    const detailDistanceSq = detailDistance * detailDistance;
+    const detailRestoreSq = detailDistanceSq * .72 * .72;
+    for (const unit of this.units) {
+      if (!unit || unit === p || !unit.renderDetailMeshes?.length ||
+          lodNow - (unit.renderDetailLodCheckAt || 0) < 180) continue;
+      unit.renderDetailLodCheckAt = lodNow;
+      const dx = renderCamera.position.x - unit.g.position.x;
+      const dy = renderCamera.position.y - unit.g.position.y;
+      const dz = renderCamera.position.z - unit.g.position.z;
+      const distanceSq = dx * dx + dy * dy + dz * dz;
+      const showDetails = unit.renderDetailLodVisible
+        ? distanceSq < detailDistanceSq
+        : distanceSq < detailRestoreSq;
+      if (showDetails !== unit.renderDetailLodVisible) {
+        unit.renderDetailLodVisible = showDetails;
+        for (const mesh of unit.renderDetailMeshes) mesh.visible = showDetails;
+      }
+    }
+    this.RN.render(this.scene, renderCamera);
     p.g.visible = !p.exploded && (p.alive || !!this.kc) && !this.awaitingSpawn;
     if (!this.kc && $('hitcam').style.display !== 'none' && this.hc.rep) {
       // Render the inset after the main scene on every frame so the following
