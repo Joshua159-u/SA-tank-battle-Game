@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
 const TERRAIN_SEGMENT_SCALE = { low: .28, medium: .58, high: 1, ultra: 1.15 };
-const TERRAIN_CHUNK_COUNT = { low: 2, medium: 2, high: 3, ultra: 4 };
+// Grid width gives 25 / 16 / 9 / 4 independently cullable outer-map tiles.
+const TERRAIN_CHUNK_COUNT = { low: 5, medium: 4, high: 3, ultra: 2 };
 let terrainSegmentScale = TERRAIN_SEGMENT_SCALE.high;
 let terrainChunkCount = TERRAIN_CHUNK_COUNT.high;
 export function setTerrainQuality(level) {
