@@ -1881,7 +1881,7 @@ function enterMultiplayerFreePlay(payload = {}) {
   mpFreePlayRoot.querySelector('#mpFreeplayMapName').textContent = String(worldInfo.mapName || mapId).toUpperCase();
   mpFreePlayRoot.querySelector('#mpFreeplayStatus').textContent = 'Connected · shared world loading';
   mpFreePlayRoot.querySelector('#mpFreeplayLoad').textContent = worldInfo.lowPower
-    ? 'Light graphics enabled · 30 FPS · shared traffic simulation'
+    ? 'Light graphics enabled · adaptive frame rate · shared traffic simulation'
     : 'Enhanced graphics · shared traffic simulation';
   mpFreePlayRoot.hidden = false;
   mode = 'mp-freeplay';
