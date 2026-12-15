@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { VEH, NATIONS, SHELL, MOD, isAir } from './data.js';
 import { Unit, wrapA, AIR_SCALE, HELI_SCALE } from './vehicle.js';
-import { buildWorld, mapImage, hf, sky, ARENA, AIR, MAP_NAME, SPAWNS, ENEMY_SPAWNS, setMap, mapFor, MAP_ID, MAP_SKY, MAP_FOG, onRunway, onRunwayAt, runway, enemyRunway, updateEnvironmentBubble } from './terrain.js';
+import { buildWorld, mapImage, hf, sky, ARENA, AIR, MAP_NAME, SPAWNS, ENEMY_SPAWNS, setMap, mapFor, MAP_ID, MAP_SKY, MAP_FOG, onRunway, onRunwayAt, runway, enemyRunway, updateEnvironmentBubble, isEnvironmentBubbleEnabled } from './terrain.js';
 import { traceArmor, resolveHit, blast } from './damage.js';
 import { buildVehicle, setView, paintDamage } from './models.js';
 import { drawDamage, drawMini, drawFull } from './hud.js';
@@ -201,7 +201,8 @@ export class Battle {
   // ───────────── lifecycle ─────────────
   // Swap the battlefield. The map is chosen per match from the vehicle you deploy with (see mapFor).
   loadMap(id) {
-    if (this.obs && this.mapId === id) return;
+    const renderMode = isEnvironmentBubbleEnabled() ? 'bubble' : 'chunks';
+    if (this.obs && this.mapId === id && this.environmentRenderMode === renderMode) return;
     if (this.obs && this.obs.root) {
       this.scene.remove(this.obs.root);
       const mapMaterials = new Set();
@@ -214,6 +215,7 @@ export class Battle {
     setMap(id); this.mapId = MAP_ID;
     sky(this.scene, MAP_SKY[0], MAP_SKY[1]); this.scene.fog = new THREE.Fog(MAP_FOG, MAP_ID === 'drakensberg' ? 350 : 220, MAP_ID === 'drakensberg' ? 3200 : 2200);
     this.obs = buildWorld(this.scene);
+    this.environmentRenderMode = renderMode;
     this.mapImg = mapImage(this.obs, 560); this.caps = this.obs.caps;
   }
   // Ground spawns are fixed in a line: player on the west, opponents on the east.
