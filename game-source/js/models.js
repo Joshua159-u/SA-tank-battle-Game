@@ -3094,7 +3094,7 @@ function batchVehicleCosmeticMeshes(c) {
       material && !Array.isArray(material) && material.isMaterial &&
       !material.transparent && !(material.alphaTest > 0) && material.depthWrite !== false &&
       mesh.visible && mesh.parent && !mesh.isSkinnedMesh && !mesh.isInstancedMesh &&
-      !userDataKeys.length && !mesh.name && !geometry.groups?.length &&
+      !userDataKeys.length && !mesh.name &&
       !Object.keys(geometry.morphAttributes || {}).length &&
       (!geometry.drawRange || (geometry.drawRange.start === 0 &&
         (geometry.drawRange.count === Infinity || geometry.drawRange.count === geometry.attributes.position.count))) &&
@@ -3209,7 +3209,7 @@ export function batchVehicleArmorRenderMeshes(v) {
       material.isMaterial && material.visible !== false && !material.transparent &&
       !(material.alphaTest > 0) && material.depthWrite !== false &&
       mesh.visible && mesh.parent && !mesh.isSkinnedMesh && !mesh.isInstancedMesh &&
-      !mesh.name && !geometry.groups?.length &&
+      !mesh.name &&
       !Object.keys(geometry.morphAttributes || {}).length &&
       (!geometry.drawRange || (geometry.drawRange.start === 0 &&
         (geometry.drawRange.count === Infinity || geometry.drawRange.count === geometry.attributes.position.count))) &&
@@ -3239,6 +3239,7 @@ export function batchVehicleArmorRenderMeshes(v) {
   }
 
   let batchCount = 0;
+  let sourceMeshCount = 0;
   for (const group of groups.values()) {
     if (group.meshes.length < 2) {
       retained.push(...group.meshes);
@@ -3288,12 +3289,14 @@ export function batchVehicleArmorRenderMeshes(v) {
       source.material = raycastMaterial;
     }
     retained.push(visual);
+    sourceMeshCount += group.meshes.length;
     batchCount++;
   }
 
   v.ext = retained;
   v.aiArmorRenderBatched = true;
   v.aiArmorRenderBatchCount = batchCount;
+  v.aiArmorRenderSourceCount = sourceMeshCount;
   return batchCount;
 }
 
