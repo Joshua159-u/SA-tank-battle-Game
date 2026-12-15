@@ -3,7 +3,7 @@ import { VEH, NATIONS, SHELL, MOD, isAir } from './data.js';
 import { Unit, wrapA, AIR_SCALE, HELI_SCALE } from './vehicle.js';
 import { buildWorld, mapImage, hf, sky, ARENA, AIR, MAP_NAME, SPAWNS, ENEMY_SPAWNS, setMap, mapFor, MAP_ID, MAP_SKY, MAP_FOG, onRunway, onRunwayAt, runway, enemyRunway, updateEnvironmentBubble, isEnvironmentBubbleEnabled } from './terrain.js';
 import { traceArmor, resolveHit, blast } from './damage.js';
-import { buildVehicle, setView, paintDamage } from './models.js';
+import { buildVehicle, setView, paintDamage, batchVehicleArmorRenderMeshes } from './models.js';
 import { drawDamage, drawMini, drawFull } from './hud.js';
 import { FX } from './fx.js';
 import { addLine } from './hangar.js';
@@ -11,6 +11,10 @@ import { sGun, sHit, sGround, sExplosion, sReloaded, sUi, engine, engineOff, Sou
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const shellAmmoType = (shell) => {
+  const type = typeof shell?.a?.t === 'string' ? shell.a.t : '';
+  return Object.prototype.hasOwnProperty.call(SHELL, type) ? type : null;
+};
 const fmtInt = (value) => Math.round(Number(value) || 0).toLocaleString('en-US');
 const isBomberAircraft = (name) => {
   const V = VEH[name];
@@ -1777,19 +1781,21 @@ export class Battle {
     if (this.projectileStatePool.length < 512) this.projectileStatePool.push(shell);
   }
   addShell(s, transmit = true) {
-    const T = SHELL[s.a.t];
+    const type = shellAmmoType(s);
+    if (!type) { console.warn('Ignored projectile without a valid ammo type.'); return null; }
+    const T = SHELL[type];
     const fallbackMat = trMat[s.from.team ? 1 : 0];
-    const projectileMat = ammoBulletMats[s.a.t] || fallbackMat;
+    const projectileMat = ammoBulletMats[type] || fallbackMat;
     if (transmit && this.networkMode && s.from === this.pl) this.sendNetworkPlayerShots([s]);
     if (this.networkMode && this.networkRole === 'host' && s.from && s.from.networkAIId && !T.guided && !T.rocket) {
       this.sendNetworkPacket({type:'battle-ai-shot',role:this.networkRole,aiId:s.from.networkAIId,
-        ammo:{t:s.a.t,n:String(s.a.n||s.a.t).slice(0,60),pen:clamp(Number(s.a.pen)||0,0,5000)},
+        ammo:{t:type,n:String(s.a.n||type).slice(0,60),pen:clamp(Number(s.a.pen)||0,0,5000)},
         pos:s.pos.toArray(),dir:s.dir.toArray(),speed:Number(s.v)||T.v});
     }
     // P-51D MG rounds are simulated normally, but their individual flight meshes
     // are omitted. This keeps six-gun strafing light; impacts still register normally.
-    const impactOnlyTracer = T.small && s.a.t === 'MG' && s.from && String(s.from.name || '').startsWith('P-51D');
-    const p51MachineGunLife = T.small && s.a.t === 'MG' && s.from && s.from.name === 'P-51D' ? 3.6 : null;
+    const impactOnlyTracer = T.small && type === 'MG' && s.from && String(s.from.name || '').startsWith('P-51D');
+    const p51MachineGunLife = T.small && type === 'MG' && s.from && s.from.name === 'P-51D' ? 3.6 : null;
     const shellLife = T.guided ? 9 : s.flak ? 3.5 : p51MachineGunLife || (T.small ? 5 : 4.5);
     const shell = this.projectileStatePool.pop() || {
       vel: new THREE.Vector3(),
@@ -1828,7 +1834,7 @@ export class Battle {
       }
       if (T.small) {
         // The Impala Mk I's in-game 7.62 mm MG round is deliberately easier to see than its fine tracer streak.
-        const impalaGunRound = s.a.t === 'MG' && s.from && s.from.name === 'Impala Mk I';
+        const impalaGunRound = type === 'MG' && s.from && s.from.name === 'Impala Mk I';
         const size = impalaGunRound ? .9 : .6;
         m.scale.set(size, size, impalaGunRound ? .88 : .7);
       }
@@ -1858,13 +1864,13 @@ export class Battle {
         if (playGunSound) this.smallGunSoundTimers.set(owner, now + 85);
       }
       if (playGunSound) sGun(
-        T.guided ? 'missile' : T.rocket ? 'rocket' : s.a.t === 'MG' ? 'mg' : T.small ? 'ac' : 'gun',
+        T.guided ? 'missile' : T.rocket ? 'rocket' : type === 'MG' ? 'mg' : T.small ? 'ac' : 'gun',
         this.dl(s.pos),
         s.from === this.pl,
         {
           vehicle: s.from && s.from.name,
-          weapon: s.a.t === 'MG' && s.from && s.from.mg ? s.from.mg.name : s.from && s.from.spec && s.from.spec.gun && s.from.spec.gun.name || s.a.n,
-          ammo: s.a.t,
+          weapon: type === 'MG' && s.from && s.from.mg ? s.from.mg.name : s.from && s.from.spec && s.from.spec.gun && s.from.spec.gun.name || s.a.n,
+          ammo: type,
           power: s.from && s.from.spec && s.from.spec.mass ? Math.sqrt(s.from.spec.mass / 20) : 1
         }
       );
@@ -1881,13 +1887,15 @@ export class Battle {
     let activeShells = 0;
     for (let shellIndex = 0; shellIndex < this.shells.length; shellIndex++) {
       const s = this.shells[shellIndex];
-      const T = SHELL[s.a.t];
+      const type = shellAmmoType(s);
+      if (!type) { this.releaseProjectile(s); continue; }
+      const T = SHELL[type];
       // Every machine-gun bullet gets continuous collision checks along its path.
       // Three-metre swept segments preserve reliable hits without restoring per-frame
       // projectile meshes for the P-51D.
       // MG rounds use a longer swept ray. Armour is still tested along the
       // complete segment, reducing repeated raycasts without skipping plates.
-      const collisionStep = T.small && s.a.t === 'MG' ? 15 : 3;
+      const collisionStep = T.small && type === 'MG' ? 15 : 3;
       const n = Math.max(1, Math.ceil(s.vel.length() * dt / collisionStep));
       const h = dt / n;
       for (let i = 0; i < n && s.life > 0; i++) {
@@ -1933,7 +1941,7 @@ export class Battle {
                 (u.team || 0) === ((s.from && s.from.team) || 0)) continue;
             // Machine-gun rounds pass through wrecks. They only trigger hit feedback
             // and damage calculations against vehicles that are still alive.
-            if (T.small && s.a.t === 'MG' && !u.alive) continue;
+            if (T.small && type === 'MG' && !u.alive) continue;
             const rad = u.air ? 11 : u.spec.m.L * .75 + 1;
             const dx = u.x - from.x, dy = u.y + 1.2 - from.y, dz = u.z - from.z;
             const along = clamp(dx * dir.x + dy * dir.y + dz * dir.z, 0, len);
@@ -1978,7 +1986,7 @@ export class Battle {
         if (to.y < hf(to.x, to.z)) { this.groundHit(s, to); s.life = 0; break; }
         // High-flying MG rounds cannot reach ground obstacles. Skip the expensive
         // obstacle-list scan unless the swept path is close to terrain level.
-        const machineGunRound = T.small && s.a.t === 'MG';
+        const machineGunRound = T.small && type === 'MG';
         const midX = (from.x + to.x) * .5, midZ = (from.z + to.z) * .5;
         const groundAlongPath = Math.max(hf(from.x, from.z), hf(midX, midZ), hf(to.x, to.z));
         const needsObstacleTest = !machineGunRound || Math.min(from.y, to.y) < groundAlongPath + 18;
@@ -2013,7 +2021,7 @@ export class Battle {
         projectileUpdates.push({
           projectileId: s.networkProjectileId,
           sequence: s.networkProjectileUpdateSequence,
-          ammo: { t: s.a.t, n: String(s.a.n || s.a.t).slice(0, 60), pen: clamp(Number(s.a.pen) || 0, 0, 5000) },
+          ammo: { t: type, n: String(s.a.n || type).slice(0, 60), pen: clamp(Number(s.a.pen) || 0, 0, 5000) },
           pos: s.m.position.toArray(),
           velocity: s.vel.toArray(),
           life: Math.max(0, s.life),
@@ -2029,9 +2037,11 @@ export class Battle {
     this.shells.length = activeShells;
   }
   groundHit(s, p) {
+    const type = shellAmmoType(s);
+    if (!type) { if (s) s.life = 0; return; }
     if (s?.m && p) s.m.position.copy(p);
-    const T = SHELL[s.a.t];
-    sGround(this.dl(p), !!T.splash && !T.small, { ammo: s.a.t, source: s.from && s.from.name });
+    const T = SHELL[type];
+    sGround(this.dl(p), !!T.splash && !T.small, { ammo: type, source: s.from && s.from.name });
     this.fx.burst(p, 0x6b5a3a, T.splash ? 16 : 6, T.splash ? 9 : 5, .8);
     if (T.splash && !T.small) { this.fx.puff(p, 0x4a4036, 4, 1.6, 2); this.fx.burst(p, 0xff9a2a, 10, 8, .35); }
     if (T.splash) for (const u of this.units) if (u !== s.from && (!u.networkPlayer || s.from === this.pl || (this.networkMode && s.from && s.from.networkAIId)) && (u.team || 0) !== ((s.from && s.from.team) || 0) && Math.hypot(u.x - p.x, u.z - p.z) < T.splash + u.spec.m.L * .5 && Math.abs(u.y - p.y) < 6) {
@@ -2131,6 +2141,8 @@ export class Battle {
     return this.awardPlayerKill(unit, credit.ammo, credit.vehicleName);
   }
   impact(s, u, h, dir) {
+    const type = shellAmmoType(s);
+    if (!type) return;
     if (s?.m && h?.point) s.m.position.copy(h.point);
     const networkTarget = u.networkPlayer && s.from === this.pl;
     if (networkTarget && Number(u.networkSpawnShield) > 0) {
@@ -2143,8 +2155,8 @@ export class Battle {
     for (const md of u.v.modules) if (md.hp <= 0) md.destroyFlashUntil = 0;
     const airHealthBefore = Number.isFinite(u.shp) ? u.shp : null;
     const wasAlive = u.alive, R = resolveHit(u, h, dir, s.a, s.dist, s.from);
-    const T = SHELL[s.a.t];
-    sHit(R.kind, this.dl(h.point), !T.small, u === this.pl, { ammo: s.a.t, source: s.from && s.from.name, weapon: s.a.n });
+    const T = SHELL[type];
+    sHit(R.kind, this.dl(h.point), !T.small, u === this.pl, { ammo: type, source: s.from && s.from.name, weapon: s.a.n });
     if (u.air && u.alive) {
       u.shp -= T.dmg * (T.splash ? 1.6 : 1) * (R.kind === 'pen' ? 1 : .7);
       if (u.shp < u.shpMax * .45 && !u.fire && Math.random() < .25) { u.fire = 12; R.events.push('FIRE'); }
@@ -2160,6 +2172,8 @@ export class Battle {
     this.report(s, u, R, wasAlive);
   }
   report(s, u, R, wasAlive) {
+    const type = shellAmmoType(s);
+    if (!type) return;
     const mine = s.from === this.pl, onMe = u === this.pl;
     const ev = [...new Set(R.events)].filter((x) => !/damaged$/.test(x) || R.events.length < 4).slice(0, 4).join(', ');
     const txt = R.kind === 'ricochet' ? 'Ricochet' : R.kind === 'nopen' ? 'Non-penetration' : R.kind === 'blast' ? 'Near miss' : R.kind === 'part' ? 'Hit' : 'Penetration';
@@ -2167,7 +2181,7 @@ export class Battle {
     if (mine) {
       // Machine guns and autocannons fire many rounds, so non-penetrating hits are shown too, but at most every ~1.2 s
       // (penetrations and kills always replace what is on screen).
-      const small = SHELL[s.a.t].small, now = performance.now();
+      const small = SHELL[type].small, now = performance.now();
       const blastDamage = R.kind === 'blast' && R.hits && R.hits.size > 0;
       const showDamageXray = R.kind !== 'blast' || blastDamage;
       const smallHitcamReady = !small || now - (Number(this.hcLast) || 0) >= 160;
@@ -2259,6 +2273,9 @@ export class Battle {
     H.projectiles = [];
     const rep = buildVehicle(u.name, 0);
     syncHitcamReplica(rep, u.v);
+    // The hit-camera is a second render of the same vehicle. Batch its outer
+    // armour only; individual source plates stay attached for the real hit tests.
+    batchVehicleArmorRenderMeshes(rep);
     H.hits = new Set(R.hits);
     rep.crewSwitchingRoles = new Set(u.getCrewSwitchingRoles());
     setView(rep, R.overpressure ? 'pen' : 'xray'); paintDamage(rep, H.hits, performance.now(), u.time, H.armorHits);
