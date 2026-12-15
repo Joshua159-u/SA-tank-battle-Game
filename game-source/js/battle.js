@@ -3387,8 +3387,8 @@ export class Battle {
     this.fx.step(dt);
     // fire & smoke
     for (const u of this.units) {
-      if (u.fire > 0 && Math.random() < dt * 14) this.fx.puff(new THREE.Vector3(u.x, u.y + 1.5, u.z), Math.random() < .4 ? 0xff7a20 : 0x2b2b2b, 3, 1.6, 3);
-      if (!u.alive && Math.random() < dt * 4) this.fx.puff(new THREE.Vector3(u.x + (Math.random() - .5), u.y + 1.6, u.z), 0x2b2b2b, 4, 2.5, 3.5);
+      if (u.fire > 0 && Math.random() < dt * 14) this.fx.puffAt(u.x, u.y + 1.5, u.z, Math.random() < .4 ? 0xff7a20 : 0x2b2b2b, 3, 1.6, 3);
+      if (!u.alive && Math.random() < dt * 4) this.fx.puffAt(u.x + (Math.random() - .5), u.y + 1.6, u.z, 0x2b2b2b, 4, 2.5, 3.5);
     }
     // repair / resupply / extinguish
     // Aircraft service: a plane stopped on the runway, or a helicopter landed on the runway,
