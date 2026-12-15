@@ -68,6 +68,9 @@ export class Multiplayer3D {
     this.lastPositionSend = 0;
     this.lastTrafficSend = 0;
     this.lastRender = 0;
+    this.trafficAiIntervalMs = 50;
+    this.latestStatePackets = new Map();
+    this.stateSendInFlight = false;
     this.role = 'host';
     this.powerScore = 0;
     this.lowPower = false;
@@ -99,6 +102,8 @@ export class Multiplayer3D {
     const power = devicePower();
     this.powerScore = power.score;
     this.lowPower = power.low;
+    // Ambient traffic runs below the render rate; clients interpolate between AI ticks.
+    this.trafficAiIntervalMs = this.lowPower ? 1000 / 15 : 1000 / 20;
 
     this.oldPixelRatio = this.renderer.getPixelRatio();
     this.oldShadowEnabled = this.renderer.shadowMap.enabled;
@@ -242,6 +247,17 @@ export class Multiplayer3D {
       item.root.position.set(item.x, hf(item.x, item.z), item.z);
       return item;
     });
+
+    // Offset each ambient vehicle's first update so their work is spread across frames.
+    const now = performance.now();
+    const count = Math.max(1, this.traffic.length);
+    this.traffic.forEach((item, index) => {
+      item.previousX = item.x;
+      item.previousZ = item.z;
+      item.previousHeading = item.heading;
+      item.lastAiUpdate = now;
+      item.nextAiUpdate = now + (index * this.trafficAiIntervalMs) / count;
+    });
   }
 
   updateAuthority() {
@@ -296,10 +312,43 @@ export class Multiplayer3D {
   }
 
   send(packet) {
+    if (!packet || typeof packet !== 'object') return;
+
+    // Position/traffic are replaceable snapshots: keep only the newest state of each type.
+    if (packet.type === 'free-drive-position' || packet.type === 'free-drive-traffic-state') {
+      this.latestStatePackets.set(packet.type, packet);
+      void this.flushStatePackets();
+      return;
+    }
+
     try {
       Promise.resolve(this.sendPacket(packet)).catch((error) => console.warn('3D multiplayer update:', error));
     } catch (error) {
       console.warn('3D multiplayer update:', error);
+    }
+  }
+
+  async flushStatePackets() {
+    if (this.stateSendInFlight || typeof this.sendPacket !== 'function') return;
+    this.stateSendInFlight = true;
+
+    try {
+      while (this.latestStatePackets.size) {
+        const next = this.latestStatePackets.entries().next().value;
+        if (!next) break;
+
+        const [type, packet] = next;
+        this.latestStatePackets.delete(type);
+
+        try {
+          await this.sendPacket(packet);
+        } catch (error) {
+          console.warn('3D multiplayer update:', error);
+        }
+      }
+    } finally {
+      this.stateSendInFlight = false;
+      if (this.latestStatePackets.size) void this.flushStatePackets();
     }
   }
 
@@ -374,23 +423,49 @@ export class Multiplayer3D {
     if (unit.v.prop && unit.v.prop.rotation) unit.v.prop.rotation.z += dt * 38;
   }
 
-  updateTrafficAuthority(dt) {
+  updateTrafficAuthority(now) {
     for (const item of this.traffic) {
+      if (now < item.nextAiUpdate) continue;
+
+      const elapsed = Math.min(0.1, Math.max(0, (now - item.lastAiUpdate) / 1000));
+      item.previousX = item.x;
+      item.previousZ = item.z;
+      item.previousHeading = item.heading;
+
       const target = item.route[item.routeIndex];
       const dx = target.x - item.x;
       const dz = target.z - item.z;
       const distance = Math.hypot(dx, dz);
+
       if (distance < 2.5) {
         item.routeIndex = (item.routeIndex + 1) % item.route.length;
-        continue;
+      } else if (elapsed > 0) {
+        item.heading = Math.atan2(dx, dz);
+        const step = Math.min(distance, item.speed * elapsed);
+        item.x += Math.sin(item.heading) * step;
+        item.z += Math.cos(item.heading) * step;
+        for (const wheel of item.wheels) wheel.rotation.x += step / 0.43;
       }
-      item.heading = Math.atan2(dx, dz);
-      const step = Math.min(distance, item.speed * dt);
-      item.x += Math.sin(item.heading) * step;
-      item.z += Math.cos(item.heading) * step;
-      item.root.position.set(item.x, hf(item.x, item.z), item.z);
-      item.root.rotation.y = item.heading;
-      for (const wheel of item.wheels) wheel.rotation.x += step / 0.43;
+
+      item.lastAiUpdate = now;
+      item.nextAiUpdate += this.trafficAiIntervalMs;
+      while (item.nextAiUpdate <= now) {
+        item.nextAiUpdate += this.trafficAiIntervalMs;
+      }
+    }
+  }
+
+  updateTrafficVisuals(now) {
+    const intervalSeconds = Math.max(1, this.trafficAiIntervalMs) / 1000;
+    for (const item of this.traffic) {
+      const alpha = clamp((now - item.lastAiUpdate) / intervalSeconds, 0, 1);
+      const x = item.previousX + (item.x - item.previousX) * alpha;
+      const z = item.previousZ + (item.z - item.previousZ) * alpha;
+      const heading = item.previousHeading +
+        wrapAngle(item.heading - item.previousHeading) * alpha;
+
+      item.root.position.set(x, hf(x, z), z);
+      item.root.rotation.y = heading;
     }
   }
 
@@ -433,7 +508,8 @@ export class Multiplayer3D {
     this.updateRemote(delta);
 
     if (this.authority) {
-      this.updateTrafficAuthority(delta);
+      this.updateTrafficAuthority(now);
+      this.updateTrafficVisuals(now);
       if (now - this.lastTrafficSend > 280) {
         this.lastTrafficSend = now;
         this.send({
@@ -480,6 +556,7 @@ export class Multiplayer3D {
 
   stop() {
     this.active = false;
+    this.latestStatePackets.clear();
     if (this.oldPixelRatio !== null) this.renderer.setPixelRatio(this.oldPixelRatio);
     if (this.oldShadowEnabled !== null) this.renderer.shadowMap.enabled = this.oldShadowEnabled;
     if (this.oldShadowType !== null) this.renderer.shadowMap.type = this.oldShadowType;
