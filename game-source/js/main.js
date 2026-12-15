@@ -105,11 +105,12 @@ try {
 setEnvironmentBubbleEnabled(environmentRenderMode === 'bubble');
 
 const GRAPHICS = {
-  // Each preset has a different image grade as well as a different render cost.
-  low:    { pixelRatio: 0.85, shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 512,  toneMapping: THREE.NoToneMapping,       exposure: 1.00 },
-  medium: { pixelRatio: 1.00, shadows: true,  shadowType: THREE.BasicShadowMap, shadowSize: 1024, toneMapping: THREE.ReinhardToneMapping, exposure: 1.05 },
-  high:   { pixelRatio: 1.50, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1536, toneMapping: THREE.ACESFilmicToneMapping, exposure: 1.08 },
-  ultra:  { pixelRatio: 2.00, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 2048, toneMapping: THREE.ACESFilmicToneMapping, exposure: 1.22 },
+  // Image colour stays identical across presets. These values change actual GPU work.
+  // ChromeOS/lower-power devices receive their own stepped render scales.
+  low:    { pixelRatio: 0.70, lowPowerPixelRatio: 0.52, shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 256 },
+  medium: { pixelRatio: 0.90, lowPowerPixelRatio: 0.66, shadows: true,  shadowType: THREE.BasicShadowMap, shadowSize: 512 },
+  high:   { pixelRatio: 1.15, lowPowerPixelRatio: 0.82, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1024 },
+  ultra:  { pixelRatio: 1.45, lowPowerPixelRatio: 1.00, shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1536 },
 };
 let graphicsQuality = LOW_POWER_DEVICE ? 'low' : 'high';
 try {
@@ -295,10 +296,8 @@ function applyGraphicsQuality(level, persist = true) {
   graphicsQuality = GRAPHICS[level] ? level : 'high';
   battle.graphicsQuality = graphicsQuality;
   setTerrainQuality(graphicsQuality);
-  const devicePixelCap = LOW_POWER_DEVICE ? Math.min(1.0, q.pixelRatio) : q.pixelRatio;
-  RN.setPixelRatio(Math.min(window.devicePixelRatio || 1, devicePixelCap));
-  RN.toneMapping = q.toneMapping;
-  RN.toneMappingExposure = q.exposure;
+  const renderScale = LOW_POWER_DEVICE ? q.lowPowerPixelRatio : q.pixelRatio;
+  RN.setPixelRatio(Math.min(window.devicePixelRatio || 1, renderScale));
   RN.shadowMap.enabled = q.shadows;
   RN.shadowMap.type = q.shadowType;
   RN.shadowMap.autoUpdate = q.shadows;
@@ -2392,7 +2391,7 @@ function loop(t) {
       aiArmorBatches += Number(unit.aiArmorRenderBatchCount) || 0;
     }
     const setText = (id, value) => { const el = $(id); if (el) el.textContent = value; };
-    setText('perfRate', 'FPS ' + Math.round(perfFPS) + ' · frame ' + perfAverageFrameWork.toFixed(1) + ' ms');
+    setText('perfRate', 'FPS ' + Math.round(perfFPS) + ' · frame ' + perfAverageFrameWork.toFixed(1) + ' ms · ' + graphicsQuality.toUpperCase());
     setText('perfRender', 'Draw calls ' + (renderInfo.calls || 0) + ' · tris ' + Math.round((renderInfo.triangles || 0) / 1000) + 'k');
     setText('perfAI', 'AI think ' + (Number(battle.perfAIThinkMs) || 0).toFixed(1) + ' ms · move ' + (Number(battle.perfAIMovementMs) || 0).toFixed(1) + ' ms');
     setText('perfUnits', 'Units ' + units.length + ' · AI ' + aiCount + ' · geo ' + (memoryInfo.geometries || 0));
