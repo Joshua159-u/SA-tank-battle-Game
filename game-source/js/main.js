@@ -2207,7 +2207,10 @@ function setPerformanceMonitorEnabled(enabled, persist = true) {
   performanceMonitorEnabled = !!enabled;
   document.body.classList.toggle('performance-monitor-hidden', !performanceMonitorEnabled);
   const button = $('pPerfToggle');
-  if (button) button.textContent = 'Performance panel: ' + (performanceMonitorEnabled ? 'On' : 'Off');
+  if (button) {
+    button.textContent = 'Performance panel: ' + (performanceMonitorEnabled ? 'On' : 'Off');
+    button.setAttribute('aria-pressed', performanceMonitorEnabled ? 'true' : 'false');
+  }
   if (persist) {
     try { localStorage.setItem(PERFORMANCE_MONITOR_KEY, performanceMonitorEnabled ? '1' : '0'); } catch (_) {}
   }
