@@ -105,49 +105,13 @@ try {
 setEnvironmentBubbleEnabled(environmentRenderMode === 'bubble');
 
 const GRAPHICS = {
-  // Lower presets trade some render resolution for more headroom. An adaptive
-  // controller moves within each preset's range to use spare GPU capacity.
-  low:    { shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 256, renderScale: .78, minRenderScale: .55, maxRenderScale: 1.00 },
-  medium: { shadows: true,  shadowType: THREE.BasicShadowMap, shadowSize: 512, renderScale: .90, minRenderScale: .68, maxRenderScale: 1.10 },
-  high:   { shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1024, renderScale: 1.00, minRenderScale: .78, maxRenderScale: 1.25 },
-  ultra:  { shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1536, renderScale: 1.15, minRenderScale: .92, maxRenderScale: 1.50 },
+  // Keep a stable native display resolution across every quality preset.
+  // Quality levels change lighting, shadows and scene detail, not canvas size.
+  low:    { shadows: false, shadowType: THREE.BasicShadowMap, shadowSize: 256 },
+  medium: { shadows: true,  shadowType: THREE.BasicShadowMap, shadowSize: 512 },
+  high:   { shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1024 },
+  ultra:  { shadows: true,  shadowType: THREE.PCFSoftShadowMap, shadowSize: 1536 },
 };
-let adaptiveRenderScale = 1;
-let currentRendererPixelRatio = RN.getPixelRatio();
-let slowRenderWindows = 0;
-let fastRenderWindows = 0;
-function applyRendererScale(scale) {
-  const dpr = Number(window.devicePixelRatio) || 1;
-  const pixelRatio = Math.max(.55, Math.min(1.5, dpr * scale));
-  if (Math.abs(pixelRatio - currentRendererPixelRatio) < .01) return;
-  currentRendererPixelRatio = pixelRatio;
-  RN.setPixelRatio(pixelRatio);
-  resize();
-}
-function adaptRenderScale(fps) {
-  if (mode !== 'battle') return;
-  const profile = GRAPHICS[graphicsQuality] || GRAPHICS.low;
-  if (fps < 53) {
-    slowRenderWindows++;
-    fastRenderWindows = 0;
-    if (slowRenderWindows >= 2 && adaptiveRenderScale > profile.minRenderScale) {
-      adaptiveRenderScale = Math.max(profile.minRenderScale, adaptiveRenderScale - .06);
-      applyRendererScale(adaptiveRenderScale);
-      slowRenderWindows = 0;
-    }
-  } else if (fps > 59) {
-    fastRenderWindows++;
-    slowRenderWindows = 0;
-    if (fastRenderWindows >= 4 && adaptiveRenderScale < profile.maxRenderScale) {
-      adaptiveRenderScale = Math.min(profile.maxRenderScale, adaptiveRenderScale + .03);
-      applyRendererScale(adaptiveRenderScale);
-      fastRenderWindows = 0;
-    }
-  } else {
-    slowRenderWindows = 0;
-    fastRenderWindows = 0;
-  }
-}
 let graphicsQuality = LOW_POWER_DEVICE ? 'low' : 'high';
 try {
   const savedQuality = localStorage.getItem(GRAPHICS_KEY);
@@ -332,10 +296,9 @@ function applyGraphicsQuality(level, persist = true) {
   graphicsQuality = GRAPHICS[level] ? level : 'high';
   battle.graphicsQuality = graphicsQuality;
   setTerrainQuality(graphicsQuality);
-  adaptiveRenderScale = q.renderScale;
-  slowRenderWindows = 0;
-  fastRenderWindows = 0;
-  applyRendererScale(adaptiveRenderScale);
+  // Keep pixel ratio stable: changing it during a battle resized the
+  // WebGL drawing buffer and made the scene appear to flash or soften.
+  RN.setPixelRatio(Math.max(1, Math.min(window.devicePixelRatio || 1, 1.5)));
   RN.shadowMap.enabled = q.shadows;
   RN.shadowMap.type = q.shadowType;
   RN.shadowMap.autoUpdate = q.shadows;
@@ -2408,7 +2371,6 @@ function loop(t) {
     const windowMs = Math.max(1, t - perfWindowStart);
     perfFPS = perfFrameCount * 1000 / windowMs;
     perfAverageFrameWork = perfFrameWorkTotal / Math.max(1, perfFrameCount);
-    adaptRenderScale(perfFPS);
     perfFrameCount = 0;
     perfFrameWorkTotal = 0;
     perfWindowStart = t;
@@ -2430,7 +2392,7 @@ function loop(t) {
       aiArmorBatches += Number(unit.aiArmorRenderBatchCount) || 0;
     }
     const setText = (id, value) => { const el = $(id); if (el) el.textContent = value; };
-    setText('perfRate', 'FPS ' + Math.round(perfFPS) + ' · frame ' + perfAverageFrameWork.toFixed(1) + ' ms · ' + graphicsQuality.toUpperCase() + ' · scale ' + adaptiveRenderScale.toFixed(2) + 'x');
+    setText('perfRate', 'FPS ' + Math.round(perfFPS) + ' · frame ' + perfAverageFrameWork.toFixed(1) + ' ms · ' + graphicsQuality.toUpperCase());
     setText('perfRender', 'Draw calls ' + (renderInfo.calls || 0) + ' · tris ' + Math.round((renderInfo.triangles || 0) / 1000) + 'k');
     setText('perfAI', 'AI think ' + (Number(battle.perfAIThinkMs) || 0).toFixed(1) + ' ms · move ' + (Number(battle.perfAIMovementMs) || 0).toFixed(1) + ' ms');
     setText('perfUnits', 'Units ' + units.length + ' · AI ' + aiCount + ' · geo ' + (memoryInfo.geometries || 0));

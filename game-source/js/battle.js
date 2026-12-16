@@ -3636,12 +3636,9 @@ export class Battle {
     }
     this.RN.render(this.scene, renderCamera);
     p.g.visible = !p.exploded && (p.alive || !!this.kc) && !this.awaitingSpawn;
-    const hitcamRenderNow = performance.now();
-    if (!this.kc && $('hitcam').style.display !== 'none' && this.hc.rep &&
-        hitcamRenderNow - (this.hitcamLastRenderAt || 0) >= 100) {
-      // The X-ray inset is presentation-only. Refresh it at 10 Hz instead of
-      // rendering a second complete 3D scene on every main-scene frame.
-      this.hitcamLastRenderAt = hitcamRenderNow;
+    if (!this.kc && $('hitcam').style.display !== 'none' && this.hc.rep) {
+      // The main WebGL render clears the canvas every frame, so redraw the
+      // inset after it on every frame to prevent it from blinking out.
       const r = $('hcview').getBoundingClientRect(), cr = this.RN.domElement.getBoundingClientRect();
       const x = r.left - cr.left, y = cr.bottom - r.bottom;
       this.RN.setScissorTest(true); this.RN.setScissor(x, y, r.width, r.height); this.RN.setViewport(x, y, r.width, r.height);
