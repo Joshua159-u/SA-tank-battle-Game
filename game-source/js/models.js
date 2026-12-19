@@ -3518,7 +3518,8 @@ function xrayArmorThickness(armor) {
 const armorOverlayMat = new THREE.MeshBasicMaterial({
   vertexColors: true,
   transparent: true,
-  opacity: .8,
+  // Keep armor-thickness colours visible without washing out the vehicle's paint.
+  opacity: .42,
   depthWrite: false,
   polygonOffset: true,
   polygonOffsetFactor: -1,
