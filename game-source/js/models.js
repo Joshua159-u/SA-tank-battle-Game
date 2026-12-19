@@ -1153,7 +1153,6 @@ function trackGear(c, hull, M, W, tw, topMax) {
       const wg = new THREE.Group(); wg.position.set(x, cy, z); hull.add(wg);
       const twin = sus !== 'vvss' && sus !== 'leaf';
       const tyre = c.mesh(wg, cylX(wr * 1.035, tw * .84, 20), RUBBER);
-      tyre.userData.xrayArmor = 15; // visual-only X-ray protection tint
       c.mesh(wg, cylX(wr * .86, tw * .88, 18), c.acc);
       if (twin) c.mesh(wg, cylX(wr * .9, .06, 16), DARK);
       c.mesh(wg, cylX(wr * .25, tw * .96, 10), STEEL);
@@ -3491,35 +3490,11 @@ const armorPreviewColor = (mm) => {
   return new THREE.Color().setHSL(hue, 1, lightness);
 };
 // X-ray inspection keeps the original thickness-based colour scale.
-const xrayArmorMats = new Map();
-function xrayArmorMaterial(mm) {
-  const thickness = Math.max(4, Math.round(mm || 15));
-  if (!xrayArmorMats.has(thickness)) {
-    xrayArmorMats.set(thickness, new THREE.MeshStandardMaterial({
-      color: armorColor(thickness),
-      transparent: true,
-      opacity: .62,
-      depthWrite: false,
-      roughness: .48,
-      metalness: .18
-    }));
-  }
-  return xrayArmorMats.get(thickness);
-}
-function xrayArmorThickness(armor) {
-  if (typeof armor === 'number') return armor;
-  if (typeof armor === 'object' && armor) {
-    const values = [armor.f, armor.s, armor.r, armor.t, armor.b].filter(Number.isFinite);
-    if (values.length) return values.reduce((sum, value) => sum + value, 0) / values.length;
-  }
-  return 15;
-}
-
 const armorOverlayMat = new THREE.MeshBasicMaterial({
   vertexColors: true,
   transparent: true,
-  // Keep armor-thickness colours visible without washing out the vehicle's paint.
-  opacity: .42,
+  // A subtle thickness tint keeps the vehicle's original camouflage dominant.
+  opacity: .12,
   depthWrite: false,
   polygonOffset: true,
   polygonOffsetFactor: -1,
@@ -3569,7 +3544,7 @@ export function setView(v, mode) {
       m.material = m.userData.mat0;
       m.visible = true;
       const armor = m.userData.armor;
-      if (armor || m.userData.xrayArmor !== undefined) {
+      if (armor) {
         if (!m.userData.armorOverlay) {
           const overlayGeometry = armorOverlayGeometry(v, m);
           const overlay = new THREE.Mesh(overlayGeometry, armorOverlayMat);
@@ -3669,8 +3644,6 @@ function armorOverlayGeometry(v, m) {
       a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c2.fromBufferAttribute(p, i + 2);
       n.copy(b).sub(a).cross(c2.clone().sub(a)).applyMatrix3(normalMatrix).normalize();
       col = armorPreviewColor(armorAt(m, n).mm);
-    } else {
-      col = armorPreviewColor(xrayArmorThickness(m.userData.xrayArmor));
     }
     for (let k = 0; k < 3; k++) cols.push(col.r, col.g, col.b);
   }

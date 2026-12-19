@@ -708,14 +708,12 @@ sc.add(group);
     if (!h) { tip.style.display = 'none'; xh.style.display = 'none'; this.aimHit = null; return; }
     const dir = h.point.clone().sub(this.cam.position).normalize(), am = this.attackerAmmo(), P = predict(u, h, dir, am, VEH[this.attacker.veh]);
     this.aimHit = { h, dir };
-    // Show the reticle outline only when the selected plate is predicted to be penetrable.
-    const canPenetrate = !P.ric && P.chance > .75;
-    xh.style.display = canPenetrate ? 'block' : 'none';
-    if (canPenetrate) {
-      xh.style.left = ex + 'px';
-      xh.style.top = ey + 'px';
-      xh.style.borderColor = '#3ecf6e';
-    }
+    // This is only a neutral pointer-location marker. It does not encode
+    // penetration, ricochet or armour-performance predictions.
+    xh.style.display = 'block';
+    xh.style.left = ex + 'px';
+    xh.style.top = ey + 'px';
+    xh.style.borderColor = '#dbeafe';
     const col = P.ric ? '#ff3b3b' : P.chance > .75 ? '#3ecf6e' : P.chance > .25 ? '#ffd020' : '#ff3b3b';
     const verdict = P.part ? 'Hits the ' + P.zone.toLowerCase() : P.ric ? 'Ricochet likely' : P.chance > .75 ? 'Penetration' : P.chance > .25 ? 'Possible penetration' : 'No penetration';
     tip.innerHTML = '<div class="tt-h">' + P.zone + '</div>' +
