@@ -11,6 +11,65 @@ async function loginEmailForUsername(username) {
   return 'p' + hex.slice(0, 48) + INTERNAL_LOGIN_DOMAIN;
 }
 
+
+async function showRecoveryCodes(codes) {
+  if (!Array.isArray(codes) || !codes.length) return;
+  return new Promise((resolve) => {
+    const style = document.createElement('style');
+    style.textContent =
+      '#recoveryCodesOverlay{position:fixed;inset:0;z-index:32000;display:grid;place-items:center;padding:20px;background:rgba(3,8,12,.94);color:#edf3f2;font-family:Arial,sans-serif}' +
+      '#recoveryCodesOverlay *{box-sizing:border-box}' +
+      '#recoveryCodesOverlay .rc-card{width:min(560px,100%);max-height:calc(100vh - 40px);overflow:auto;padding:26px;border:1px solid rgba(209,180,119,.55);border-radius:14px;background:#142128;box-shadow:0 22px 70px rgba(0,0,0,.6)}' +
+      '#recoveryCodesOverlay h2{margin:0 0 10px;font-size:22px;color:#f2d79f}' +
+      '#recoveryCodesOverlay p{color:#bfceca;font-size:13px;line-height:1.55}' +
+      '#recoveryCodesOverlay pre{padding:15px;border:1px solid #53666c;border-radius:8px;background:#081219;color:#fff;font:700 14px/2 monospace;white-space:pre-wrap;user-select:all}' +
+      '#recoveryCodesOverlay button{width:100%;margin-top:10px;padding:11px;border:1px solid #d2b87e;border-radius:8px;background:#b99a63;color:#101820;font-weight:800;cursor:pointer}' +
+      '#recoveryCodesOverlay button:disabled{opacity:.5;cursor:not-allowed}' +
+      '#recoveryCodesOverlay label{display:flex;gap:9px;align-items:flex-start;margin-top:15px;color:#d2ddda;font-size:13px;line-height:1.45}';
+    const overlay = document.createElement('div');
+    overlay.id = 'recoveryCodesOverlay';
+    const card = document.createElement('section');
+    card.className = 'rc-card';
+    const heading = document.createElement('h2');
+    heading.textContent = 'Save your recovery codes';
+    const message = document.createElement('p');
+    message.textContent = 'These codes are shown only now. Each code can reset your password once. Keep them somewhere private and safe. Do not share them with anyone.';
+    const codeList = document.createElement('pre');
+    codeList.textContent = codes.join('\n');
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = 'Copy recovery codes';
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(codes.join('\n'));
+        copy.textContent = 'Copied';
+      } catch (_) {
+        copy.textContent = 'Select the codes above and copy them';
+      }
+    });
+    const label = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    const labelText = document.createElement('span');
+    labelText.textContent = 'I have saved these recovery codes somewhere safe.';
+    label.append(check, labelText);
+    const done = document.createElement('button');
+    done.type = 'button';
+    done.textContent = 'Continue';
+    done.disabled = true;
+    check.addEventListener('change', () => { done.disabled = !check.checked; });
+    done.addEventListener('click', () => {
+      overlay.remove();
+      style.remove();
+      resolve();
+    });
+    card.append(heading, message, codeList, copy, label, done);
+    overlay.append(card);
+    document.head.append(style);
+    document.body.append(overlay);
+  });
+}
+
 async function invokePlayerAuth(payload) {
   const { data, error } = await supabase.functions.invoke('player-auth', { body: payload });
   if (error) {
@@ -43,15 +102,16 @@ async function activateUser(signedInUser, requestedName = '') {
   const user = await migrateLegacyUser(signedInUser, requestedName);
   const { data: account, error: accountError } = await supabase
     .from('player_accounts')
-    .select('username, email_verified_at')
+    .select('username')
     .eq('user_id', user.id)
     .maybeSingle();
 
   if (accountError) throw accountError;
   if (!account) throw new Error('This login is not linked to a SA Tank Battle player account. Contact the project owner.');
-  if (!account.email_verified_at) {
-    await supabase.auth.signOut();
-    throw new Error('Please verify the contact email using the link sent to your inbox before logging in.');
+
+  const recovery = await invokePlayerAuth({ action: 'ensure_recovery_codes' });
+  if (Array.isArray(recovery.recoveryCodes) && recovery.recoveryCodes.length) {
+    await showRecoveryCodes(recovery.recoveryCodes);
   }
 
   const profiles = await getOrCreatePlayerGameProfiles(user, account.username);
@@ -173,22 +233,25 @@ function accountGate(initialMessage = '') {
       '<section class="ag-card" aria-labelledby="agTitle">' +
       '<div class="ag-kicker">South African Forces · Player Access</div>' +
       '<h1 id="agTitle">SA Tank Battle</h1>' +
-      '<p class="ag-sub">Each player account has its own player name, password and saved game progress. A contact email can be used on more than one account.</p>' +
+      '<p class="ag-sub">Create an account using only a player name and password. Your saved game progress stays linked to your account.</p>' +
       '<div class="ag-tabs" id="agTabs" role="tablist" aria-label="Account actions">' +
       '<button class="ag-tab" id="agLoginTab" type="button" role="tab">Log In</button>' +
       '<button class="ag-tab" id="agCreateTab" type="button" role="tab">Create Account</button>' +
       '</div>' +
       '<form id="agForm" novalidate>' +
       '<label id="agNameLabel">Player name<input id="agUsername" name="username" maxlength="254" autocomplete="username" autocapitalize="none" placeholder="Your player name" required></label>' +
-      '<label id="agEmailLabel" hidden>Contact email<input id="agEmail" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com"></label>' +
+
       '<label id="agPasswordLabel">Password<input id="agPassword" name="password" type="password" maxlength="72" autocomplete="current-password" placeholder="Enter your password" required></label>' +
       '<label id="agConfirmLabel" hidden>Confirm password<input id="agConfirm" name="confirm" type="password" maxlength="72" autocomplete="new-password" placeholder="Enter the password again"></label>' +
+      '<label id="agRecoveryCodeLabel" hidden>Recovery code<input id="agRecoveryCode" name="recoveryCode" maxlength="44" autocomplete="off" autocapitalize="characters" placeholder="Paste one recovery code"></label>' +
+      '<label id="agNewPasswordLabel" hidden>New password<input id="agNewPassword" name="newPassword" type="password" maxlength="72" autocomplete="new-password" placeholder="Choose a new password"></label>' +
+      '<label id="agNewConfirmLabel" hidden>Confirm new password<input id="agNewConfirm" name="newConfirm" type="password" maxlength="72" autocomplete="new-password" placeholder="Enter the new password again"></label>' +
       '<div class="ag-error" id="agError" role="alert" aria-live="polite"></div>' +
       '<button class="ag-submit" id="agSubmit" type="submit">Log In</button>' +
       '</form>' +
       '<button class="ag-secondary" id="agLegacyCancel" type="button" hidden>Cancel account linking</button>' +
       '<button class="ag-secondary" id="agForgot" type="button">Forgot password?</button>' +
-      '<p class="ag-note" id="agNote">Log in using your player name and password. Your contact email is only used for account verification and password recovery. Never share your password with anyone.</p>' +
+      '<p class="ag-note" id="agNote">Log in using your player name and password. Save your recovery codes: each code can be used once if you forget your password. Never share your password or recovery codes.</p>' +
       '</section>';
     document.head.append(style);
     document.body.append(root);
@@ -204,9 +267,11 @@ function accountGate(initialMessage = '') {
     };
     const submitText = () => mode === 'create'
       ? 'Create Account'
-      : mode === 'legacy-link'
-        ? 'Link Player Name'
-        : 'Log In';
+      : mode === 'recover'
+        ? 'Reset Password'
+        : mode === 'legacy-link'
+          ? 'Link Player Name'
+          : 'Log In';
 
     const setMessage = (message, success = false) => {
       error.textContent = message || '';
@@ -216,16 +281,19 @@ function accountGate(initialMessage = '') {
     const setMode = (next) => {
       mode = next;
       const isLinking = mode === 'legacy-link';
-      $('agTabs').hidden = isLinking;
+      const isRecovering = mode === 'recover';
+      $('agTabs').hidden = isLinking || isRecovering;
       $('agLoginTab').setAttribute('aria-selected', String(mode === 'login'));
       $('agCreateTab').setAttribute('aria-selected', String(mode === 'create'));
       $('agLoginTab').setAttribute('aria-pressed', String(mode === 'login'));
       $('agCreateTab').setAttribute('aria-pressed', String(mode === 'create'));
       $('agNameLabel').childNodes[0].nodeValue = isLinking ? 'Choose player name' : 'Player name';
       $('agNameLabel').hidden = false;
-      $('agEmailLabel').hidden = mode !== 'create';
       $('agConfirmLabel').hidden = mode !== 'create';
-      $('agPasswordLabel').hidden = isLinking;
+      $('agRecoveryCodeLabel').hidden = !isRecovering;
+      $('agNewPasswordLabel').hidden = !isRecovering;
+      $('agNewConfirmLabel').hidden = !isRecovering;
+      $('agPasswordLabel').hidden = isLinking || isRecovering;
       $('agPassword').autocomplete = mode === 'create' ? 'new-password' : 'current-password';
       $('agUsername').maxLength = mode === 'login' ? 254 : 24;
       $('agUsername').placeholder = isLinking
@@ -233,10 +301,13 @@ function accountGate(initialMessage = '') {
         : mode === 'create' ? 'Choose a unique player name' : 'Your player name';
       $('agSubmit').textContent = submitText();
       $('agLegacyCancel').hidden = !isLinking;
-      $('agForgot').hidden = mode !== 'login';
+      $('agForgot').hidden = mode !== 'login' && !isRecovering;
+      $('agForgot').textContent = isRecovering ? 'Back to Log In' : 'Use recovery code';
       $('agNote').textContent = isLinking
-        ? 'Your Outlook address will stay as the contact email for this account. After linking, use the player name you choose and the same password to log in.'
-        : 'Log in using your player name and password. Your contact email is only used for account verification and password recovery. Never share your password with anyone.';
+        ? 'This older account is being linked to a player name. After linking, use the player name you choose and the same password to log in.'
+        : isRecovering
+          ? 'Enter one unused recovery code saved when the account was created or last recovered. A successful reset gives you a fresh set of codes.'
+          : 'Log in using your player name and password. Save your recovery codes: each code can be used once if you forget your password. Never share your password or recovery codes.';
       setMessage('');
     };
 
@@ -251,33 +322,25 @@ function accountGate(initialMessage = '') {
       $('agUsername').focus();
     });
 
-    $('agForgot').addEventListener('click', async () => {
-      const username = $('agUsername').value.trim();
-      if (!/^[a-zA-Z0-9 _-]{3,24}$/.test(username)) {
-        setMessage('Enter your player name first. Password reset uses the contact email saved on that account.');
-        return;
-      }
-      const button = $('agForgot');
-      button.disabled = true;
-      button.textContent = 'Sending…';
-      setMessage('');
-      try {
-        const data = await invokePlayerAuth({ action: 'request_password_reset', username });
-        setMessage(data.message || 'If the account exists and has a verified email, a reset link will be sent.', true);
-      } catch (err) {
-        setMessage(err.message || 'Could not request a password reset. Try again.');
-      } finally {
-        button.disabled = false;
-        button.textContent = 'Forgot password?';
+    $('agForgot').addEventListener('click', () => {
+      if (mode === 'recover') {
+        setMode('login');
+        $('agRecoveryCode').value = '';
+        $('agNewPassword').value = '';
+        $('agNewConfirm').value = '';
+        $('agUsername').focus();
+      } else {
+        setMode('recover');
+        $('agRecoveryCode').focus();
       }
     });
 
     $('agForm').addEventListener('submit', async (event) => {
       event.preventDefault();
       const username = $('agUsername').value.trim();
-      const email = $('agEmail').value.trim().toLowerCase();
-      const password = $('agPassword').value;
-      const confirm = $('agConfirm').value;
+      const password = mode === 'recover' ? $('agNewPassword').value : $('agPassword').value;
+      const confirm = mode === 'recover' ? $('agNewConfirm').value : $('agConfirm').value;
+      const recoveryCode = $('agRecoveryCode').value.trim();
       const submit = $('agSubmit');
       setMessage('');
 
@@ -308,7 +371,7 @@ function accountGate(initialMessage = '') {
       }
 
       const isLegacyEmailLogin = mode === 'login' && username.includes('@');
-      if (mode === 'create' && !/^[a-zA-Z0-9 _-]{3,24}$/.test(username)) {
+      if ((mode === 'create' || mode === 'recover') && !/^[a-zA-Z0-9 _-]{3,24}$/.test(username)) {
         setMessage('Player names must be 3–24 characters and use letters, numbers, spaces, _ or -.');
         return;
       }
@@ -325,19 +388,43 @@ function accountGate(initialMessage = '') {
       submit.textContent = mode === 'create' ? 'Creating…' : 'Checking…';
       try {
         if (mode === 'create') {
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-            setMessage('Enter a valid contact email address.');
-            return;
-          }
           if (password !== confirm) {
             setMessage('The passwords do not match.');
             return;
           }
-          const data = await invokePlayerAuth({ action: 'register', username, email, password });
+          const data = await invokePlayerAuth({ action: 'register', username, password });
+          await showRecoveryCodes(data.recoveryCodes || []);
           setMode('login');
           $('agUsername').value = username;
           $('agPassword').value = '';
-          setMessage(data.message || 'Account created. Check your contact email and verify it before logging in.', true);
+          $('agConfirm').value = '';
+          setMessage(data.message || 'Account created. Log in using your player name and password.', true);
+          return;
+        }
+
+        if (mode === 'recover') {
+          if (!recoveryCode) {
+            setMessage('Enter one of your recovery codes.');
+            return;
+          }
+          if (password !== confirm) {
+            setMessage('The new passwords do not match.');
+            return;
+          }
+          const data = await invokePlayerAuth({
+            action: 'recover_password',
+            username,
+            recoveryCode,
+            password
+          });
+          await showRecoveryCodes(data.recoveryCodes || []);
+          setMode('login');
+          $('agUsername').value = username;
+          $('agPassword').value = '';
+          $('agRecoveryCode').value = '';
+          $('agNewPassword').value = '';
+          $('agNewConfirm').value = '';
+          setMessage(data.message || 'Password updated. Log in using your new password.', true);
           return;
         }
 
@@ -362,7 +449,7 @@ function accountGate(initialMessage = '') {
         } else {
           const syntheticEmail = await loginEmailForUsername(username);
           const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: syntheticEmail, password });
-          if (signInError) throw new Error('Incorrect player name or password. For an old account, use its existing email address once to switch it to player-name login.');
+          if (signInError) throw new Error('Incorrect player name or password. Older accounts that have not yet been linked may need their original sign-in address once.');
           signedIn = data.user;
         }
 
